@@ -1,0 +1,102 @@
+using CognitiveLoad.Domain.Experiments;
+using CognitiveLoad.Domain.Sessions;
+using CognitiveLoad.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace CognitiveLoad.ArchitectureTests.Persistence;
+
+public sealed class ModelMappingTests
+{
+    private static readonly string[] ExpectedTables =
+    [
+        "experiment_access_links",
+        "experiment_interfaces",
+        "experiment_tasks",
+        "experiments",
+        "participants",
+        "session_interface_executions",
+        "session_task_executions",
+        "sessions"
+    ];
+
+    [Fact]
+    public void Domain_entities_map_to_expected_tables()
+    {
+        using var context = CreateContext();
+
+        var tables = context.Model.GetEntityTypes()
+            .Select(entity => entity.GetTableName())
+            .Where(table => table is not null)
+            .Cast<string>()
+            .OrderBy(table => table)
+            .ToArray();
+
+        Assert.Equal(ExpectedTables, tables);
+    }
+
+    [Fact]
+    public void Every_relationship_uses_restrict_delete_behavior()
+    {
+        using var context = CreateContext();
+
+        var foreignKeys = context.Model.GetEntityTypes()
+            .SelectMany(entity => entity.GetForeignKeys())
+            .ToArray();
+
+        Assert.Equal(9, foreignKeys.Length);
+        Assert.All(foreignKeys, foreignKey =>
+            Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+    }
+
+    [Fact]
+    public void Session_participant_and_execution_orders_are_unique()
+    {
+        using var context = CreateContext();
+
+        AssertUniqueIndex<Session>(context, nameof(Session.ParticipantId));
+        AssertUniqueIndex<SessionInterfaceExecution>(
+            context,
+            nameof(SessionInterfaceExecution.SessionId),
+            nameof(SessionInterfaceExecution.PresentationOrder));
+        AssertUniqueIndex<SessionTaskExecution>(
+            context,
+            nameof(SessionTaskExecution.SessionInterfaceExecutionId),
+            nameof(SessionTaskExecution.PresentationOrder));
+    }
+
+    [Fact]
+    public void Lifecycle_entities_have_database_check_constraints()
+    {
+        using var context = CreateContext();
+        var model = context.GetService<IDesignTimeModel>().Model;
+
+        Assert.NotEmpty(model.FindEntityType(typeof(Experiment))!.GetCheckConstraints());
+        Assert.NotEmpty(model.FindEntityType(typeof(ExperimentAccessLink))!.GetCheckConstraints());
+        Assert.NotEmpty(model.FindEntityType(typeof(Participant))!.GetCheckConstraints());
+        Assert.NotEmpty(model.FindEntityType(typeof(Session))!.GetCheckConstraints());
+        Assert.NotEmpty(model.FindEntityType(typeof(SessionInterfaceExecution))!.GetCheckConstraints());
+        Assert.NotEmpty(model.FindEntityType(typeof(SessionTaskExecution))!.GetCheckConstraints());
+    }
+
+    private static CognitiveLoadDbContext CreateContext()
+    {
+        var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
+            .UseNpgsql("Host=localhost;Database=mapping_only;Username=mapping_only;Password=unused")
+            .Options;
+        return new CognitiveLoadDbContext(options);
+    }
+
+    private static void AssertUniqueIndex<TEntity>(
+        CognitiveLoadDbContext context,
+        params string[] propertyNames)
+    {
+        var entityType = context.Model.FindEntityType(typeof(TEntity))!;
+        var index = entityType.GetIndexes().SingleOrDefault(candidate =>
+            candidate.Properties.Select(property => property.Name).SequenceEqual(propertyNames));
+
+        Assert.NotNull(index);
+        Assert.True(index.IsUnique);
+    }
+}
