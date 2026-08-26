@@ -1,0 +1,325 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using CognitiveLoad.Domain.Experiments;
+using CognitiveLoad.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CognitiveLoad.IntegrationTests;
+
+[Collection(ApiCollection.Name)]
+public sealed class ExperimentLifecycleApiTests(ApiFixture fixture)
+{
+    private readonly HttpClient _client = fixture.CreateClient();
+
+    [Fact]
+    public async Task Invalid_requests_and_missing_resources_return_400_and_404()
+    {
+        var invalid = await _client.PostAsJsonAsync(
+            "/api/admin/experiments",
+            new { title = "", description = "Invalid" });
+        var missing = await _client.GetAsync($"/api/admin/experiments/{Guid.NewGuid()}");
+        using var accessRequest = new HttpRequestMessage(HttpMethod.Get, "/api/public/access");
+        accessRequest.Headers.Add("X-Experiment-Access-Token", $"unknown-{Guid.NewGuid():N}");
+        var unknownToken = await _client.SendAsync(accessRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknownToken.StatusCode);
+    }
+
+    [Fact]
+    public async Task Experiment_without_task_cannot_be_published()
+    {
+        var experiment = await CreateExperimentAsync();
+        await AddInterfaceAsync(experiment.Id, 1, "Only interface");
+
+        var response = await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Published_experiment_cannot_be_changed()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{setup.ExperimentId}/interfaces",
+            InterfaceRequest(2, "Late interface"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Closing_experiment_makes_existing_link_unavailable()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+
+        var closed = await ReadJsonAsync(await _client.PostAsync(
+            $"/api/admin/experiments/{setup.ExperimentId}/close",
+            null));
+        using var accessRequest = new HttpRequestMessage(HttpMethod.Get, "/api/public/access");
+        accessRequest.Headers.Add("X-Experiment-Access-Token", token);
+        var access = await _client.SendAsync(accessRequest);
+
+        Assert.Equal(3, closed.GetProperty("status").GetInt32());
+        Assert.Equal(HttpStatusCode.Gone, access.StatusCode);
+    }
+
+    [Fact]
+    public async Task Api_responses_never_expose_token_hash()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var linkResponse = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{setup.ExperimentId}/access-links",
+            new { expiresAt = (DateTimeOffset?)null });
+        await EnsureSuccessAsync(linkResponse);
+        var linkBody = await linkResponse.Content.ReadAsStringAsync();
+        using var linkDocument = JsonDocument.Parse(linkBody);
+        var link = linkDocument.RootElement;
+        var rawToken = link.GetProperty("rawToken").GetString()!;
+
+        Assert.DoesNotContain("tokenHash", linkBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tokenHash", await _client.GetStringAsync(
+            $"/api/admin/experiments/{setup.ExperimentId}"), StringComparison.OrdinalIgnoreCase);
+
+        using var accessRequest = new HttpRequestMessage(HttpMethod.Get, "/api/public/access");
+        accessRequest.Headers.Add("X-Experiment-Access-Token", rawToken);
+        var publicBody = await (await _client.SendAsync(accessRequest)).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("tokenHash", publicBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Draft_experiment_cannot_be_used_for_session()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE experiments SET status = 1, published_at = NULL WHERE id = {setup.ExperimentId}");
+        }
+
+        var response = await StartSessionAsync(token);
+
+        Assert.Equal(HttpStatusCode.Gone, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Active_link_creates_distinct_sessions_for_each_attempt()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+
+        var first = await ReadJsonAsync(await StartSessionAsync(token));
+        var second = await ReadJsonAsync(await StartSessionAsync(token));
+
+        var firstSessionId = first.GetProperty("sessionId").GetGuid();
+        var secondSessionId = second.GetProperty("sessionId").GetGuid();
+        Assert.NotEqual(firstSessionId, secondSessionId);
+        Assert.NotEqual(first.GetProperty("anonymousCode").GetString(), second.GetProperty("anonymousCode").GetString());
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+        Assert.Equal(2, await db.Sessions.CountAsync(item =>
+            item.Id == firstSessionId || item.Id == secondSessionId));
+    }
+
+    [Fact]
+    public async Task Expired_and_revoked_links_cannot_create_sessions()
+    {
+        var expiredToken = $"expired-{Guid.NewGuid():N}";
+        var revokedToken = $"revoked-{Guid.NewGuid():N}";
+        await SeedUnavailableLinkAsync(expiredToken, revoked: false);
+        await SeedUnavailableLinkAsync(revokedToken, revoked: true);
+
+        Assert.Equal(HttpStatusCode.Gone, (await StartSessionAsync(expiredToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await StartSessionAsync(revokedToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Session_materializes_definitions_in_presentation_order()
+    {
+        var setup = await CreatePublishedExperimentAsync(twoInterfaces: true);
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var plan = await ReadJsonAsync(await _client.GetAsync(
+            $"/api/public/sessions/{started.GetProperty("sessionId").GetGuid()}"));
+        var interfaces = plan.GetProperty("interfaces").EnumerateArray().ToArray();
+
+        Assert.Equal([1, 2], interfaces.Select(item => item.GetProperty("presentationOrder").GetInt32()));
+        Assert.Equal(["First by design", "Second by design"], interfaces.Select(item => item.GetProperty("name").GetString()));
+        Assert.All(interfaces, item => Assert.NotEmpty(item.GetProperty("tasks").EnumerateArray()));
+    }
+
+    [Fact]
+    public async Task Session_cannot_complete_until_executions_are_terminal()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var sessionId = started.GetProperty("sessionId").GetGuid();
+
+        var response = await _client.PostAsync($"/api/public/sessions/{sessionId}/complete", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Abandoning_session_does_not_fail_current_interface()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var sessionId = started.GetProperty("sessionId").GetGuid();
+        var plan = await ReadJsonAsync(await _client.GetAsync($"/api/public/sessions/{sessionId}"));
+        var interfaceId = plan.GetProperty("interfaces")[0].GetProperty("executionId").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/start", null));
+
+        var abandoned = await ReadJsonAsync(await _client.PostAsync(
+            $"/api/public/sessions/{sessionId}/abandon", null));
+
+        Assert.Equal(3, abandoned.GetProperty("status").GetInt32());
+        Assert.Equal(2, abandoned.GetProperty("interfaces")[0].GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    public async Task Full_HTTP_lifecycle_completes_session()
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var token = await CreateAccessLinkAsync(setup.ExperimentId);
+        using var accessRequest = new HttpRequestMessage(HttpMethod.Get, "/api/public/access");
+        accessRequest.Headers.Add("X-Experiment-Access-Token", token);
+        await EnsureSuccessAsync(await _client.SendAsync(accessRequest));
+
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var sessionId = started.GetProperty("sessionId").GetGuid();
+        var plan = await ReadJsonAsync(await _client.GetAsync($"/api/public/sessions/{sessionId}"));
+        var interfaceExecution = plan.GetProperty("interfaces")[0];
+        var interfaceId = interfaceExecution.GetProperty("executionId").GetGuid();
+        var taskId = interfaceExecution.GetProperty("tasks")[0].GetProperty("executionId").GetGuid();
+
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/start", null));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/tasks/{taskId}/start", null));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/tasks/{taskId}/complete", null));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/complete", null));
+        var completed = await ReadJsonAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/complete", null));
+
+        Assert.Equal(2, completed.GetProperty("status").GetInt32());
+    }
+
+    private async Task<(Guid Id, JsonElement Json)> CreateExperimentAsync()
+    {
+        var json = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            "/api/admin/experiments",
+            new { title = $"Experiment {Guid.NewGuid():N}", description = "Integration test" }));
+        return (json.GetProperty("id").GetGuid(), json);
+    }
+
+    private async Task<(Guid ExperimentId, Guid AccessLinkId)> CreatePublishedExperimentAsync(bool twoInterfaces = false)
+    {
+        var experiment = await CreateExperimentAsync();
+        if (twoInterfaces)
+        {
+            var second = await AddInterfaceAsync(experiment.Id, 2, "Second by design");
+            await AddTaskAsync(experiment.Id, second, 1);
+        }
+
+        var first = await AddInterfaceAsync(experiment.Id, 1, twoInterfaces ? "First by design" : "Interface");
+        await AddTaskAsync(experiment.Id, first, 1);
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+        return (experiment.Id, Guid.Empty);
+    }
+
+    private async Task<Guid> AddInterfaceAsync(Guid experimentId, int order, string name)
+    {
+        var json = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experimentId}/interfaces",
+            InterfaceRequest(order, name)));
+        return json.GetProperty("interfaces").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == name)
+            .GetProperty("id").GetGuid();
+    }
+
+    private async Task AddTaskAsync(Guid experimentId, Guid interfaceId, int order) =>
+        await EnsureSuccessAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experimentId}/interfaces/{interfaceId}/tasks",
+            new { title = $"Task {order}", instructions = "Complete the task", defaultPresentationOrder = order, completionMode = 1 }));
+
+    private static object InterfaceRequest(int order, string name) => new
+    {
+        name,
+        description = "Test interface",
+        startUrl = $"https://example.test/{order}",
+        versionLabel = "v1",
+        defaultPresentationOrder = order
+    };
+
+    private async Task<string> CreateAccessLinkAsync(Guid experimentId)
+    {
+        var json = await CreateAccessLinkResponseAsync(experimentId);
+        return json.GetProperty("rawToken").GetString()!;
+    }
+
+    private async Task<JsonElement> CreateAccessLinkResponseAsync(Guid experimentId) =>
+        await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experimentId}/access-links",
+            new { expiresAt = (DateTimeOffset?)null }));
+
+    private async Task<HttpResponseMessage> StartSessionAsync(string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/public/sessions")
+        {
+            Content = JsonContent.Create(new { interfacePresentationOrder = (Guid[]?)null })
+        };
+        request.Headers.Add("X-Experiment-Access-Token", token);
+        return await _client.SendAsync(request);
+    }
+
+    private async Task SeedUnavailableLinkAsync(string rawToken, bool revoked)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var experiment = Experiment.Create($"Unavailable {Guid.NewGuid():N}", null, now.AddDays(-3));
+        var definition = experiment.AddInterface("Interface", null, "https://example.test", "v1", 1);
+        experiment.AddTask(definition.Id, "Task", "Instructions", 1, TaskCompletionMode.ManualConfirmation);
+        experiment.Publish(now.AddDays(-2));
+        var link = experiment.IssueAccessLink(
+            SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)),
+            now.AddDays(-2),
+            revoked ? null : now.AddDays(-1));
+        if (revoked)
+        {
+            link.Revoke(now.AddDays(-1));
+        }
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+        db.Experiments.Add(experiment);
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    {
+        await EnsureSuccessAsync(response);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.Clone();
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            throw new Xunit.Sdk.XunitException($"HTTP {(int)response.StatusCode}: {body}");
+        }
+    }
+}

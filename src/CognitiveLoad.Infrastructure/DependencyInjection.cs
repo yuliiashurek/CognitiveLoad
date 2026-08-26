@@ -1,4 +1,9 @@
+using CognitiveLoad.Application.Common;
+using CognitiveLoad.Application.Experiments;
+using CognitiveLoad.Application.Sessions;
 using CognitiveLoad.Infrastructure.Persistence;
+using CognitiveLoad.Infrastructure.Persistence.Repositories;
+using CognitiveLoad.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +25,13 @@ public static class DependencyInjection
         services.AddDbContext<CognitiveLoadDbContext>(options =>
             options.UseNpgsql(connectionString, npgsql =>
                 npgsql.MigrationsAssembly(typeof(CognitiveLoadDbContext).Assembly.FullName)));
+
+        services.AddScoped<IUnitOfWork>(provider =>
+            provider.GetRequiredService<CognitiveLoadDbContext>());
+        services.AddScoped<IExperimentRepository, ExperimentRepository>();
+        services.AddScoped<ISessionRepository, SessionRepository>();
+        services.AddSingleton<IAccessTokenService, AccessTokenService>();
+        services.AddSingleton<IAnonymousCodeGenerator, AnonymousCodeGenerator>();
 
         return services;
     }

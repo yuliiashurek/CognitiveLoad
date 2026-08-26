@@ -1,0 +1,116 @@
+using CognitiveLoad.Application.Common;
+using CognitiveLoad.Domain.Experiments;
+
+namespace CognitiveLoad.Application.Experiments;
+
+public sealed class ExperimentService(
+    IExperimentRepository experiments,
+    IAccessTokenService accessTokens,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider) : IExperimentService
+{
+    public async Task<ExperimentView> CreateAsync(
+        CreateExperimentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = Experiment.Create(command.Title, command.Description, UtcNow());
+        experiments.Add(experiment);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        (await GetRequiredAsync(id, cancellationToken)).ToView();
+
+    public async Task<IReadOnlyList<ExperimentSummaryView>> ListAsync(
+        CancellationToken cancellationToken)
+    {
+        var items = await experiments.ListAsync(cancellationToken);
+        return items.Select(item => new ExperimentSummaryView(
+            item.Id,
+            item.Title,
+            item.Status,
+            item.CreatedAt,
+            item.Interfaces.Count)).ToArray();
+    }
+
+    public async Task<ExperimentView> AddInterfaceAsync(
+        Guid experimentId,
+        AddExperimentInterfaceCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.AddInterface(
+            command.Name,
+            command.Description,
+            command.StartUrl,
+            command.VersionLabel,
+            command.DefaultPresentationOrder);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> AddTaskAsync(
+        Guid experimentId,
+        Guid interfaceId,
+        AddExperimentTaskCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.AddTask(
+            interfaceId,
+            command.Title,
+            command.Instructions,
+            command.DefaultPresentationOrder,
+            command.CompletionMode);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> PublishAsync(
+        Guid experimentId,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.Publish(UtcNow());
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<CreatedAccessLinkView> CreateAccessLinkAsync(
+        Guid experimentId,
+        CreateAccessLinkCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        var rawToken = accessTokens.Generate();
+        var link = experiment.IssueAccessLink(
+            accessTokens.Hash(rawToken),
+            UtcNow(),
+            command.ExpiresAt);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new CreatedAccessLinkView(
+            link.Id,
+            experiment.Id,
+            rawToken,
+            link.CreatedAt,
+            link.ExpiresAt);
+    }
+
+    public async Task<ExperimentView> CloseAsync(
+        Guid experimentId,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.Close(UtcNow());
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    private async Task<Experiment> GetRequiredAsync(Guid id, CancellationToken cancellationToken) =>
+        await experiments.GetAsync(id, cancellationToken)
+        ?? throw new ResourceNotFoundException($"Experiment '{id}' was not found.");
+
+    private DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
+}

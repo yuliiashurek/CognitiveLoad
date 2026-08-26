@@ -1,8 +1,6 @@
 # CognitiveLoad
 
-Базовий каркас клієнт-серверної системи для дослідження когнітивного навантаження під час взаємодії з вебінтерфейсами.
-
-На цьому етапі реалізовано лише структуру, технічні залежності та інфраструктурні точки розширення. Формула когнітивного навантаження, експерименти, авторизація, передавання телеметрії, робота з камерою та ML не реалізовані.
+Клієнт-серверна система для дослідження когнітивного навантаження під час взаємодії з вебінтерфейсами. Поточний checkpoint містить domain/persistence model та перший Application/API flow життєвого циклу експерименту. Авторизація, UI дослідження, telemetry, робота з камерою, метрики та ML ще не реалізовані.
 
 ## Компоненти
 
@@ -58,6 +56,35 @@ Domain і Contracts не залежать від інших проєктів. In
        /health/ready  — API може підключитися до PostgreSQL
        /health        — повна перевірка
 
+## Experiment lifecycle API
+
+Admin endpoints поки не мають authentication/authorization:
+
+    POST /api/admin/experiments
+    GET  /api/admin/experiments
+    GET  /api/admin/experiments/{experimentId}
+    POST /api/admin/experiments/{experimentId}/interfaces
+    POST /api/admin/experiments/{experimentId}/interfaces/{interfaceId}/tasks
+    POST /api/admin/experiments/{experimentId}/publish
+    POST /api/admin/experiments/{experimentId}/access-links
+    POST /api/admin/experiments/{experimentId}/close
+
+Participant endpoints:
+
+    GET  /api/public/access
+    POST /api/public/sessions
+    GET  /api/public/sessions/{sessionId}
+    POST /api/public/sessions/{sessionId}/interfaces/{executionId}/start
+    POST /api/public/sessions/{sessionId}/interfaces/{executionId}/complete
+    POST /api/public/sessions/{sessionId}/interfaces/{executionId}/tasks/{taskExecutionId}/start
+    POST /api/public/sessions/{sessionId}/interfaces/{executionId}/tasks/{taskExecutionId}/complete
+    POST /api/public/sessions/{sessionId}/interfaces/{executionId}/tasks/{taskExecutionId}/fail
+    POST /api/public/sessions/{sessionId}/interfaces/{executionId}/tasks/{taskExecutionId}/skip
+    POST /api/public/sessions/{sessionId}/complete
+    POST /api/public/sessions/{sessionId}/abandon
+
+Raw access token передається лише через HTTP header `X-Experiment-Access-Token`. У PostgreSQL зберігається тільки SHA-256 hash.
+
 5. Запустити вебклієнти або Tracking Agent окремими командами:
 
        dotnet run --project src/CognitiveLoad.ParticipantWeb
@@ -93,11 +120,8 @@ Extension зараз створює мінімальні події dom-ready, c
 
 Паролі production-середовища не повинні зберігатися в репозиторії.
 
-## Наступні етапи
+## Tests
 
-1. Зафіксувати доменну модель Experiment, Session, RawEvent і SessionMetrics.
-2. Додати EF Core migrations та схему PostgreSQL.
-3. Визначити версіонований telemetry protocol між extension, Tracking Agent і API.
-4. Реалізувати calibration та webcam/eye-tracking provider за окремим інтерфейсом.
-5. Додати authentication, authorization та ролі Participant і Researcher.
-6. Реалізувати обробку сирих подій, агрегацію метрик і формулу окремими вертикальними зрізами.
+    dotnet test CognitiveLoad.sln
+
+Integration tests використовують Testcontainers і потребують запущеного Docker. Для них створюється тимчасова PostgreSQL, до якої автоматично застосовується чинна EF Core migration.

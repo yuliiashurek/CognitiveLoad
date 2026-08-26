@@ -1,3 +1,5 @@
+using CognitiveLoad.Api.Endpoints;
+using CognitiveLoad.Api.Errors;
 using CognitiveLoad.Api.Health;
 using CognitiveLoad.Application;
 using CognitiveLoad.Contracts;
@@ -16,9 +18,12 @@ builder.Services
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgreSqlHealthCheck>("postgresql", tags: ["ready"]);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.MapGet("/", () => new ServiceInfoResponse(
     "CognitiveLoad.Api",
@@ -34,6 +39,9 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("ready")
 });
+
+app.MapAdminExperimentEndpoints();
+app.MapParticipantSessionEndpoints();
 
 app.Run();
 

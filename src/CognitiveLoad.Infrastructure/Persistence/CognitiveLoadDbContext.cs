@@ -1,3 +1,4 @@
+using CognitiveLoad.Application.Common;
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
 using Microsoft.EntityFrameworkCore;
@@ -5,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CognitiveLoad.Infrastructure.Persistence;
 
 public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbContext> options)
-    : DbContext(options)
+    : DbContext(options), IUnitOfWork
 {
     public DbSet<Experiment> Experiments => Set<Experiment>();
 
