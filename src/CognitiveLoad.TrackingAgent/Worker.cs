@@ -1,18 +1,33 @@
-using CognitiveLoad.TrackingAgent.Configuration;
-using Microsoft.Extensions.Options;
+using CognitiveLoad.TrackingAgent.Runtime;
 
 namespace CognitiveLoad.TrackingAgent;
 
 public sealed class Worker(
     ILogger<Worker> logger,
-    IOptions<TrackingAgentOptions> options) : BackgroundService
+    TrackingSpikeRunner runner,
+    CognitiveLoad.TrackingAgent.Telemetry.TelemetryAgentRunner telemetry,
+    Microsoft.Extensions.Options.IOptions<CognitiveLoad.TrackingAgent.Configuration.TrackingAgentOptions> options,
+    IHostApplicationLifetime lifetime) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation(
-            "Tracking Agent {AgentId} started. Webcam and eye-tracking sources are not implemented yet.",
-            options.Value.AgentId);
-
-        await Task.Delay(Timeout.Infinite, stoppingToken);
+        try
+        {
+            if (options.Value.TelemetryEnabled) await telemetry.RunAsync(stoppingToken);
+            else await runner.RunAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            logger.LogInformation("Tracking Agent stopped.");
+        }
+        catch (Exception exception)
+        {
+            logger.LogCritical(exception, "Tracking Agent spike failed.");
+            Environment.ExitCode = 1;
+        }
+        finally
+        {
+            lifetime.StopApplication();
+        }
     }
 }

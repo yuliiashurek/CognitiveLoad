@@ -29,5 +29,29 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CognitiveLoadDbContext).Assembly);
+        Configurations.TelemetryModel.Configure(modelBuilder);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        => SaveChangesAsync(true, cancellationToken);
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnforceImmutableTelemetry();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceImmutableTelemetry();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private void EnforceImmutableTelemetry()
+    {
+        if (ChangeTracker.Entries().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted &&
+            entry.Entity is CognitiveLoad.Domain.Telemetry.CalibrationRun or CognitiveLoad.Domain.Telemetry.GazeSample
+                or CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent or CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch))
+            throw new InvalidOperationException("Raw telemetry and calibration artifacts are immutable.");
     }
 }

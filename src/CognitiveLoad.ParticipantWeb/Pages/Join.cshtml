@@ -1,0 +1,77 @@
+@page "/join"
+@model CognitiveLoad.ParticipantWeb.Pages.JoinModel
+@{
+    ViewData["Title"] = "Join experiment";
+}
+
+<main id="participant-flow"
+      class="participant-flow"
+      data-api-base-url="@Model.ApiBaseUrl"
+      data-extension-id="@Model.ExtensionId">
+    <header>
+        <p class="eyebrow">CognitiveLoad research session</p>
+        <h1 id="experiment-title">Validating experiment access…</h1>
+        <p id="experiment-description" class="lead"></p>
+        <p id="flow-message" class="status-message" role="status"></p>
+    </header>
+
+    <section id="access-section" class="flow-card" hidden>
+        <h2>Experiment access</h2>
+        <dl class="status-grid">
+            <div><dt>Interfaces</dt><dd id="interface-count">—</dd></div>
+            <div><dt>Access expires</dt><dd id="access-expiry">—</dd></div>
+        </dl>
+        <button id="start-session" class="primary-button" type="button">Start new session</button>
+    </section>
+
+    <section id="session-section" class="flow-card" hidden>
+        <h2>Current interface</h2>
+        <p><strong id="interface-name"></strong></p>
+        <p>Target origin: <code id="target-origin"></code></p>
+        <ol id="task-list"></ol>
+        <dl class="status-grid">
+            <div><dt>Session</dt><dd id="session-id">—</dd></div>
+            <div><dt>Interface execution</dt><dd id="interface-execution-id">—</dd></div>
+        </dl>
+    </section>
+
+    <section id="extension-section" class="flow-card" hidden>
+        <h2>Browser extension</h2>
+        <label for="extension-id">Chrome/Edge extension ID</label>
+        <div class="inline-control">
+            <input id="extension-id" autocomplete="off" spellcheck="false" maxlength="32">
+            <button id="check-extension" type="button">Check extension</button>
+        </div>
+        <dl class="status-grid">
+            <div><dt>Installed</dt><dd id="extension-installed">Not checked</dd></div>
+            <div><dt>Compatible</dt><dd id="extension-compatible">Not checked</dd></div>
+            <div><dt>Version</dt><dd id="extension-version">—</dd></div>
+            <div><dt>Origin permission</dt><dd id="permission-state">Not checked</dd></div>
+            <div><dt>Producer stream</dt><dd id="producer-stream-id">—</dd></div>
+        </dl>
+        <div class="button-row">
+            <button id="request-permission" type="button" disabled>Grant target origin access</button>
+            <button id="open-interface" class="primary-button" type="button" disabled>Start interface and open target</button>
+        </div>
+    </section>
+
+    <section id="events-section" class="flow-card" hidden>
+        <h2>Captured event preview</h2>
+        <p>Raw events are batched to PostgreSQL. This preview contains only the latest events.</p>
+        <pre id="event-preview">No events captured yet.</pre>
+    </section>
+    <section id="ingestion-section" class="flow-card" hidden>
+        <h2>Tracking Agent connection (temporary technical bootstrap)</h2>
+        <p>Generate a write-only connection bundle, copy it into the Agent's hidden console input, then clear it here. Never save or share it. Calibrate before opening the target.</p>
+        <button id="agent-bundle" type="button">Generate / renew Agent connection</button>
+        <button id="clear-bundle" type="button">Clear bundle</button>
+        <textarea id="connection-bundle" rows="5" autocomplete="off" spellcheck="false" aria-label="Temporary sensitive connection bundle"></textarea>
+        <p id="ingestion-status">No streams connected yet.</p>
+        <button id="replay-batch" type="button">Verify committed browser batch retry</button>
+        <button id="finish-interface" type="button">Stop, flush, seal and finish interface</button>
+    </section>
+</main>
+
+@section Scripts {
+    <script src="~/js/participant-flow.js" asp-append-version="true"></script>
+}

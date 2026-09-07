@@ -1,6 +1,6 @@
 # CognitiveLoad
 
-Клієнт-серверна система для дослідження когнітивного навантаження під час взаємодії з вебінтерфейсами. Поточний checkpoint містить domain/persistence model та перший Application/API flow життєвого циклу експерименту. Авторизація, UI дослідження, telemetry, робота з камерою, метрики та ML ще не реалізовані.
+Клієнт-серверна система для дослідження когнітивного навантаження під час взаємодії з вебінтерфейсами. Browser extension і локальний webcam Tracking Agent надсилають raw telemetry до API через scoped producer credentials та HTTP batching.
 
 ## Компоненти
 
@@ -11,7 +11,7 @@
 - CognitiveLoad.Api — ASP.NET Core API, DI, logging і health checks.
 - CognitiveLoad.ParticipantWeb — Razor Pages клієнт для учасника експерименту.
 - CognitiveLoad.AdminWeb — Razor Pages панель дослідника або адміністратора.
-- CognitiveLoad.TrackingAgent — окремий .NET Worker для майбутньої роботи з webcam та eye tracking.
+- CognitiveLoad.TrackingAgent — локальний .NET Worker для CPU-first webcam gaze spike, calibration і quantitative validation.
 - browser-extension — Chrome/Edge Manifest V3 extension на TypeScript для DOM, click і scroll telemetry.
 - CognitiveLoad.ArchitectureTests — базові перевірки структури solution.
 
@@ -101,7 +101,56 @@ Raw access token передається лише через HTTP header `X-Exper
 
 Для локальної перевірки відкрити chrome://extensions або edge://extensions, увімкнути Developer mode та завантажити папку browser-extension через Load unpacked.
 
-Extension зараз створює мінімальні події dom-ready, click і scroll. Background worker лише виводить їх у debug console. Транспорт до Tracking Agent або API навмисно залишено на наступний етап.
+Відкрити `chrome://extensions` або `edge://extensions`, увімкнути Developer mode і завантажити папку `browser-extension` через Load unpacked. Скопіювати отриманий extension ID у Participant Web.
+
+Participant link використовує fragment, який не надсилається вебсерверу:
+
+    http://localhost:5297/join#access=<raw-access-token>
+
+Participant Web одразу прибирає fragment з адресного рядка. Після створення Session reusable Experiment token видаляється і не передається extension.
+
+Extension запитує host permission лише для HTTPS origin поточного `ExperimentInterface.StartUrl`, інжектить content script тільки для target tab і збирає bounded click, scroll, sampled pointer та page-context events. Події пакетно надсилаються в API і зберігаються в PostgreSQL ідемпотентно.
+
+Extension scripts:
+
+    npm run typecheck
+    npm test
+    npm run build
+
+## Webcam gaze technical spike
+
+Tracking Agent використовує OpenCvSharp5 для webcam/face detection та ONNX Runtime CPUExecutionProvider для appearance-based gaze direction. Перед першим запуском завантажити локальні model artifacts із перевіркою SHA-256:
+
+    powershell -ExecutionPolicy Bypass -File scripts/download-tracking-models.ps1
+
+Model binaries навмисно не відстежуються Git. Джерела, commits/releases, license caveats, tensor contracts, preprocessing і checksums зафіксовані в `src/CognitiveLoad.TrackingAgent/models/manifest.json`.
+
+Запуск:
+
+    dotnet run --project src/CognitiveLoad.TrackingAgent
+
+Керування preview:
+
+    C       9-point calibration + independent 6-point validation
+    1       normal lighting, 10-second labeled sample
+    2       lower lighting
+    3       small head turn
+    4       forward/back position change
+    5       glasses, if available
+    6       temporary face loss and return
+    Q/Esc   finish and write the numerical report
+
+Preview показує face bounding box, raw yaw/pitch, gaze vector, calibrated normalized screen point, confidence та inference latency. Webcam frames не зберігаються і не надсилаються на server. Локальний JSON report зберігає лише числові calibration/validation/runtime metrics у `artifacts/tracking-agent`.
+
+Це дослідницький baseline, а не hardware eye tracker. Screen coordinates є приблизними й потребують персональної calibration. Agent не вимірює pupil diameter і не створює fixation/saccade або cognitive-load metrics.
+
+Calibration display diagnostic (без камери, inference або accuracy report):
+
+    dotnet run --project src/CognitiveLoad.TrackingAgent -- --TrackingAgent:DisplayDiagnosticOnly=true
+
+Усі HighGUI window calls виконуються одним виділеним OS thread. Countdown не залежить від webcam frames: кожне число показується щонайменше секунду після UI event-pump acknowledgement. Acquisition починається після показу target і stabilization; acknowledgement підтверджує обробку команди вікном, а не фізичну видимість точки для учасника. Будь-який run із невидимими/пропущеними targets непридатний для accuracy/repeatability висновків. Два незалежні clean runs підтверджені учасницею 2026-09-02; порівняння й обмеження: [calibration repeatability report](docs/calibration-repeatability-2026-09-02.md).
+
+QC зберігає per-point statistics, причини відхилень і повтори; spatial anomaly перевіряється leave-one-point-out affine residual. Поточні пороги є exploratory engineering settings, не науково валідованими критеріями, і не змінюються між repeatability runs. Виправлено обчислення radial MAD: центр визначається відсортованими медіанами yaw/pitch, а не середніми за позицією samples у часовому ряді.
 
 ## Конфігурація
 
@@ -117,8 +166,27 @@ Extension зараз створює мінімальні події dom-ready, c
 
     TrackingAgent__AgentId
     TrackingAgent__ApiBaseUrl
+    TrackingAgent__CameraIndex
+    TrackingAgent__RequestedWidth
+    TrackingAgent__RequestedHeight
+    TrackingAgent__RequestedFps
+    TrackingAgent__MinimumFaceConfidence
 
 Паролі production-середовища не повинні зберігатися в репозиторії.
+
+## Raw telemetry ingestion checkpoint
+
+Session-scoped participant authorization, independent opaque producer credentials, HTTP batch ingestion and immutable raw telemetry persistence are implemented. CalibrationRun is Session-scoped and reusable across interface executions; camera frames are never stored. Browser extension v0.3.0 uses protocol v2 and must be rebuilt/reloaded.
+
+Architecture, schema, endpoint inventory, limits and security caveats: [raw telemetry checkpoint](docs/raw-telemetry-ingestion-2026-09-02.md). Exact results of the completed real run: [live verification report](docs/raw-telemetry-live-verification-2026-09-07.md).
+
+Temporary Agent bootstrap (credential is entered into a hidden prompt, never a command argument):
+
+    ./scripts/start-telemetry-agent.ps1 -ScreenWidth 1536 -ScreenHeight 864
+
+Read-only PostgreSQL verification:
+
+    Get-Content scripts/verify-telemetry.sql -Raw | docker compose exec -T postgres psql -U cognitive_load -d cognitive_load
 
 ## Tests
 

@@ -29,3 +29,21 @@ body {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
 }
+
+.participant-flow { max-width: 920px; margin: 2rem auto; }
+.participant-flow .eyebrow { color: #3159b7; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.participant-flow .lead { color: #44506a; }
+.flow-card { border: 1px solid #dce2ee; border-radius: .75rem; padding: 1.25rem; margin-top: 1rem; background: #fff; box-shadow: 0 .25rem 1rem rgb(25 42 78 / 6%); }
+.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; }
+.status-grid div { min-width: 0; }
+.status-grid dt { color: #63708a; font-size: .85rem; }
+.status-grid dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.inline-control { display: flex; gap: .5rem; margin: .5rem 0 1rem; }
+.inline-control input { flex: 1; min-width: 15rem; padding: .55rem; }
+.button-row { display: flex; flex-wrap: wrap; gap: .75rem; }
+.participant-flow button { padding: .6rem .9rem; border: 1px solid #aeb9ce; border-radius: .4rem; background: #f7f9fd; }
+.participant-flow button:disabled { opacity: .55; }
+.participant-flow .primary-button { background: #2457d6; border-color: #2457d6; color: #fff; }
+.status-message { min-height: 1.5rem; color: #3159b7; }
+.status-message.error { color: #a11b2b; }
+#event-preview { max-height: 32rem; overflow: auto; padding: 1rem; border-radius: .5rem; background: #101827; color: #dce8ff; white-space: pre-wrap; overflow-wrap: anywhere; }

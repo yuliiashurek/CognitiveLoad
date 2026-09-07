@@ -11,9 +11,25 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CognitiveLoad.IntegrationTests;
 
 [Collection(ApiCollection.Name)]
-public sealed class ExperimentLifecycleApiTests(ApiFixture fixture)
+public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
 {
     private readonly HttpClient _client = fixture.CreateClient();
+
+    [Fact]
+    public async Task Participant_web_origin_is_allowed_to_call_public_api_with_token_header()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/public/access");
+        request.Headers.Add("Origin", "http://localhost:5297");
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+        request.Headers.Add("Access-Control-Request-Headers", "X-Experiment-Access-Token");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(
+            "http://localhost:5297",
+            response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
 
     [Fact]
     public async Task Invalid_requests_and_missing_resources_return_400_and_404()
@@ -282,7 +298,13 @@ public sealed class ExperimentLifecycleApiTests(ApiFixture fixture)
             Content = JsonContent.Create(new { interfacePresentationOrder = (Guid[]?)null })
         };
         request.Headers.Add("X-Experiment-Access-Token", token);
-        return await _client.SendAsync(request);
+        var response = await _client.SendAsync(request);
+        if (response.IsSuccessStatusCode)
+        {
+            var started = await response.Content.ReadFromJsonAsync<JsonElement>();
+            _client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", started.GetProperty("sessionAccessToken").GetString());
+        }
+        return response;
     }
 
     private async Task SeedUnavailableLinkAsync(string rawToken, bool revoked)

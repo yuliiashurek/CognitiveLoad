@@ -11,6 +11,7 @@ public sealed class ParticipantSessionService(
     ISessionFactory sessionFactory,
     IAccessTokenService accessTokens,
     IAnonymousCodeGenerator anonymousCodes,
+    CognitiveLoad.Application.Telemetry.ISessionAccess sessionAccess,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IParticipantSessionService
 {
@@ -48,8 +49,9 @@ public sealed class ParticipantSessionService(
             UtcNow());
 
         sessions.Add(session);
+        var credential = sessionAccess.Issue(session.Id);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return new StartedSessionView(session.Id, session.Participant.AnonymousCode, session.StartedAt);
+        return new StartedSessionView(session.Id, session.Participant.AnonymousCode, session.StartedAt, credential.RawToken, credential.ExpiresAt);
     }
 
     public async Task<SessionPlanView> GetPlanAsync(

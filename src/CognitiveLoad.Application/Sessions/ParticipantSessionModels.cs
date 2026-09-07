@@ -12,7 +12,7 @@ public sealed record PublicExperimentView(
 
 public sealed record StartSessionCommand(IReadOnlyList<Guid>? InterfacePresentationOrder);
 
-public sealed record StartedSessionView(Guid SessionId, string AnonymousCode, DateTimeOffset StartedAt);
+public sealed record StartedSessionView(Guid SessionId, string AnonymousCode, DateTimeOffset StartedAt, string SessionAccessToken, DateTimeOffset ExpiresAt);
 
 public sealed record SessionTaskExecutionView(
     Guid ExecutionId,
