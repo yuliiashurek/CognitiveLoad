@@ -32,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddSingleton<IAccessTokenService, AccessTokenService>();
         services.AddSingleton<IAnonymousCodeGenerator, AnonymousCodeGenerator>();
+        services.AddScoped<CognitiveLoad.Application.Telemetry.ISessionAccess, SessionAccess>();
+        services.AddScoped<CognitiveLoad.Application.Telemetry.ITelemetryService, Telemetry.TelemetryService>();
 
         return services;
     }

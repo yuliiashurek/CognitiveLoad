@@ -33,7 +33,7 @@ public sealed class ModelMappingTests
             .OrderBy(table => table)
             .ToArray();
 
-        Assert.Equal(ExpectedTables, tables);
+        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "gaze_samples" }).OrderBy(x => x), tables);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class ModelMappingTests
             .SelectMany(entity => entity.GetForeignKeys())
             .ToArray();
 
-        Assert.Equal(9, foreignKeys.Length);
+        Assert.Equal(20, foreignKeys.Length);
         Assert.All(foreignKeys, foreignKey =>
             Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
     }

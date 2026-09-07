@@ -494,3 +494,10 @@ appsettings.Local.json
 
 # Local PostgreSQL data
 .postgres-data/
+# Local computer-vision model binaries and derived tracking reports.
+# Provenance/checksums are tracked separately; binaries are downloaded explicitly.
+src/CognitiveLoad.TrackingAgent/models/*.onnx
+artifacts/tracking-agent/
+artifacts/telemetry-outbox/
+**/artifacts/telemetry-outbox/
+artifacts/telemetry-verification/

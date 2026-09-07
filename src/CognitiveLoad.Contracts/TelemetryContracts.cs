@@ -1,0 +1,30 @@
+using System.Text.Json;
+
+namespace CognitiveLoad.Contracts;
+
+public sealed record TelemetryStreamView(Guid ProducerStreamId, Guid SessionInterfaceExecutionId, string ProducerType, string Status, long HighestAcceptedSequence, bool IsIncomplete);
+
+public sealed record StreamRegistration(Guid ProducerStreamId, string ProducerType, string ProducerVersion);
+public sealed record ProducerConnection(Guid SessionId, Guid SessionInterfaceExecutionId, Guid ProducerStreamId,
+    string ProducerType, string RawToken, DateTimeOffset ExpiresAt);
+public sealed record EpochRegistration(Guid Id, string Kind, DateTimeOffset ClientWallClockAt,
+    long ClientMonotonicMicroseconds, double? TimeOriginUnixMs);
+public sealed record ClockProbeRequest(Guid Id, Guid ClockEpochId, DateTimeOffset ClientSentAt, long ClientSentMonotonicUs);
+public sealed record ClockProbeReply(Guid Id, DateTimeOffset ServerReceivedAt, DateTimeOffset ServerSentAt);
+public sealed record ClockProbeAck(DateTimeOffset ClientReceivedAt, long ClientReceivedMonotonicUs);
+public sealed record BrowserItem(Guid Id, long SequenceNumber, Guid ClockEpochId, Guid DocumentInstanceId,
+    DateTimeOffset ClientWallClockAt, long ClientMonotonicMicroseconds, string EventType, int SchemaVersion, JsonElement Payload);
+public sealed record GazeItem(Guid Id, long SequenceNumber, Guid ClockEpochId, DateTimeOffset ClientWallClockAt,
+    long ClientMonotonicMicroseconds, long FrameSequenceNumber, double? GazeYawRadians, double? GazePitchRadians,
+    double? FaceConfidence, bool RawIsValid, string? InvalidReason, double InferenceLatencyMs,
+    Guid? CalibrationRunId, double? ScreenXNormalized, double? ScreenYNormalized, bool? CalibratedIsValid,
+    string? Zone2x2, string? Zone3x3);
+public sealed record BrowserBatch(IReadOnlyList<BrowserItem> Items);
+public sealed record GazeBatch(IReadOnlyList<GazeItem> Items);
+public sealed record BatchAcknowledgement(int AcceptedCount, int DuplicateCount, long HighestAcceptedSequence, string Directive);
+public sealed record StreamAcknowledgement(string Status, string Directive, long HighestAcceptedSequence);
+public sealed record SealRequest(long FinalSequenceNumber, bool IsIncomplete = false);
+public sealed record CalibrationArtifact(Guid Id, string ModelType, string GazeModelId, string GazeModelSha256,
+    string PreprocessingVersion, double[] XCoefficients, double[] YCoefficients, string[] FeatureOrder,
+    int ScreenWidth, int ScreenHeight, int ScreenX, int ScreenY, bool Mirrored, DateTimeOffset ClientCreatedAt,
+    JsonElement QualityMetadata);

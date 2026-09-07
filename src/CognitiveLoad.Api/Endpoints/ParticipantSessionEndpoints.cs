@@ -13,7 +13,7 @@ internal static class ParticipantSessionEndpoints
         publicGroup.MapGet("/access", ValidateAccessAsync);
         publicGroup.MapPost("/sessions", StartSessionAsync);
 
-        var sessions = publicGroup.MapGroup("/sessions/{sessionId:guid}");
+        var sessions = publicGroup.MapGroup("/sessions/{sessionId:guid}").AddEndpointFilter<SessionCredentialFilter>();
         sessions.MapGet("/", GetPlanAsync).WithName("GetSessionPlan");
         sessions.MapPost("/interfaces/{interfaceExecutionId:guid}/start", StartInterfaceAsync);
         sessions.MapPost("/interfaces/{interfaceExecutionId:guid}/complete", CompleteInterfaceAsync);

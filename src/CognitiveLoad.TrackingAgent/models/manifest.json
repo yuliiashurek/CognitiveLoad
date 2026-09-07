@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "modelId": "opencv-yunet-2023mar",
+      "fileName": "face_detection_yunet_2023mar.onnx",
+      "task": "face-detection",
+      "upstreamRepository": "https://github.com/opencv/opencv_zoo",
+      "upstreamCommit": "47534e27c9851bb1128ccc0102f1145e27f23f98",
+      "upstreamModelSourceCommit": "https://github.com/ShiqiYu/libfacedetection.train/blob/a61a428929148171b488f024b5d6774f93cdbc13/tasks/task1/onnx/yunet.onnx",
+      "downloadUrl": "https://raw.githubusercontent.com/opencv/opencv_zoo/47534e27c9851bb1128ccc0102f1145e27f23f98/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "codeLicense": "MIT",
+      "weightsLicense": "MIT; OpenCV Zoo states all files in the model directory use its MIT license",
+      "input": "BGR image; input size is set to the captured frame size through FaceDetectorYN",
+      "output": "FaceDetectorYN rows: x, y, width, height, five landmark pairs, confidence",
+      "preprocessing": "Handled by OpenCV FaceDetectorYN; no application-side normalization",
+      "runtime": "OpenCvSharp5/OpenCV FaceDetectorYN on CPU"
+    },
+    {
+      "modelId": "mobilegaze-resnet18-gaze360-weights-release",
+      "status": "measured then superseded for CPU preview throughput",
+      "fileName": "resnet18_gaze.onnx",
+      "task": "appearance-based-gaze-direction",
+      "upstreamRepository": "https://github.com/yakhyo/gaze-estimation",
+      "upstreamReleaseTag": "weights",
+      "upstreamReleaseCommit": "76bbbaba6b67bb8ab5f557c2be021f821a52752b",
+      "upstreamMainCommitAtAudit": "27efe989fc45e1e2f28e1ed5f20cedfeb75a272c",
+      "projectCitation": "https://doi.org/10.5281/zenodo.14257640",
+      "downloadUrl": "https://github.com/yakhyo/gaze-estimation/releases/download/weights/resnet18_gaze.onnx",
+      "sha256": "404fec1efd07ff49f981e47f461c20c2627119e465ec441bbd1c067d3f16e657",
+      "codeLicense": "MIT",
+      "weightsLicense": "No separate weights license is stated on the release page; the artifact is published by the author in the MIT repository. It is intentionally gitignored and used only as a locally downloaded research-spike artifact pending a formal redistribution decision.",
+      "relationshipToL2CS": "L2CS-derived implementation; this is not an official Ahmednull/L2CS-Net artifact",
+      "trainingDataset": "Gaze360",
+      "inputTensor": {
+        "name": "input",
+        "shape": [1, 3, 448, 448],
+        "type": "float32",
+        "layout": "NCHW"
+      },
+      "outputTensors": [
+        { "name": "yaw", "shape": [1, 90], "interpretation": "90 four-degree classification bins" },
+        { "name": "pitch", "shape": [1, 90], "interpretation": "90 four-degree classification bins" }
+      ],
+      "preprocessing": "Expanded square face crop; BGR to RGB; resize 448x448; scale to [0,1]; ImageNet mean [0.485,0.456,0.406], std [0.229,0.224,0.225]; NCHW",
+      "outputInterpretation": "softmax expectation over bins, angleDegrees = sum(p_i*i)*4-180; converted to radians",
+      "runtime": "Microsoft.ML.OnnxRuntime CPUExecutionProvider"
+    },
+    {
+      "modelId": "mobilegaze-mobileone-s0-gaze360-weights-release",
+      "status": "selected CPU baseline",
+      "fileName": "mobileone_s0_gaze.onnx",
+      "task": "appearance-based-gaze-direction",
+      "upstreamRepository": "https://github.com/yakhyo/gaze-estimation",
+      "upstreamReleaseTag": "weights",
+      "upstreamReleaseCommit": "76bbbaba6b67bb8ab5f557c2be021f821a52752b",
+      "upstreamMainCommitAtAudit": "27efe989fc45e1e2f28e1ed5f20cedfeb75a272c",
+      "projectCitation": "https://doi.org/10.5281/zenodo.14257640",
+      "downloadUrl": "https://github.com/yakhyo/gaze-estimation/releases/download/weights/mobileone_s0_gaze.onnx",
+      "sha256": "8b4fdc4e3da44733c9a82e7776b411e4a39f94e8e285aee0fc85a548a55f7d9f",
+      "codeLicense": "MIT",
+      "weightsLicense": "No separate weights license is stated on the release page; the artifact is published by the author in the MIT repository. It is intentionally gitignored and used only as a locally downloaded research-spike artifact pending a formal redistribution decision.",
+      "relationshipToL2CS": "L2CS-derived implementation with a MobileOne-S0 backbone; this is not an official Ahmednull/L2CS-Net artifact",
+      "trainingDataset": "Gaze360",
+      "reportedGaze360MaeDegrees": 12.58,
+      "inputTensor": {
+        "name": "input",
+        "shape": [1, 3, 448, 448],
+        "type": "float32",
+        "layout": "NCHW"
+      },
+      "outputTensors": [
+        { "name": "yaw", "shape": [1, 90], "interpretation": "90 four-degree classification bins" },
+        { "name": "pitch", "shape": [1, 90], "interpretation": "90 four-degree classification bins" }
+      ],
+      "preprocessing": "Expanded square face crop; BGR to RGB; resize 448x448; scale to [0,1]; ImageNet mean [0.485,0.456,0.406], std [0.229,0.224,0.225]; NCHW",
+      "outputInterpretation": "softmax expectation over bins, angleDegrees = sum(p_i*i)*4-180; converted to radians",
+      "runtime": "Microsoft.ML.OnnxRuntime CPUExecutionProvider"
+    }
+  ]
+}

@@ -1,18 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Cognitive Load Telemetry",
-  "description": "Skeleton for DOM, click and scroll telemetry collection.",
-  "version": "0.1.0",
-  "permissions": ["storage"],
-  "host_permissions": ["http://*/*", "https://*/*"],
+  "description": "Session-scoped browser telemetry and privacy-safe rendered DOM feature spike.",
+  "version": "0.4.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "scripting", "alarms"],
+  "host_permissions": ["https://localhost/*"],
+  "optional_host_permissions": ["https://*/*"],
   "background": {
     "service_worker": "dist/background.js"
   },
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["dist/telemetry.js", "dist/content.js"],
-      "run_at": "document_idle"
-    }
-  ]
+  "externally_connectable": {
+    "matches": [
+      "http://localhost/*",
+      "https://localhost/*"
+    ]
+  }
 }
