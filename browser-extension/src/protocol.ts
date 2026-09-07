@@ -1,6 +1,6 @@
 import type { ProducerConnection } from "./outbox";
 export const PROTOCOL_VERSION = 2;
-export const EXTENSION_VERSION = "0.3.0";
+export const EXTENSION_VERSION = "0.4.0";
 
 export interface BrowserSessionContext {
     sessionId: string;
@@ -18,7 +18,8 @@ export type ExternalRequest =
     | { type: "OPEN_PERMISSION_UI"; requestId: string; protocolVersion: number }
     | { type: "GET_STATE"; requestId: string; protocolVersion: number }
     | { type: "ACTIVATE_AND_OPEN"; requestId: string; protocolVersion: number }
-    | { type: "GET_RECENT_EVENTS"; requestId: string; protocolVersion: number; afterSequenceNumber?: number };
+    | { type: "GET_RECENT_EVENTS"; requestId: string; protocolVersion: number; afterSequenceNumber?: number }
+    | { type: "GET_DOM_FEATURE_SNAPSHOTS"; requestId: string; protocolVersion: number; afterSnapshotSequenceNumber?: number };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const extensionIdPattern = /^[a-p]{32}$/;
@@ -93,6 +94,11 @@ export function parseExternalRequest(value: unknown): ExternalRequest | null {
         case "GET_RECENT_EVENTS":
             return value.afterSequenceNumber === undefined
                 || (Number.isSafeInteger(value.afterSequenceNumber) && Number(value.afterSequenceNumber) >= 0)
+                ? value as unknown as ExternalRequest
+                : null;
+        case "GET_DOM_FEATURE_SNAPSHOTS":
+            return value.afterSnapshotSequenceNumber === undefined
+                || (Number.isSafeInteger(value.afterSnapshotSequenceNumber) && Number(value.afterSnapshotSequenceNumber) >= 0)
                 ? value as unknown as ExternalRequest
                 : null;
         default:

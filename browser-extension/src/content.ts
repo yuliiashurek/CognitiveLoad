@@ -1,5 +1,7 @@
 import { createPrivacySafePageContext, type PrivacySafePageContext } from "./privacy";
 import { IntervalSampler, NAVIGATION_CHECK_INTERVAL_MS, POINTER_SAMPLE_INTERVAL_MS } from "./sampling";
+import { extractDomFeatureSnapshot } from "./dom-features";
+import type { DomFeatureTrigger } from "./dom-feature-model";
 import {
     createClientTimestamp,
     pagePayload,
@@ -16,7 +18,21 @@ let previousScrollY = window.scrollY;
 let lastObservedHref = window.location.href;
 let currentPage: PrivacySafePageContext;
 let navigationTimer: number | undefined;
+let mutationObserver: MutationObserver | undefined;
+let snapshotTimer: number | undefined;
+let snapshotMaximumWaitTimer: number | undefined;
+let pendingSnapshotTrigger: DomFeatureTrigger | undefined;
+let pendingSnapshotForced = false;
+let previousSnapshotFingerprint: string | undefined;
+let initialSnapshotTrigger: DomFeatureTrigger = "document-ready";
 let active = false;
+
+const SNAPSHOT_DEBOUNCE_MS = 750;
+const SNAPSHOT_MAXIMUM_WAIT_MS = 3000;
+const observedAttributes = [
+    "class", "style", "hidden", "open", "disabled", "role", "tabindex", "type",
+    "href", "aria-hidden", "aria-disabled", "contenteditable", "inert"
+];
 
 async function probeClock(): Promise<void> {
     if (!active) return;
@@ -34,6 +50,8 @@ chrome.runtime.onMessage.addListener(message => {
     if (message?.type === "STOP_CAPTURE") {
         active = false;
         if (navigationTimer !== undefined) window.clearInterval(navigationTimer);
+        mutationObserver?.disconnect();
+        clearSnapshotTimers();
     }
 });
 
@@ -45,6 +63,9 @@ async function initialize(): Promise<void> {
     if (attachResponse?.accepted !== true) {
         return;
     }
+    initialSnapshotTrigger = attachResponse.initialDomFeatureTrigger === "execution-start"
+        ? "execution-start"
+        : "document-ready";
 
     active = true;
     window.setTimeout(() => void probeClock(), 1500);
@@ -73,6 +94,29 @@ function installObservers(): void {
     window.addEventListener("hashchange", checkNavigation);
     window.addEventListener("pagehide", onPageHide, { once: true });
     navigationTimer = window.setInterval(checkNavigation, NAVIGATION_CHECK_INTERVAL_MS);
+    mutationObserver = new MutationObserver(mutations => {
+        if (mutations.some(mutation => mutation.type === "childList"
+            || mutation.type === "characterData"
+            || mutation.type === "attributes")) {
+            scheduleSnapshot("dom-mutation", false);
+        }
+    });
+    if (document.documentElement) {
+        startMutationObservation();
+    } else {
+        document.addEventListener("DOMContentLoaded", startMutationObservation, { once: true });
+    }
+}
+
+function startMutationObservation(): void {
+    if (!active || !mutationObserver || !document.documentElement) return;
+    mutationObserver.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: observedAttributes
+    });
 }
 
 function publishDocumentReady(): void {
@@ -81,6 +125,7 @@ function publishDocumentReady(): void {
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight
     });
+    scheduleSnapshot(initialSnapshotTrigger, true);
 }
 
 function onClick(event: MouseEvent): void {
@@ -143,6 +188,7 @@ function onViewportChange(): void {
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight
     });
+    scheduleSnapshot("viewport-change", false);
 }
 
 async function checkNavigation(): Promise<void> {
@@ -151,12 +197,14 @@ async function checkNavigation(): Promise<void> {
     }
 
     lastObservedHref = window.location.href;
+    const previousPageKey = currentPage.pageKey;
     currentPage = await createPrivacySafePageContext(lastObservedHref);
     publish("page-navigation", {
         ...pagePayload(currentPage),
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight
     });
+    scheduleSnapshot("spa-navigation", currentPage.pageKey !== previousPageKey);
 }
 
 function onPageHide(): void {
@@ -164,8 +212,63 @@ function onPageHide(): void {
     if (navigationTimer !== undefined) {
         window.clearInterval(navigationTimer);
     }
+    mutationObserver?.disconnect();
+    clearSnapshotTimers();
 
     publish("document-stop", pagePayload(currentPage));
+}
+
+function scheduleSnapshot(trigger: DomFeatureTrigger, forced: boolean): void {
+    if (!active) return;
+    pendingSnapshotTrigger = selectHigherPriorityTrigger(pendingSnapshotTrigger, trigger);
+    pendingSnapshotForced ||= forced;
+    if (snapshotTimer !== undefined) window.clearTimeout(snapshotTimer);
+    snapshotTimer = window.setTimeout(() => void captureScheduledSnapshot(), SNAPSHOT_DEBOUNCE_MS);
+    snapshotMaximumWaitTimer ??= window.setTimeout(() => void captureScheduledSnapshot(), SNAPSHOT_MAXIMUM_WAIT_MS);
+}
+
+async function captureScheduledSnapshot(): Promise<void> {
+    if (!active || !pendingSnapshotTrigger) return;
+    const trigger = pendingSnapshotTrigger;
+    const forced = pendingSnapshotForced;
+    pendingSnapshotTrigger = undefined;
+    pendingSnapshotForced = false;
+    clearSnapshotTimers();
+
+    const snapshot = extractDomFeatureSnapshot(documentInstanceId, currentPage, trigger);
+    if (!snapshot) {
+        scheduleSnapshot(trigger, forced);
+        return;
+    }
+    const fingerprint = JSON.stringify({
+        pageKey: snapshot.pageKey,
+        devicePixelRatio: snapshot.devicePixelRatio,
+        coverage: snapshot.coverage,
+        features: snapshot.features
+    });
+    if (!forced && fingerprint === previousSnapshotFingerprint) return;
+    previousSnapshotFingerprint = fingerprint;
+    await sendMessage({ type: "DOM_FEATURE_SNAPSHOT", snapshot });
+}
+
+function clearSnapshotTimers(): void {
+    if (snapshotTimer !== undefined) window.clearTimeout(snapshotTimer);
+    if (snapshotMaximumWaitTimer !== undefined) window.clearTimeout(snapshotMaximumWaitTimer);
+    snapshotTimer = undefined;
+    snapshotMaximumWaitTimer = undefined;
+}
+
+function selectHigherPriorityTrigger(
+    current: DomFeatureTrigger | undefined,
+    candidate: DomFeatureTrigger): DomFeatureTrigger {
+    const priority: Record<DomFeatureTrigger, number> = {
+        "dom-mutation": 0,
+        "viewport-change": 1,
+        "document-ready": 2,
+        "execution-start": 3,
+        "spa-navigation": 4
+    };
+    return current && priority[current] >= priority[candidate] ? current : candidate;
 }
 
 function publish(eventType: BrowserEventType, payload: Record<string, unknown>): void {

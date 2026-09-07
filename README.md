@@ -109,13 +109,15 @@ Participant link використовує fragment, який не надсила
 
 Participant Web одразу прибирає fragment з адресного рядка. Після створення Session reusable Experiment token видаляється і не передається extension.
 
-Extension запитує host permission лише для HTTPS origin поточного `ExperimentInterface.StartUrl`, інжектить content script тільки для target tab і збирає bounded click, scroll, sampled pointer та page-context events. Події пакетно надсилаються в API і зберігаються в PostgreSQL ідемпотентно.
+Extension запитує host permission лише для HTTPS origin поточного `ExperimentInterface.StartUrl`, інжектить content script тільки для target tab і збирає bounded click, scroll, sampled pointer та page-context events. Події пакетно надсилаються в API і зберігаються в PostgreSQL ідемпотентно. Extension v0.4.0 також локально обчислює versioned privacy-safe rendered-DOM feature snapshots; вони поки не надсилаються на server і не мають EF persistence.
 
 Extension scripts:
 
     npm run typecheck
     npm test
     npm run build
+
+Rendered DOM spike architecture, exact feature definitions, privacy rules and three real Chrome measurements: [rendered DOM feature report](docs/rendered-dom-feature-spike-2026-09-07.md).
 
 ## Webcam gaze technical spike
 

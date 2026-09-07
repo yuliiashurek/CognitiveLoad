@@ -19,6 +19,9 @@
     let extensionCompatible = false;
     let interfaceStarted = false;
     let lastSequenceNumber = 0;
+    let lastDomSnapshotSequenceNumber = 0;
+    let domFeatureSnapshots = [];
+    let domFeatureSnapshotsDropped = 0;
     let pollingTimer = null;
 
     const byId = id => document.getElementById(id);
@@ -52,6 +55,7 @@
             setMessage(error.message, true);
         }
     });
+    byId("download-dom-report").addEventListener("click", downloadDomFeatureReport);
 
     void validateAccess();
 
@@ -248,6 +252,7 @@
                 setText("ingestion-status", `Browser queued: ${state.queued}; committed sequence: ${state.highestCommitted}; dropped: ${state.dropped}; sealed: ${state.sealed}; ${state.transportError || ""}`);
                 if (finishing) await tryCompleteInterface();
                 if (state.activated) await loadRecentEvents();
+                if ((state.nextDomFeatureSnapshotSequence || 1) - 1 > lastDomSnapshotSequenceNumber) await loadDomFeatureSnapshots();
             } catch {
                 // A sleeping or reloading extension will be retried by the next poll.
             }
@@ -265,6 +270,45 @@
         lastSequenceNumber = Math.max(lastSequenceNumber, ...response.events.map(item => item.sequenceNumber));
         byId("event-preview").textContent = JSON.stringify(response.events.slice(-20), null, 2);
         show("events-section");
+    }
+
+    async function loadDomFeatureSnapshots() {
+        const response = await sendExtension({
+            type: "GET_DOM_FEATURE_SNAPSHOTS",
+            requestId: crypto.randomUUID(),
+            protocolVersion,
+            afterSnapshotSequenceNumber: lastDomSnapshotSequenceNumber
+        });
+        if (!Array.isArray(response.snapshots) || response.snapshots.length === 0) return;
+        domFeatureSnapshots = [...domFeatureSnapshots, ...response.snapshots]
+            .sort((left, right) => left.snapshotSequenceNumber - right.snapshotSequenceNumber)
+            .slice(-100);
+        domFeatureSnapshotsDropped = Math.max(domFeatureSnapshotsDropped, response.droppedFromBoundedStorage || 0);
+        lastDomSnapshotSequenceNumber = Math.max(
+            lastDomSnapshotSequenceNumber,
+            ...response.snapshots.map(item => item.snapshotSequenceNumber));
+        const latest = domFeatureSnapshots.at(-1);
+        setText("dom-features-status", `${domFeatureSnapshots.length} snapshot(s); latest extraction ${latest.extractionDurationMs.toFixed(2)} ms; ${latest.features.totalDomNodes} nodes; bounded-storage drops: ${domFeatureSnapshotsDropped}.`);
+        byId("dom-features-preview").textContent = JSON.stringify(latest, null, 2);
+        byId("download-dom-report").disabled = false;
+        show("dom-features-section");
+    }
+
+    function downloadDomFeatureReport() {
+        if (domFeatureSnapshots.length === 0) return;
+        const report = {
+            reportType: "cognitive-load-rendered-dom-feature-spike",
+            generatedAt: new Date().toISOString(),
+            boundedStorageDropped: domFeatureSnapshotsDropped,
+            snapshots: domFeatureSnapshots
+        };
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `dom-features-${session.sessionId}.json`;
+        anchor.click();
+        URL.revokeObjectURL(url);
     }
 
     function updateExtensionState(state) {
@@ -329,6 +373,9 @@
             setMessage("Session completed. Both telemetry streams are sealed in PostgreSQL.");
         } else {
             lastSequenceNumber = 0;
+            lastDomSnapshotSequenceNumber = 0;
+            domFeatureSnapshots = [];
+            domFeatureSnapshotsDropped = 0;
             await loadSession(session.sessionId);
         }
     }

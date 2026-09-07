@@ -11,11 +11,14 @@ import {
 import {
     SerializedExecutor,
     appendCapturedEvent,
+    appendDomFeatureSnapshot,
     createPreparedState,
+    normalizeExtensionState,
     type ExtensionSessionState,
     SESSION_STATE_KEY
 } from "./state";
 import type { BrowserEventType, CapturedBrowserEvent, ClientTimestamp } from "./telemetry-model";
+import { isCapturedDomFeatureSnapshot } from "./dom-feature-model";
 
 const allowedParticipantOrigins = new Set([
     "http://localhost:5297",
@@ -110,7 +113,7 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                 compatible: true,
                 protocolVersion: negotiated,
                 extensionVersion: EXTENSION_VERSION,
-                capabilities: ["runtime-host-permission", "click", "scroll", "pointer", "page-context"]
+                capabilities: ["runtime-host-permission", "click", "scroll", "pointer", "page-context", "rendered-dom-features-v1"]
             };
     }
 
@@ -122,7 +125,8 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                 if (connection.sessionId !== state.context.sessionId || connection.sessionInterfaceExecutionId !== state.context.sessionInterfaceExecutionId)
                     throw new Error("credential-context-mismatch");
                 const adopting = connection.producerStreamId !== state.producerStreamId;
-                if (adopting && (state.outbox.items.length > 0 || state.outbox.highestCommitted > 0 || state.recentEvents.length > 0))
+                if (adopting && (state.outbox.items.length > 0 || state.outbox.highestCommitted > 0
+                    || state.recentEvents.length > 0 || state.domFeatureSnapshots.length > 0))
                     throw new Error("cannot-adopt-stream-with-local-events");
                 const highest = request.highestAcceptedSequence ?? 0;
                 const connected = adopting ? {
@@ -228,6 +232,17 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                 events: state.recentEvents.filter(item => item.sequenceNumber > after)
             };
         }
+        case "GET_DOM_FEATURE_SNAPSHOTS": {
+            const state = await readRequiredState();
+            const after = request.afterSnapshotSequenceNumber ?? 0;
+            return {
+                ok: true,
+                requestId: request.requestId,
+                producerStreamId: state.producerStreamId,
+                snapshots: state.domFeatureSnapshots.filter(item => item.snapshotSequenceNumber > after),
+                droppedFromBoundedStorage: state.domFeatureSnapshotsDropped
+            };
+        }
     }
 }
 
@@ -276,12 +291,32 @@ async function handleInternalMessage(
                     return { ok: false, accepted: false };
                 }
 
+                const initialDomFeatureTrigger = state.nextDomFeatureSnapshotSequence === 1
+                    ? "execution-start"
+                    : "document-ready";
                 await writeState({
                     ...state,
                     observing: true,
                     currentDocumentInstanceId: message.documentInstanceId
                 });
-                return { ok: true, accepted: true };
+                return { ok: true, accepted: true, initialDomFeatureTrigger };
+            });
+        case "DOM_FEATURE_SNAPSHOT":
+            return stateExecutor.run(async () => {
+                const state = await readRequiredState();
+                if (!isAuthorizedContentSender(state, sender)
+                    || !isCapturedDomFeatureSnapshot(message.snapshot)
+                    || message.snapshot.documentInstanceId !== state.currentDocumentInstanceId
+                    || message.snapshot.origin !== state.context.targetOrigin) {
+                    return { ok: false, accepted: false };
+                }
+                const next = appendDomFeatureSnapshot(state, message.snapshot);
+                await writeState(next);
+                return {
+                    ok: true,
+                    accepted: true,
+                    snapshotSequenceNumber: next.nextDomFeatureSnapshotSequence - 1
+                };
             });
         case "CAPTURE_EVENT":
             return stateExecutor.run(async () => {
@@ -363,8 +398,8 @@ async function containsTargetPermission(state: ExtensionSessionState): Promise<b
 async function readState(): Promise<ExtensionSessionState | null> {
     const result = await chrome.storage.session.get(SESSION_STATE_KEY);
     const state = result[SESSION_STATE_KEY] as ExtensionSessionState | undefined;
-    if (state && !state.outbox) return { ...state, activated: false, observing: false, outbox: emptyOutbox() };
-    return state ?? null;
+    if (state && !state.outbox) return normalizeExtensionState({ ...state, activated: false, observing: false, outbox: emptyOutbox() });
+    return state ? normalizeExtensionState(state) : null;
 }
 
 async function readRequiredState(): Promise<ExtensionSessionState> {
@@ -395,8 +430,11 @@ function stateResponse(requestId: string, state: ExtensionSessionState): unknown
         targetOrigin: state.context.targetOrigin,
         targetTabId: state.targetTabId ?? null,
         currentDocumentInstanceId: state.currentDocumentInstanceId ?? null,
-        nextSequenceNumber: state.nextSequenceNumber
-        , connected: !!state.connection, stopping: state.outbox.stopping, queued: state.outbox.items.length, dropped: state.outbox.dropped, sealed: state.outbox.sealed,
+        nextSequenceNumber: state.nextSequenceNumber,
+        domFeatureSnapshotCount: state.domFeatureSnapshots.length,
+        nextDomFeatureSnapshotSequence: state.nextDomFeatureSnapshotSequence,
+        domFeatureSnapshotsDropped: state.domFeatureSnapshotsDropped,
+        connected: !!state.connection, stopping: state.outbox.stopping, queued: state.outbox.items.length, dropped: state.outbox.dropped, sealed: state.outbox.sealed,
         highestCommitted: state.outbox.highestCommitted, transportError: state.outbox.error ?? null
     };
 }

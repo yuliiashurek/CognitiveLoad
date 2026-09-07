@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appendCapturedEvent, createPreparedState, SerializedExecutor } from "../src/state";
+import { appendCapturedEvent, appendDomFeatureSnapshot, createPreparedState, SerializedExecutor } from "../src/state";
+import { DOM_FEATURE_COVERAGE } from "../src/dom-features";
+import { DOM_FEATURE_EXTRACTOR_VERSION, DOM_FEATURE_SCHEMA_VERSION, type DomFeaturesV1 } from "../src/dom-feature-model";
 import type { CapturedBrowserEvent } from "../src/telemetry-model";
 
 const context = {
@@ -51,4 +53,55 @@ test("serialized executor preserves submission order for concurrent event work",
 
     assert.deepEqual(await Promise.all(operations), Array.from({ length: 20 }, (_, index) => index + 1));
     assert.deepEqual(observed, Array.from({ length: 20 }, (_, index) => index + 1));
+});
+
+test("DOM snapshot sequence is independent from raw browser telemetry sequence", () => {
+    let state = createPreparedState(context);
+    const rawNext = state.nextSequenceNumber;
+    const numericFeatures = Object.fromEntries([
+        "totalDomNodes", "visibleDomNodes", "maxDomDepth", "meanDomDepth", "buttonsCount",
+        "linksCount", "inputsCount", "selectsCount", "textareasCount", "formsCount", "imagesCount",
+        "interactiveElementsCount", "headingsCount", "listsCount", "tablesCount", "dialogsCount",
+        "navigationLandmarksCount", "semanticLandmarksCount", "visibleTextBlocksCount", "viewportWidth",
+        "viewportHeight", "documentWidth", "documentHeight", "scrollablePageRatio",
+        "interactiveElementsPerViewport", "interactiveDensity", "iframeElementsCount", "shadowHostCount"
+    ].map(key => [key, 0])) as unknown as DomFeaturesV1;
+    state = appendDomFeatureSnapshot(state, {
+        documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        clientTimestamp: { unixTimeMs: 3, timeOriginMs: 1, monotonicOffsetMs: 2 },
+        origin: "https://example.org", pageKey: "p1_safe", trigger: "execution-start",
+        schemaVersion: DOM_FEATURE_SCHEMA_VERSION, extractorVersion: DOM_FEATURE_EXTRACTOR_VERSION,
+        devicePixelRatio: 1, extractionDurationMs: 2, coverage: DOM_FEATURE_COVERAGE,
+        features: numericFeatures
+    });
+    assert.equal(state.domFeatureSnapshots[0].snapshotSequenceNumber, 1);
+    assert.equal(state.nextDomFeatureSnapshotSequence, 2);
+    assert.equal(state.nextSequenceNumber, rawNext);
+});
+
+test("DOM snapshot storage is bounded while its sequence remains monotonic", () => {
+    let state = createPreparedState(context);
+    const numericFeatures = Object.fromEntries([
+        "totalDomNodes", "visibleDomNodes", "maxDomDepth", "meanDomDepth", "buttonsCount",
+        "linksCount", "inputsCount", "selectsCount", "textareasCount", "formsCount", "imagesCount",
+        "interactiveElementsCount", "headingsCount", "listsCount", "tablesCount", "dialogsCount",
+        "navigationLandmarksCount", "semanticLandmarksCount", "visibleTextBlocksCount", "viewportWidth",
+        "viewportHeight", "documentWidth", "documentHeight", "scrollablePageRatio",
+        "interactiveElementsPerViewport", "interactiveDensity", "iframeElementsCount", "shadowHostCount"
+    ].map(key => [key, 0])) as unknown as DomFeaturesV1;
+    for (let index = 0; index < 105; index++) {
+        state = appendDomFeatureSnapshot(state, {
+            documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            clientTimestamp: { unixTimeMs: index, timeOriginMs: 0, monotonicOffsetMs: index },
+            origin: "https://example.org", pageKey: "p1_abcdefghijklmnopqrstuv", trigger: "dom-mutation",
+            schemaVersion: DOM_FEATURE_SCHEMA_VERSION, extractorVersion: DOM_FEATURE_EXTRACTOR_VERSION,
+            devicePixelRatio: 1, extractionDurationMs: 1, coverage: DOM_FEATURE_COVERAGE,
+            features: numericFeatures
+        });
+    }
+    assert.equal(state.domFeatureSnapshots.length, 100);
+    assert.equal(state.domFeatureSnapshots[0].snapshotSequenceNumber, 6);
+    assert.equal(state.domFeatureSnapshots.at(-1)?.snapshotSequenceNumber, 105);
+    assert.equal(state.nextDomFeatureSnapshotSequence, 106);
+    assert.equal(state.domFeatureSnapshotsDropped, 5);
 });

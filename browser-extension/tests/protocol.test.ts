@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBrowserSessionContext, negotiateProtocolVersion, parseExternalRequest } from "../src/protocol";
+import { isBrowserSessionContext, negotiateProtocolVersion, parseExternalRequest, PROTOCOL_VERSION } from "../src/protocol";
 
 const validContext = {
     sessionId: "11111111-1111-4111-8111-111111111111",
@@ -38,4 +38,15 @@ test("accepts a bounded server watermark when reconnecting a producer", () => {
         protocolVersion: 2, connection, highestAcceptedSequence: 42 }), null);
     assert.equal(parseExternalRequest({ type: "CONNECT_PRODUCER", requestId: "66666666-6666-4666-8666-666666666666",
         protocolVersion: 2, connection, highestAcceptedSequence: -1 }), null);
+});
+
+test("accepts only a non-negative DOM snapshot watermark", () => {
+    const base = {
+        type: "GET_DOM_FEATURE_SNAPSHOTS",
+        requestId: "11111111-1111-4111-8111-111111111111",
+        protocolVersion: PROTOCOL_VERSION
+    };
+    assert.ok(parseExternalRequest({ ...base, afterSnapshotSequenceNumber: 12 }));
+    assert.equal(parseExternalRequest({ ...base, afterSnapshotSequenceNumber: -1 }), null);
+    assert.equal(parseExternalRequest({ ...base, afterSnapshotSequenceNumber: 1.5 }), null);
 });
