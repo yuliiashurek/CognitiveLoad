@@ -27,10 +27,26 @@
     const byId = id => document.getElementById(id);
     const setText = (id, value) => { byId(id).textContent = value; };
     const show = id => { byId(id).hidden = false; };
-    const setMessage = (message, isError = false) => {
+    const log = message => {
+        const list = byId("participant-live-log");
+        if (!list) return;
+        const item = document.createElement("li");
+        item.textContent = `${new Date().toLocaleTimeString()} ${String(message).replace(/\b(?:accessToken|sessionAccessToken|rawToken|producerCredential|credential|token)\b\s*[:=]\s*\S+/gi, "credential=[redacted]")}`;
+        list.append(item);
+        while (list.children.length > 120) list.firstElementChild.remove();
+        list.scrollTop = list.scrollHeight;
+    };
+    const humanError = message => {
+        if (/camera|камер/i.test(message)) return "Не вдалося підключити камеру. Перевірте дозвіл браузера та спробуйте ще раз.";
+        if (/extension|розшир/i.test(message)) return "Не вдалося підключити розширення CognitiveLoad. Перевірте, чи воно встановлене, та спробуйте ще раз.";
+        if (/access|token|credential|401|403/i.test(message)) return "Посилання або доступ до сесії більше не дійсні. Відкрийте нове посилання учасника.";
+        return "Не вдалося виконати дію. Перевірте підключення та спробуйте ще раз.";
+    };
+    const setMessage = (message, isError = false, loading = false) => {
         const element = byId("flow-message");
-        element.textContent = message;
-        element.classList.toggle("error", isError);
+        setText("flow-message-text", isError ? humanError(message) : message);
+        element.className = `notice ${isError ? "notice-error" : "notice-info"}${loading ? " loading" : ""}`;
+        if (isError) log(`ERROR ${message}`); else log(message);
     };
 
     byId("extension-id").value = extensionId;
@@ -38,20 +54,21 @@
     byId("check-extension").addEventListener("click", checkExtension);
     byId("request-permission").addEventListener("click", requestPermission);
     byId("open-interface").addEventListener("click", openInterface);
+    byId("open-hosted-interface").addEventListener("click", openHostedInterface);
     byId("agent-bundle").addEventListener("click", () => void createAgentBundle().catch(error => setMessage(error.message, true)));
     byId("clear-bundle").addEventListener("click", () => { byId("connection-bundle").value = ""; });
     byId("finish-interface").addEventListener("click", () => void finishInterface().catch(error => { finishing = false; setMessage(error.message, true); }));
     byId("replay-batch").addEventListener("click", async () => {
         const button = byId("replay-batch");
         button.disabled = true;
-        button.textContent = "Checking committed retry…";
+        button.textContent = "Перевіряємо…";
         try {
             const result = await sendExtension({ type: "REPLAY_LAST_BATCH", requestId: crypto.randomUUID(), protocolVersion });
-            button.textContent = `Retry verified: ${result.acknowledgement.duplicateCount} duplicates`;
-            setMessage(`Committed batch replay: accepted=${result.acknowledgement.acceptedCount}, duplicates=${result.acknowledgement.duplicateCount}`);
+            button.textContent = `Retry перевірено: ${result.acknowledgement.duplicateCount} duplicates`;
+            log(`Browser batch replay accepted=${result.acknowledgement.acceptedCount}, duplicates=${result.acknowledgement.duplicateCount}`);
         } catch (error) {
             button.disabled = false;
-            button.textContent = "Retry failed — try again";
+            button.textContent = "Спробувати ще раз";
             setMessage(error.message, true);
         }
     });
@@ -78,20 +95,21 @@
             catch (error) { setMessage(error.message, true); return; }
         }
         if (!rawToken) {
-            setText("experiment-title", "Experiment link is incomplete");
-            setMessage("Open the complete participant link supplied by the researcher.", true);
+            setText("experiment-title", "Посилання неповне");
+            setMessage("Experiment access token is missing.", true);
             return;
         }
 
         try {
             const experiment = await apiFetch("/api/public/access", { headers: tokenHeaders() });
             setText("experiment-title", experiment.title);
-            setText("experiment-description", experiment.description || "No additional description.");
+            setText("experiment-description", experiment.description || "Дотримуйтесь інструкцій на екрані — система проведе вас через усі кроки.");
             setText("interface-count", String(experiment.interfaceCount));
+            byId("gaze-intro").hidden = experiment.gazeTrackingPolicy === "Disabled";
             setText("access-expiry", experiment.accessExpiresAt
                 ? new Date(experiment.accessExpiresAt).toLocaleString()
-                : "No fixed expiry");
-            setMessage("Access validated. You can start a new session.");
+                : "без обмеження");
+            setMessage("Посилання перевірено. Ознайомтеся з інформацією та продовжуйте.");
             show("access-section");
         } catch (error) {
             setText("experiment-title", "Experiment access unavailable");
@@ -100,39 +118,65 @@
     }
 
     async function startSession() {
-        byId("start-session").disabled = true;
+        const startButton = byId("start-session");
+        startButton.disabled = true;
+        startButton.textContent = "Створюємо сесію…";
+        setMessage("Підготовка експерименту…", false, true);
         try {
             const started = await apiFetch("/api/public/sessions", {
                 method: "POST",
                 headers: tokenHeaders(),
                 body: JSON.stringify({ interfacePresentationOrder: null })
             });
-            sessionCredential = { sessionId: started.sessionId, token: started.sessionAccessToken };
+            sessionCredential = { sessionId: started.sessionId, token: started.sessionAccessToken, expiresAt: started.expiresAt };
             sessionStorage.setItem(sessionStorageKey, JSON.stringify(sessionCredential));
             rawToken = null;
             sessionStorage.removeItem(accessTokenStorageKey);
             await loadSession(started.sessionId);
         } catch (error) {
-            byId("start-session").disabled = false;
+            startButton.disabled = false;
+            startButton.textContent = "Спробувати ще раз";
             setMessage(error.message, true);
         }
     }
 
     async function loadSession(sessionId) {
             session = await apiFetch(`/api/public/sessions/${sessionId}`);
+            byId("access-section").hidden = true;
             selectedInterface = session.interfaces.find(item => item.status === 2) || session.interfaces.find(item => item.status === 1);
-            if (!selectedInterface) { setMessage("Session has no remaining interfaces."); return; }
+            if (!selectedInterface) {
+                if (session.status === 1 && session.interfaces.length > 0 && session.interfaces.every(item => item.status >= 3)) {
+                    session = await apiFetch(`/api/public/sessions/${sessionId}/complete`, { method: "POST" });
+                }
+                if (session.status === 2) {
+                    byId("session-section").hidden = true; byId("hosted-section").hidden = true; byId("extension-section").hidden = true;
+                    show("final-section");
+                    setMessage("Результати успішно збережено.");
+                    setText("diagnostic-lifecycle", "completed");
+                } else setMessage("У сесії немає доступних завдань.");
+                return;
+            }
             interfaceStarted = selectedInterface.status === 2;
             setText("session-id", session.sessionId);
             setText("interface-execution-id", selectedInterface.executionId);
             setText("interface-name", selectedInterface.name);
-            setText("target-origin", new URL(selectedInterface.startUrl).origin);
+            setText("task-progress", `Завдань у цій частині: ${selectedInterface.tasks.length}`);
+            setText("diagnostic-lifecycle", interfaceStarted ? "execution-active" : "ready");
+            const isHosted = selectedInterface.deliveryMode === "Hosted";
+            setText("target-origin", isHosted
+                ? window.location.origin
+                : new URL(selectedInterface.externalStartUrl).origin);
             renderTasks(selectedInterface.tasks);
             show("session-section");
-            show("extension-section");
-            show("ingestion-section");
-            setMessage("Session started. Check the CognitiveLoad extension.");
-            if (extensionId) await checkExtension();
+            byId("hosted-section").hidden = !isHosted;
+            byId("extension-section").hidden = isHosted;
+            byId("ingestion-section").hidden = isHosted;
+            if (isHosted) {
+                setMessage("Прочитайте інструкцію та починайте, коли будете готові.");
+            } else {
+                setMessage("Перевірте підключення розширення перед початком.");
+                if (extensionId) await checkExtension();
+            }
     }
 
     async function checkExtension() {
@@ -160,7 +204,7 @@
                 return;
             }
 
-            const targetUrl = new URL(selectedInterface.startUrl);
+            const targetUrl = new URL(selectedInterface.externalStartUrl);
             const prepared = await sendExtension({
                 type: "PREPARE_SESSION_CONTEXT",
                 requestId: crypto.randomUUID(),
@@ -184,7 +228,8 @@
                     method: "POST", body: JSON.stringify({ producerStreamId: prepared.producerStreamId, producerType: "Browser", producerVersion: hello.extensionVersion })
                 });
                 await sendExtension({ type: "CONNECT_PRODUCER", requestId: crypto.randomUUID(), protocolVersion, connection,
-                    highestAcceptedSequence: existing?.highestAcceptedSequence || 0 });
+                    highestAcceptedSequence: existing?.highestAcceptedSequence || 0,
+                    highestAcceptedDomSnapshotSequence: existing?.highestAcceptedDomSnapshotSequence || 0 });
             }
             byId("request-permission").disabled = prepared.permissionGranted === true;
             byId("open-interface").disabled = prepared.permissionGranted !== true || prepared.activated || prepared.sealed || prepared.stopping;
@@ -237,6 +282,40 @@
         }
     }
 
+    async function openHostedInterface() {
+        if (!sessionCredential?.expiresAt || !selectedInterface?.hostedRunPath) {
+            setMessage("Hosted Session access is incomplete. Start a new Session.", true);
+            return;
+        }
+        const button = byId("open-hosted-interface");
+        button.disabled = true;
+        button.textContent = "Відкриваємо…";
+        setMessage("Відкриваємо підготовку до завдання…", false, true);
+        try {
+            const response = await fetch("/api/hosted/access", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                redirect: "error",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    sessionId: sessionCredential.sessionId,
+                    sessionAccessToken: sessionCredential.token,
+                    expiresAt: sessionCredential.expiresAt
+                })
+            });
+            if (!response.ok) {
+                const problem = await response.json().catch(() => null);
+                throw new Error(problem?.detail || problem?.error || `Hosted access failed with HTTP ${response.status}.`);
+            }
+            window.location.assign(selectedInterface.hostedRunPath);
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = "Спробувати ще раз";
+            setMessage(error.message, true);
+        }
+    }
+
     function startPolling() {
         if (pollingTimer !== null) return;
         pollingTimer = window.setInterval(async () => {
@@ -269,6 +348,8 @@
         if (!Array.isArray(response.events) || response.events.length === 0) return;
         lastSequenceNumber = Math.max(lastSequenceNumber, ...response.events.map(item => item.sequenceNumber));
         byId("event-preview").textContent = JSON.stringify(response.events.slice(-20), null, 2);
+        const latest = response.events.at(-1);
+        log(`${latest.eventType} event #${latest.sequenceNumber}`);
         show("events-section");
     }
 
@@ -291,6 +372,7 @@
         setText("dom-features-status", `${domFeatureSnapshots.length} snapshot(s); latest extraction ${latest.extractionDurationMs.toFixed(2)} ms; ${latest.features.totalDomNodes} nodes; bounded-storage drops: ${domFeatureSnapshotsDropped}.`);
         byId("dom-features-preview").textContent = JSON.stringify(latest, null, 2);
         byId("download-dom-report").disabled = false;
+        log(`DOM snapshot #${latest.snapshotSequenceNumber}: ${latest.trigger}`);
         show("dom-features-section");
     }
 
@@ -312,28 +394,35 @@
     }
 
     function updateExtensionState(state) {
-        setText("permission-state", state.permissionGranted ? "Granted" : "Missing");
+        setText("permission-state", state.permissionGranted ? "надано" : "потрібен дозвіл");
         setText("producer-stream-id", state.producerStreamId || "—");
+        setText("diagnostic-lifecycle", state.sealed ? "sealed" : state.stopping ? "stopping" : state.activated ? "capturing" : "ready");
     }
 
     function renderTasks(tasks) {
         const list = byId("task-list");
-        list.replaceChildren(...tasks.map(task => {
+        list.replaceChildren(...tasks.map((task, index) => {
             const item = document.createElement("li");
+            const number = document.createElement("span");
+            number.className = "step-label";
+            number.textContent = `Завдання ${index + 1} із ${tasks.length}`;
             const title = document.createElement("strong");
             title.textContent = task.title;
             const instructions = document.createElement("p");
             instructions.textContent = task.instructions;
-            item.append(title, instructions);
+            item.append(number, title, instructions);
+            if (selectedInterface?.deliveryMode === "Hosted") return item;
             for (const transition of ["start", "complete", "fail", "skip"]) {
                 const button = document.createElement("button");
-                button.textContent = transition;
+                button.className = `button ${transition === "start" || transition === "complete" ? "button-primary" : "button-quiet"}`;
+                button.textContent = ({ start: "Почати", complete: "Завершити", fail: "Не вдалося виконати", skip: "Пропустити" })[transition];
                 button.disabled = !interfaceStarted || task.status >= 3 || (transition === "start" ? task.status !== 1 : transition !== "skip" && task.status !== 2);
                 button.addEventListener("click", async () => {
                     try {
                         session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/tasks/${task.executionId}/${transition}`, { method: "POST" });
                         selectedInterface = session.interfaces.find(x => x.executionId === selectedInterface.executionId);
                         renderTasks(selectedInterface.tasks);
+                        log(`Task ${task.executionId} → ${transition}`);
                     } catch (error) { setMessage(error.message, true); }
                 });
                 item.append(button);

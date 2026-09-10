@@ -37,6 +37,14 @@ Domain і Contracts не залежать від інших проєктів. In
 
 ## Швидкий старт
 
+Для локального development найпростіше запустити PostgreSQL, зібрати клієнт і solution та відкрити API, Participant Web і Admin Web однією командою:
+
+       powershell -ExecutionPolicy Bypass -File scripts/start-development.ps1
+
+Кожен .NET application відкривається у власному вікні PowerShell, тому server logs залишаються видимими. Admin відкривається за `https://localhost:7073`; кнопка **Створити й отримати посилання** готує повний Hosted demo experiment без ручного копіювання ID.
+
+Альтернативний покроковий запуск:
+
 1. Запустити PostgreSQL:
 
        docker compose up -d postgres

@@ -1,0 +1,40 @@
+@page "/run/{sessionInterfaceExecutionId:guid}"
+@model CognitiveLoad.ParticipantWeb.Pages.RunModel
+@using CognitiveLoad.Application.HostedInterfaces
+@{ Layout = null; }
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Завдання · CognitiveLoad</title><link rel="stylesheet" href="~/css/hosted-runner.css" asp-append-version="true"></head><body>
+@if (Model.ErrorMessage is not null)
+{
+    <main class="runner-error flow-panel" role="alert"><div class="error-emblem">!</div><p class="eyebrow">Не вдалося відкрити завдання</p><h1>Інтерфейс недоступний</h1><p>@Model.ErrorMessage</p><a class="button button-primary" href="/join">Повернутися до експерименту</a></main>
+}
+else
+{
+    <section id="gaze-setup" class="setup-page" hidden>
+        <div class="setup-card"><div class="step-label">Перевірка готовності</div><h1>Налаштування камери</h1><p class="lead">Камера допомагає приблизно визначати напрямок погляду. Відео та кадри не зберігаються.</p><div class="camera-layout"><div class="preview-frame"><video id="gaze-preview" autoplay muted playsinline></video><span id="face-indicator" class="face-indicator">Очікуємо камеру</span></div><div class="camera-guide"><h2>Розташуйтеся зручно</h2><ul><li>Обличчя має бути добре освітлене.</li><li>Камера — приблизно навпроти обличчя.</li><li>Під час калібрування не змінюйте положення голови.</li></ul><div id="camera-state" class="readiness-item"><span>○</span> Камера ще не підключена</div></div></div><div id="gaze-message" class="notice" role="status" aria-live="polite">Натисніть кнопку, щоб надати доступ до камери.</div><div class="primary-actions"><button id="allow-camera" class="button button-primary" type="button">Дозволити доступ до камери</button><button id="start-calibration" class="button button-primary" type="button" disabled>Почати калібрування</button><button id="continue-without-gaze" class="button button-secondary" type="button" hidden>Продовжити без відстеження погляду</button></div></div>
+    </section>
+
+    <section id="calibration-overlay" class="calibration-overlay" hidden aria-label="Калібрування погляду"><div class="calibration-guide"><strong>Калібрування погляду</strong><span id="calibration-prompt">Дивіться на точку</span><small>Не рухайте головою</small></div><span id="calibration-dot"></span></section>
+
+    <header id="runner-shell" aria-label="Керування завданням"><div><p class="eyebrow">Поточне завдання</p><strong id="hosted-interface-name">@Model.InterfaceName</strong></div><div class="runner-actions"><span id="hosted-status" class="status-pill" role="status">Підготовка…</span><button id="finish-hosted-run" class="button button-primary" type="button" disabled>Завершити завдання</button></div><span id="hosted-message" class="runner-message" role="status" aria-live="polite">Готуємо інтерфейс…</span></header>
+
+    <div class="runner-layout">
+        <main id="hosted-runner" data-api-base-url="@Model.ApiBaseUrl" data-execution-id="@Model.SessionInterfaceExecutionId" data-face-model-url="/browser-gaze-models/face_detection_yunet_2023mar.onnx" data-gaze-model-url="/browser-gaze-models/mobileone_s0_gaze.onnx" hidden>
+            @switch (Model.Renderer) { case HostedTemplateRenderer.CognitiveLoadDemoV1: <partial name="HostedTemplates/_CognitiveLoadDemoV1" /> break; }
+        </main>
+
+        <details id="hosted-diagnostics" class="diagnostics" open><summary><span>Diagnostics</span><span class="dev-badge">development</span></summary><div class="diagnostics-content">
+            <div class="toggle-row"><label><input id="toggle-gaze-dot" type="checkbox"> Показувати точку погляду</label><label><input id="toggle-debug-overlay" type="checkbox"> Debug overlay</label></div>
+            <section><h2>Session</h2><dl class="diagnostic-grid"><div><dt>Session</dt><dd data-diagnostic="session-id">—</dd></div><div><dt>Execution</dt><dd data-diagnostic="execution-id">@Model.SessionInterfaceExecutionId</dd></div><div><dt>Lifecycle</dt><dd data-diagnostic="lifecycle">bootstrap</dd></div></dl></section>
+            <section><h2>Browser tracking</h2><dl class="diagnostic-grid"><div><dt>Stream</dt><dd data-diagnostic="browser-stream">—</dd></div><div><dt>Events / seq</dt><dd data-diagnostic="browser-events">0 / 0</dd></div><div><dt>click · pointer · scroll</dt><dd data-diagnostic="event-counts">0 · 0 · 0</dd></div><div><dt>Outbox / retries</dt><dd data-diagnostic="browser-outbox">0 / 0</dd></div><div><dt>Last event</dt><dd data-diagnostic="last-event">—</dd></div></dl></section>
+            <section><h2>Rendered DOM</h2><p id="hosted-features" class="diagnostic-summary">Очікуємо snapshot…</p><dl class="diagnostic-grid"><div><dt>Snapshot</dt><dd data-diagnostic="snapshot-sequence">0</dd></div><div><dt>Trigger</dt><dd data-diagnostic="snapshot-trigger">—</dd></div><div><dt>pageKey</dt><dd data-diagnostic="page-key">—</dd></div><div><dt>Duration</dt><dd data-diagnostic="extraction-duration">—</dd></div></dl></section>
+            <section><h2>Camera / gaze</h2><dl class="diagnostic-grid"><div><dt>Camera</dt><dd data-diagnostic="camera">idle</dd></div><div><dt>Face</dt><dd data-diagnostic="face">—</dd></div><div><dt>FPS / skipped</dt><dd data-diagnostic="gaze-fps">0 / 0</dd></div><div><dt>Inference</dt><dd data-diagnostic="inference">—</dd></div><div><dt>Yaw / pitch</dt><dd data-diagnostic="yaw-pitch">—</dd></div><div><dt>X / Y · zone</dt><dd data-diagnostic="gaze-position">—</dd></div><div><dt>Calibration</dt><dd data-diagnostic="calibration">not started</dd></div><div><dt>Eye sequence</dt><dd data-diagnostic="eye-sequence">0</dd></div></dl></section>
+            <section><h2>Telemetry</h2><dl class="diagnostic-grid"><div><dt>Eye stream</dt><dd data-diagnostic="eye-stream">—</dd></div><div><dt>Last batch</dt><dd data-diagnostic="last-batch">—</dd></div><div><dt>HTTP / retries</dt><dd data-diagnostic="transport">— / 0</dd></div><div><dt>Final sequences</dt><dd data-diagnostic="final-sequences">—</dd></div></dl><button id="replay-hosted-batch" class="button button-quiet" type="button" disabled>Перевірити повторне надсилання</button></section>
+            <section><h2>Live log</h2><ol id="diagnostic-log" class="live-log"></ol></section>
+        </div></details>
+    </div>
+
+    <div id="gaze-debug-dot" class="gaze-debug-dot" hidden aria-hidden="true"></div><div id="gaze-debug-overlay" class="gaze-debug-overlay" hidden aria-hidden="true">face: — · fps: 0 · x/y: —</div>
+    <dialog id="finish-dialog" class="confirm-dialog"><form method="dialog"><div class="warning-emblem">?</div><h2>Завершити завдання?</h2><p>Переконайтеся, що ви виконали завдання. Після завершення повернутися до нього буде неможливо.</p><div class="dialog-actions"><button value="cancel" class="button button-secondary">Продовжити виконання</button><button id="confirm-finish" value="confirm" class="button button-primary">Завершити</button></div></form></dialog>
+    <script src="~/js/hosted-runner.js" asp-append-version="true"></script>
+}
+</body></html>

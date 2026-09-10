@@ -2,7 +2,15 @@ using System.Text.Json;
 
 namespace CognitiveLoad.Contracts;
 
-public sealed record TelemetryStreamView(Guid ProducerStreamId, Guid SessionInterfaceExecutionId, string ProducerType, string Status, long HighestAcceptedSequence, bool IsIncomplete);
+public sealed record TelemetryStreamView(
+    Guid ProducerStreamId,
+    Guid SessionInterfaceExecutionId,
+    string ProducerType,
+    string Status,
+    long HighestAcceptedSequence,
+    bool IsIncomplete,
+    long HighestAcceptedDomSnapshotSequence,
+    bool DomSnapshotsIncomplete);
 
 public sealed record StreamRegistration(Guid ProducerStreamId, string ProducerType, string ProducerVersion);
 public sealed record ProducerConnection(Guid SessionId, Guid SessionInterfaceExecutionId, Guid ProducerStreamId,
@@ -20,10 +28,33 @@ public sealed record GazeItem(Guid Id, long SequenceNumber, Guid ClockEpochId, D
     Guid? CalibrationRunId, double? ScreenXNormalized, double? ScreenYNormalized, bool? CalibratedIsValid,
     string? Zone2x2, string? Zone3x3);
 public sealed record BrowserBatch(IReadOnlyList<BrowserItem> Items);
+public sealed record DomFeatureSnapshotItem(
+    Guid Id,
+    long SequenceNumber,
+    Guid ClockEpochId,
+    Guid DocumentInstanceId,
+    DateTimeOffset ClientWallClockAt,
+    long ClientMonotonicMicroseconds,
+    string Origin,
+    string PageKey,
+    string Trigger,
+    int SchemaVersion,
+    string ExtractorVersion,
+    string Fingerprint,
+    double DevicePixelRatio,
+    double ExtractionDurationMs,
+    JsonElement Coverage,
+    JsonElement Features);
+public sealed record DomFeatureSnapshotBatch(IReadOnlyList<DomFeatureSnapshotItem> Items);
 public sealed record GazeBatch(IReadOnlyList<GazeItem> Items);
 public sealed record BatchAcknowledgement(int AcceptedCount, int DuplicateCount, long HighestAcceptedSequence, string Directive);
-public sealed record StreamAcknowledgement(string Status, string Directive, long HighestAcceptedSequence);
-public sealed record SealRequest(long FinalSequenceNumber, bool IsIncomplete = false);
+public sealed record DomFeatureBatchAcknowledgement(int AcceptedCount, int DuplicateCount, long HighestAcceptedSnapshotSequence, string Directive);
+public sealed record StreamAcknowledgement(string Status, string Directive, long HighestAcceptedSequence, long HighestAcceptedDomSnapshotSequence);
+public sealed record SealRequest(
+    long FinalSequenceNumber,
+    bool IsIncomplete = false,
+    long? FinalDomSnapshotSequenceNumber = null,
+    bool DomSnapshotsIncomplete = false);
 public sealed record CalibrationArtifact(Guid Id, string ModelType, string GazeModelId, string GazeModelSha256,
     string PreprocessingVersion, double[] XCoefficients, double[] YCoefficients, string[] FeatureOrder,
     int ScreenWidth, int ScreenHeight, int ScreenX, int ScreenY, bool Mirrored, DateTimeOffset ClientCreatedAt,

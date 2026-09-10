@@ -4,21 +4,35 @@ using System.Text.Json;
 using CognitiveLoad.Application.Experiments;
 using CognitiveLoad.Application.Telemetry;
 using CognitiveLoad.Contracts;
+using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
 using CognitiveLoad.Domain.Telemetry;
 using CognitiveLoad.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace CognitiveLoad.Infrastructure.Telemetry;
 
-internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenService tokens, TimeProvider clock) : ITelemetryService
+internal sealed class TelemetryService(
+    CognitiveLoadDbContext db,
+    IAccessTokenService tokens,
+    TimeProvider clock,
+    IConfiguration configuration) : ITelemetryService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private DateTimeOffset Now => clock.GetUtcNow();
     private static DateTimeOffset MicrosecondPrecision(DateTimeOffset value) => new(value.UtcTicks / 10 * 10, TimeSpan.Zero);
     public async Task<IReadOnlyList<TelemetryStreamView>> ListAsync(Guid sessionId, CancellationToken ct) =>
         (await db.Set<TelemetryStream>().AsNoTracking().Where(x => x.SessionId == sessionId).ToListAsync(ct))
-        .Select(x => new TelemetryStreamView(x.Id, x.SessionInterfaceExecutionId, x.ProducerType.ToString(), x.Status.ToString(), x.HighestAcceptedSequence, x.IsIncomplete)).ToArray();
+        .Select(x => new TelemetryStreamView(
+            x.Id,
+            x.SessionInterfaceExecutionId,
+            x.ProducerType.ToString(),
+            x.Status.ToString(),
+            x.HighestAcceptedSequence,
+            x.IsIncomplete,
+            x.HighestAcceptedDomSnapshotSequence,
+            x.DomSnapshotsIncomplete)).ToArray();
     private static void Require(bool condition, string message, int status = 400)
     { if (!condition) throw new TelemetryRequestException(status, message); }
 
@@ -100,13 +114,23 @@ internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenSe
     }
 
     private static StreamAcknowledgement State(TelemetryStream stream) => new(stream.Status.ToString(),
-        stream.Status == TelemetryStreamStatus.Active ? "continue" : stream.Status == TelemetryStreamStatus.Prepared ? "wait" : "stop", stream.HighestAcceptedSequence);
+        stream.Status == TelemetryStreamStatus.Active ? "continue" : stream.Status == TelemetryStreamStatus.Prepared ? "wait" : "stop",
+        stream.HighestAcceptedSequence,
+        stream.HighestAcceptedDomSnapshotSequence);
 
     public Task<StreamAcknowledgement> HeartbeatAsync(Guid id, string token, CancellationToken ct) =>
         WithProducerAsync(id, token, s => Task.FromResult(State(s)), ct, true);
 
     public Task<StreamAcknowledgement> SealAsync(Guid id, string token, SealRequest body, CancellationToken ct) =>
-        WithProducerAsync(id, token, s => { s.Seal(body.FinalSequenceNumber, body.IsIncomplete, Now); return Task.FromResult(State(s)); }, ct, true);
+        WithProducerAsync(id, token, s => {
+            s.Seal(
+                body.FinalSequenceNumber,
+                body.IsIncomplete,
+                Now,
+                body.FinalDomSnapshotSequenceNumber,
+                body.DomSnapshotsIncomplete);
+            return Task.FromResult(State(s));
+        }, ct, true);
 
     public async Task RegisterEpochAsync(Guid id, string token, EpochRegistration body, CancellationToken ct) =>
         await WithProducerAsync(id, token, async s => {
@@ -173,9 +197,7 @@ internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenSe
             Require(body.Items is not null && body.Items.All(x => x is not null), "Items must not contain null.");
             EnsureBatch(s, body.Items?.Select(x => x.SequenceNumber).ToArray());
             var duplicates = 0; var accepted = 0;
-            var definitionId = await db.SessionInterfaceExecutions.Where(x => x.Id == s.SessionInterfaceExecutionId).Select(x => x.ExperimentInterfaceId).SingleAsync(ct);
-            var startUrl = await db.ExperimentInterfaces.Where(x => x.Id == definitionId).Select(x => x.StartUrl).SingleAsync(ct);
-            var allowedOrigin = new Uri(startUrl).GetLeftPart(UriPartial.Authority);
+            var allowedOrigin = await AllowedBrowserOriginAsync(s, ct);
             foreach (var item in body.Items!) {
                 EnsureEnvelope(item.Id, item.SequenceNumber, item.ClientMonotonicMicroseconds);
                 Require(item.SchemaVersion == 1 && item.DocumentInstanceId == item.ClockEpochId, "Invalid document clock/schema.");
@@ -200,6 +222,103 @@ internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenSe
                 s.Accept(item.SequenceNumber); accepted++;
             }
             return new BatchAcknowledgement(accepted, duplicates, s.HighestAcceptedSequence, State(s).Directive);
+        }, ct);
+
+    public Task<DomFeatureBatchAcknowledgement> DomFeaturesAsync(
+        Guid id,
+        string token,
+        DomFeatureSnapshotBatch body,
+        CancellationToken ct) =>
+        WithProducerAsync(id, token, async stream => {
+            Require(stream.ProducerType == ProducerType.Browser, "Browser credential required.", 403);
+            Require(body.Items is not null && body.Items.All(x => x is not null), "Items must not contain null.");
+            EnsureBatch(stream, body.Items?.Select(x => x.SequenceNumber).ToArray());
+
+            var items = body.Items!;
+            var allowedOrigin = await AllowedBrowserOriginAsync(stream, ct);
+            foreach (var item in items)
+            {
+                EnsureEnvelope(item.Id, item.SequenceNumber, item.ClientMonotonicMicroseconds);
+                Require(item.DocumentInstanceId == item.ClockEpochId, "DOM snapshot must use its document clock epoch.");
+                ValidateDomFeatureSnapshot(item);
+                Require(item.Origin == allowedOrigin, "Origin is outside this execution.", 403);
+                var expectedFingerprint = Hash(new
+                {
+                    item.PageKey,
+                    item.DevicePixelRatio,
+                    item.Coverage,
+                    item.Features
+                });
+                Require(item.Fingerprint == expectedFingerprint, "DOM snapshot fingerprint does not match its feature vector.", 409);
+            }
+
+            var epochIds = items.Select(x => x.ClockEpochId).Distinct().ToArray();
+            var registeredEpochs = await db.Set<TelemetryClockEpoch>()
+                .Where(x => x.TelemetryStreamId == id && epochIds.Contains(x.Id))
+                .Select(x => x.Id)
+                .ToListAsync(ct);
+            Require(registeredEpochs.Count == epochIds.Length, "Register the stream clock epoch first.", 409);
+
+            var itemIds = items.Select(x => x.Id).ToArray();
+            var sequences = items.Select(x => x.SequenceNumber).ToArray();
+            var existing = await db.Set<DomFeatureSnapshot>()
+                .Where(x => itemIds.Contains(x.Id)
+                    || (x.TelemetryStreamId == id && sequences.Contains(x.SequenceNumber)))
+                .ToListAsync(ct);
+
+            var duplicates = 0;
+            var accepted = 0;
+            foreach (var item in items)
+            {
+                var matches = existing.Where(x => x.Id == item.Id
+                    || (x.TelemetryStreamId == id && x.SequenceNumber == item.SequenceNumber)).ToArray();
+                Require(matches.Length <= 1, "DOM snapshot identity conflict.", 409);
+                var hash = Hash(item);
+                if (matches.SingleOrDefault() is { } previous)
+                {
+                    Require(previous.Id == item.Id
+                        && previous.TelemetryStreamId == id
+                        && previous.SequenceNumber == item.SequenceNumber
+                        && previous.ContentHash == hash,
+                        "DOM snapshot identity/content conflict.",
+                        409);
+                    duplicates++;
+                    continue;
+                }
+
+                Require(item.SequenceNumber > stream.HighestAcceptedDomSnapshotSequence,
+                    "Unseen DOM snapshot sequence is older than stream watermark.", 409);
+                db.Add(new DomFeatureSnapshot
+                {
+                    Id = item.Id,
+                    TelemetryStreamId = id,
+                    SequenceNumber = item.SequenceNumber,
+                    ClockEpochId = item.ClockEpochId,
+                    DocumentInstanceId = item.DocumentInstanceId,
+                    ClientWallClockAt = item.ClientWallClockAt.ToUniversalTime(),
+                    ClientMonotonicMicroseconds = item.ClientMonotonicMicroseconds,
+                    ServerReceivedAt = Now,
+                    Origin = item.Origin,
+                    PageKey = item.PageKey,
+                    Trigger = item.Trigger,
+                    SchemaVersion = item.SchemaVersion,
+                    ExtractorVersion = item.ExtractorVersion,
+                    Fingerprint = item.Fingerprint,
+                    DevicePixelRatio = item.DevicePixelRatio,
+                    ExtractionDurationMs = item.ExtractionDurationMs,
+                    Coverage = item.Coverage.GetRawText(),
+                    Features = item.Features.GetRawText(),
+                    ContentHash = hash
+                });
+                stream.AcceptDomSnapshot(item.SequenceNumber);
+                accepted++;
+            }
+
+            return new DomFeatureBatchAcknowledgement(
+                accepted,
+                duplicates,
+                stream.HighestAcceptedDomSnapshotSequence,
+                State(stream).Directive);
         }, ct);
 
     public Task<BatchAcknowledgement> GazeAsync(Guid id, string token, GazeBatch body, CancellationToken ct) =>
@@ -253,6 +372,101 @@ internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenSe
     private async Task EnsureEpochAsync(Guid streamId, Guid epochId, CancellationToken ct) =>
         Require(await db.Set<TelemetryClockEpoch>().AnyAsync(x => x.Id == epochId && x.TelemetryStreamId == streamId, ct), "Register the stream clock epoch first.", 409);
 
+    private async Task<string> AllowedBrowserOriginAsync(TelemetryStream stream, CancellationToken ct)
+    {
+        var definitionId = await db.SessionInterfaceExecutions
+            .Where(x => x.Id == stream.SessionInterfaceExecutionId)
+            .Select(x => x.ExperimentInterfaceId)
+            .SingleAsync(ct);
+        var definition = await db.ExperimentInterfaces
+            .Where(x => x.Id == definitionId)
+            .Select(x => new { x.DeliveryMode, x.StartUrl })
+            .SingleAsync(ct);
+        return definition.DeliveryMode switch
+        {
+            InterfaceDeliveryMode.External => OriginOf(
+                definition.StartUrl,
+                "External interface StartUrl",
+                requireOriginOnly: false),
+            InterfaceDeliveryMode.Hosted => OriginOf(
+                configuration["HostedInterfaces:Origin"],
+                "HostedInterfaces:Origin",
+                requireOriginOnly: true),
+            _ => throw new TelemetryRequestException(409, "Unsupported interface delivery mode.")
+        };
+    }
+
+    private static void ValidateDomFeatureSnapshot(DomFeatureSnapshotItem item)
+    {
+        Require(item.SchemaVersion == 1
+            && item.ExtractorVersion == "rendered-dom-features/1.0.0-spike",
+            "Unsupported DOM feature schema/extractor version.");
+        Require(item.Trigger is "execution-start" or "document-ready" or "dom-mutation" or "spa-navigation" or "viewport-change",
+            "Unknown DOM feature snapshot trigger.");
+        Require(item.ExtractorVersion.Length <= 100
+            && System.Text.RegularExpressions.Regex.IsMatch(item.Fingerprint ?? "", "^[a-f0-9]{64}$")
+            && double.IsFinite(item.DevicePixelRatio) && item.DevicePixelRatio > 0
+            && double.IsFinite(item.ExtractionDurationMs) && item.ExtractionDurationMs >= 0,
+            "Invalid DOM feature metadata.");
+        Require(Uri.TryCreate(item.Origin, UriKind.Absolute, out var origin)
+            && origin.Scheme == Uri.UriSchemeHttps
+            && origin.GetLeftPart(UriPartial.Authority) == item.Origin,
+            "Only target origin, not a full URL, is permitted.");
+        Require(System.Text.RegularExpressions.Regex.IsMatch(item.PageKey ?? "", "^p1_[A-Za-z0-9_-]{22}$"),
+            "Privacy-safe pageKey required.");
+        Require(item.Coverage.ValueKind == JsonValueKind.Object
+            && item.Features.ValueKind == JsonValueKind.Object
+            && Encoding.UTF8.GetByteCount(item.Coverage.GetRawText()) <= 1024
+            && Encoding.UTF8.GetByteCount(item.Features.GetRawText()) <= 8192,
+            "Invalid or oversized DOM feature payload.");
+
+        var coverageProperties = item.Coverage.EnumerateObject().ToArray();
+        Require(coverageProperties.Select(x => x.Name).Distinct(StringComparer.Ordinal).Count() == coverageProperties.Length,
+            "Duplicate DOM coverage fields are not permitted.");
+        var coverage = coverageProperties.ToDictionary(x => x.Name, x => x.Value);
+        Require(coverage.Count == 5
+            && coverage.TryGetValue("frameScope", out var frame) && frame.ValueKind == JsonValueKind.String && frame.GetString() == "main-frame-only"
+            && coverage.TryGetValue("domScope", out var scope) && scope.ValueKind == JsonValueKind.String && scope.GetString() == "light-dom-only"
+            && coverage.TryGetValue("iframeContentsTraversed", out var iframe) && iframe.ValueKind == JsonValueKind.False
+            && coverage.TryGetValue("shadowDomTraversed", out var shadow) && shadow.ValueKind == JsonValueKind.False
+            && coverage.TryGetValue("shadowHostDetection", out var detection) && detection.ValueKind == JsonValueKind.String && detection.GetString() == "open-only",
+            "Invalid DOM feature coverage metadata.");
+
+        var integerFeatures = new HashSet<string>
+        {
+            "totalDomNodes", "visibleDomNodes", "maxDomDepth", "buttonsCount", "linksCount",
+            "inputsCount", "selectsCount", "textareasCount", "formsCount", "imagesCount",
+            "interactiveElementsCount", "headingsCount", "listsCount", "tablesCount", "dialogsCount",
+            "navigationLandmarksCount", "semanticLandmarksCount", "visibleTextBlocksCount", "viewportWidth",
+            "viewportHeight", "documentWidth", "documentHeight", "iframeElementsCount", "shadowHostCount"
+        };
+        var numericFeatures = new HashSet<string>(integerFeatures)
+        {
+            "meanDomDepth", "scrollablePageRatio", "interactiveElementsPerViewport", "interactiveDensity"
+        };
+        var featureProperties = item.Features.EnumerateObject().ToArray();
+        Require(featureProperties.Select(x => x.Name).Distinct(StringComparer.Ordinal).Count() == featureProperties.Length,
+            "Duplicate DOM feature fields are not permitted.");
+        var features = featureProperties.ToDictionary(x => x.Name, x => x.Value);
+        Require(features.Count == numericFeatures.Count && features.Keys.All(numericFeatures.Contains),
+            "DOM feature vector must contain only the approved v1 fields.");
+        foreach (var (name, value) in features)
+        {
+            Require(value.ValueKind == JsonValueKind.Number
+                && value.TryGetDouble(out var number)
+                && double.IsFinite(number)
+                && number >= 0
+                && (!integerFeatures.Contains(name) || value.TryGetInt64(out _)),
+                "Invalid DOM feature value.");
+        }
+        var total = features["totalDomNodes"].GetInt64();
+        var visible = features["visibleDomNodes"].GetInt64();
+        var interactive = features["interactiveElementsCount"].GetInt64();
+        Require(visible <= total && interactive <= visible
+            && features["interactiveDensity"].GetDouble() <= 1,
+            "Inconsistent DOM feature vector.");
+    }
+
     private static void ValidateBrowserPayload(BrowserItem item)
     {
         Require(item.EventType is "document-start" or "document-ready" or "document-stop" or "page-navigation" or "viewport-change" or "click" or "scroll" or "pointer", "Unknown browser event.");
@@ -277,7 +491,7 @@ internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenSe
                 && System.Text.RegularExpressions.Regex.IsMatch(instance.GetString()!, "^element-[0-9]+$"), "Local element identifier required.");
             foreach (var name in new[] { "tag", "role", "type" })
                 if (element.TryGetProperty(name, out var attribute))
-                    Require(attribute.ValueKind == JsonValueKind.Null || (attribute.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(attribute.GetString()!, "^[a-z-]{1,64}$")), "Invalid element category.");
+                    Require(attribute.ValueKind == JsonValueKind.Null || (attribute.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(attribute.GetString()!, "^[a-z][a-z0-9-]{0,63}$")), "Invalid element category.");
             if (element.TryGetProperty("domDepth", out var depth)) Require(depth.ValueKind == JsonValueKind.Number && depth.TryGetInt32(out var value) && value is >= 0 and <= 512, "Invalid DOM depth.");
             if (element.TryGetProperty("rect", out var rect))
                 Require(rect.ValueKind == JsonValueKind.Object && rect.EnumerateObject().All(p => p.Name is "x" or "y" or "width" or "height"
@@ -290,6 +504,21 @@ internal sealed class TelemetryService(CognitiveLoadDbContext db, IAccessTokenSe
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer)) WriteCanonical(writer, JsonSerializer.SerializeToElement(body, JsonOptions));
         return Convert.ToHexStringLower(SHA256.HashData(buffer.ToArray()));
+    }
+
+    private static string OriginOf(string? value, string settingName, bool requireOriginOnly)
+    {
+        Require(
+            Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && (!requireOriginOnly
+                || (uri.Scheme == Uri.UriSchemeHttps
+                    && uri.GetLeftPart(UriPartial.Authority) == value)),
+            requireOriginOnly
+                ? $"{settingName} must be an HTTPS origin."
+                : $"{settingName} must be an absolute HTTP or HTTPS URL.",
+            500);
+        return uri!.GetLeftPart(UriPartial.Authority);
     }
     private static void WriteCanonical(Utf8JsonWriter writer, JsonElement value)
     {

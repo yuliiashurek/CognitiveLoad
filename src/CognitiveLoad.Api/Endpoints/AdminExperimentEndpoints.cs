@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using CognitiveLoad.Api.Errors;
 using CognitiveLoad.Application.Experiments;
+using CognitiveLoad.Application.HostedInterfaces;
 using CognitiveLoad.Domain.Experiments;
 
 namespace CognitiveLoad.Api.Endpoints;
@@ -15,10 +17,14 @@ internal static class AdminExperimentEndpoints
         group.MapGet("/", ListAsync);
         group.MapGet("/{experimentId:guid}", GetAsync).WithName("GetExperimentById");
         group.MapPost("/{experimentId:guid}/interfaces", AddInterfaceAsync);
+        group.MapPut("/{experimentId:guid}/interfaces/{interfaceId:guid}", UpdateInterfaceAsync);
+        group.MapPut("/{experimentId:guid}/gaze-policy", SetGazePolicyAsync);
         group.MapPost("/{experimentId:guid}/interfaces/{interfaceId:guid}/tasks", AddTaskAsync);
         group.MapPost("/{experimentId:guid}/publish", PublishAsync);
         group.MapPost("/{experimentId:guid}/access-links", CreateAccessLinkAsync);
         group.MapPost("/{experimentId:guid}/close", CloseAsync);
+        endpoints.MapGet("/api/admin/hosted-templates", (IHostedTemplateRegistry registry) =>
+            Results.Ok(registry.List())).WithTags("Admin Experiments");
 
         return endpoints;
     }
@@ -53,12 +59,23 @@ internal static class AdminExperimentEndpoints
         CancellationToken cancellationToken)
     {
         RequestValidator.Validate(request);
+        var deliveryMode = request.DeliveryMode ?? InterfaceDeliveryMode.External;
+        if (!Enum.IsDefined(deliveryMode))
+        {
+            throw new RequestValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(request.DeliveryMode)] = ["Unknown interface delivery mode."]
+            });
+        }
+
         var result = await service.AddInterfaceAsync(
             experimentId,
             new AddExperimentInterfaceCommand(
                 request.Name,
                 request.Description,
+                deliveryMode,
                 request.StartUrl,
+                request.HostedTemplateKey,
                 request.VersionLabel,
                 request.DefaultPresentationOrder),
             cancellationToken);
@@ -93,11 +110,60 @@ internal static class AdminExperimentEndpoints
         return Results.Ok(result);
     }
 
+    private static async Task<IResult> UpdateInterfaceAsync(
+        Guid experimentId,
+        Guid interfaceId,
+        AddExperimentInterfaceRequest request,
+        IExperimentService service,
+        CancellationToken cancellationToken)
+    {
+        RequestValidator.Validate(request);
+        var deliveryMode = request.DeliveryMode ?? InterfaceDeliveryMode.External;
+        if (!Enum.IsDefined(deliveryMode))
+        {
+            throw new RequestValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(request.DeliveryMode)] = ["Unknown interface delivery mode."]
+            });
+        }
+        return Results.Ok(await service.UpdateInterfaceAsync(
+            experimentId,
+            interfaceId,
+            new AddExperimentInterfaceCommand(
+                request.Name,
+                request.Description,
+                deliveryMode,
+                request.StartUrl,
+                request.HostedTemplateKey,
+                request.VersionLabel,
+                request.DefaultPresentationOrder),
+            cancellationToken));
+    }
+
     private static async Task<IResult> PublishAsync(
         Guid experimentId,
         IExperimentService service,
         CancellationToken cancellationToken) =>
         Results.Ok(await service.PublishAsync(experimentId, cancellationToken));
+
+    private static async Task<IResult> SetGazePolicyAsync(
+        Guid experimentId,
+        SetGazePolicyRequest request,
+        IExperimentService service,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.IsDefined(request.Policy))
+        {
+            throw new RequestValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(request.Policy)] = ["Unknown gaze tracking policy."]
+            });
+        }
+        return Results.Ok(await service.SetGazeTrackingPolicyAsync(
+            experimentId,
+            new SetGazeTrackingPolicyCommand(request.Policy),
+            cancellationToken));
+    }
 
     private static async Task<IResult> CreateAccessLinkAsync(
         Guid experimentId,
@@ -126,7 +192,9 @@ internal sealed record CreateExperimentRequest(
 internal sealed record AddExperimentInterfaceRequest(
     [property: Required, StringLength(ExperimentInterface.NameMaxLength, MinimumLength = 1)] string Name,
     [property: StringLength(ExperimentInterface.DescriptionMaxLength)] string? Description,
-    [property: Required, StringLength(ExperimentInterface.StartUrlMaxLength)] string StartUrl,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] InterfaceDeliveryMode? DeliveryMode,
+    [property: StringLength(ExperimentInterface.StartUrlMaxLength)] string? StartUrl,
+    [property: StringLength(ExperimentInterface.HostedTemplateKeyMaxLength)] string? HostedTemplateKey,
     [property: Required, StringLength(ExperimentInterface.VersionLabelMaxLength, MinimumLength = 1)] string VersionLabel,
     [property: Range(1, int.MaxValue)] int DefaultPresentationOrder);
 
@@ -137,3 +205,5 @@ internal sealed record AddExperimentTaskRequest(
     TaskCompletionMode CompletionMode);
 
 internal sealed record CreateAccessLinkRequest(DateTimeOffset? ExpiresAt);
+internal sealed record SetGazePolicyRequest(
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] GazeTrackingPolicy Policy);

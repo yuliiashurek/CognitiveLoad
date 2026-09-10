@@ -7,6 +7,7 @@ public sealed class ExperimentInterface : Entity
     public const int NameMaxLength = 200;
     public const int DescriptionMaxLength = 4000;
     public const int StartUrlMaxLength = 2048;
+    public const int HostedTemplateKeyMaxLength = 100;
     public const int VersionLabelMaxLength = 100;
 
     private readonly List<ExperimentTask> _tasks = [];
@@ -20,7 +21,9 @@ public sealed class ExperimentInterface : Entity
         Guid experimentId,
         string name,
         string? description,
-        string startUrl,
+        InterfaceDeliveryMode deliveryMode,
+        string? startUrl,
+        string? hostedTemplateKey,
         string versionLabel,
         int defaultPresentationOrder)
         : base(id)
@@ -28,7 +31,8 @@ public sealed class ExperimentInterface : Entity
         ExperimentId = Guard.Identifier(experimentId, nameof(ExperimentId));
         Name = Guard.Required(name, nameof(Name), NameMaxLength);
         Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
-        StartUrl = ValidateAbsoluteUrl(startUrl);
+        DeliveryMode = deliveryMode;
+        (StartUrl, HostedTemplateKey) = ValidateDelivery(deliveryMode, startUrl, hostedTemplateKey);
         VersionLabel = Guard.Required(versionLabel, nameof(VersionLabel), VersionLabelMaxLength);
         DefaultPresentationOrder = Guard.Positive(
             defaultPresentationOrder,
@@ -41,7 +45,11 @@ public sealed class ExperimentInterface : Entity
 
     public string? Description { get; private set; }
 
-    public string StartUrl { get; private set; } = string.Empty;
+    public InterfaceDeliveryMode DeliveryMode { get; private set; } = InterfaceDeliveryMode.External;
+
+    public string? StartUrl { get; private set; }
+
+    public string? HostedTemplateKey { get; private set; }
 
     public string VersionLabel { get; private set; } = string.Empty;
 
@@ -53,7 +61,9 @@ public sealed class ExperimentInterface : Entity
         Guid experimentId,
         string name,
         string? description,
-        string startUrl,
+        InterfaceDeliveryMode deliveryMode,
+        string? startUrl,
+        string? hostedTemplateKey,
         string versionLabel,
         int defaultPresentationOrder)
     {
@@ -62,7 +72,9 @@ public sealed class ExperimentInterface : Entity
             experimentId,
             name,
             description,
+            deliveryMode,
             startUrl,
+            hostedTemplateKey,
             versionLabel,
             defaultPresentationOrder);
     }
@@ -91,6 +103,23 @@ public sealed class ExperimentInterface : Entity
         return task;
     }
 
+    internal void UpdateDefinition(
+        string name,
+        string? description,
+        InterfaceDeliveryMode deliveryMode,
+        string? startUrl,
+        string? hostedTemplateKey,
+        string versionLabel,
+        int defaultPresentationOrder)
+    {
+        Name = Guard.Required(name, nameof(Name), NameMaxLength);
+        Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
+        DeliveryMode = deliveryMode;
+        (StartUrl, HostedTemplateKey) = ValidateDelivery(deliveryMode, startUrl, hostedTemplateKey);
+        VersionLabel = Guard.Required(versionLabel, nameof(VersionLabel), VersionLabelMaxLength);
+        DefaultPresentationOrder = Guard.Positive(defaultPresentationOrder, nameof(DefaultPresentationOrder));
+    }
+
     private static string ValidateAbsoluteUrl(string startUrl)
     {
         var value = Guard.Required(startUrl, nameof(StartUrl), StartUrlMaxLength);
@@ -99,6 +128,41 @@ public sealed class ExperimentInterface : Entity
         {
             throw new DomainRuleViolationException(
                 "StartUrl must be an absolute HTTP or HTTPS URL.");
+        }
+
+        return value;
+    }
+
+    private static (string? StartUrl, string? HostedTemplateKey) ValidateDelivery(
+        InterfaceDeliveryMode deliveryMode,
+        string? startUrl,
+        string? hostedTemplateKey)
+    {
+        return deliveryMode switch
+        {
+            InterfaceDeliveryMode.External when hostedTemplateKey is not null =>
+                throw new DomainRuleViolationException(
+                    "An external interface cannot reference a hosted template."),
+            InterfaceDeliveryMode.External => (ValidateAbsoluteUrl(startUrl ?? string.Empty), null),
+            InterfaceDeliveryMode.Hosted when startUrl is not null =>
+                throw new DomainRuleViolationException(
+                    "A hosted interface cannot define an external StartUrl."),
+            InterfaceDeliveryMode.Hosted => (null, ValidateHostedTemplateKey(hostedTemplateKey)),
+            _ => throw new DomainRuleViolationException("Unsupported interface delivery mode.")
+        };
+    }
+
+    private static string ValidateHostedTemplateKey(string? hostedTemplateKey)
+    {
+        var value = Guard.Required(
+            hostedTemplateKey ?? string.Empty,
+            nameof(HostedTemplateKey),
+            HostedTemplateKeyMaxLength);
+
+        if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^[a-z0-9][a-z0-9-]*$"))
+        {
+            throw new DomainRuleViolationException(
+                "HostedTemplateKey may contain only lowercase letters, digits and hyphens.");
         }
 
         return value;

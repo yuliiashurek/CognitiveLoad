@@ -33,6 +33,8 @@ public sealed class Experiment : Entity, IAggregateRoot
 
     public ExperimentStatus Status { get; private set; }
 
+    public GazeTrackingPolicy GazeTrackingPolicy { get; private set; } = GazeTrackingPolicy.Disabled;
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset? PublishedAt { get; private set; }
@@ -58,10 +60,39 @@ public sealed class Experiment : Entity, IAggregateRoot
         Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
     }
 
+    public void SetGazeTrackingPolicy(GazeTrackingPolicy policy)
+    {
+        EnsureDraft();
+        if (!Enum.IsDefined(policy))
+        {
+            throw new DomainRuleViolationException("Unknown gaze tracking policy.");
+        }
+        GazeTrackingPolicy = policy;
+    }
+
     public ExperimentInterface AddInterface(
         string name,
         string? description,
         string startUrl,
+        string versionLabel,
+        int defaultPresentationOrder)
+    {
+        return AddInterface(
+            name,
+            description,
+            InterfaceDeliveryMode.External,
+            startUrl,
+            null,
+            versionLabel,
+            defaultPresentationOrder);
+    }
+
+    public ExperimentInterface AddInterface(
+        string name,
+        string? description,
+        InterfaceDeliveryMode deliveryMode,
+        string? startUrl,
+        string? hostedTemplateKey,
         string versionLabel,
         int defaultPresentationOrder)
     {
@@ -92,7 +123,9 @@ public sealed class Experiment : Entity, IAggregateRoot
             Id,
             normalizedName,
             description,
+            deliveryMode,
             startUrl,
+            hostedTemplateKey,
             versionLabel,
             order);
 
@@ -118,6 +151,47 @@ public sealed class Experiment : Entity, IAggregateRoot
             instructions,
             defaultPresentationOrder,
             completionMode);
+    }
+
+    public void UpdateInterface(
+        Guid experimentInterfaceId,
+        string name,
+        string? description,
+        InterfaceDeliveryMode deliveryMode,
+        string? startUrl,
+        string? hostedTemplateKey,
+        string versionLabel,
+        int defaultPresentationOrder)
+    {
+        EnsureDraft();
+        var definition = _interfaces.SingleOrDefault(item => item.Id == experimentInterfaceId)
+            ?? throw new DomainRuleViolationException(
+                "The interface does not belong to this experiment.");
+        var normalizedName = Guard.Required(
+            name,
+            nameof(ExperimentInterface.Name),
+            ExperimentInterface.NameMaxLength);
+        var order = Guard.Positive(defaultPresentationOrder, nameof(defaultPresentationOrder));
+        if (_interfaces.Any(item => item.Id != experimentInterfaceId
+            && item.DefaultPresentationOrder == order))
+        {
+            throw new DomainRuleViolationException(
+                $"Interface presentation order {order} is already used in this experiment.");
+        }
+        if (_interfaces.Any(item => item.Id != experimentInterfaceId
+            && string.Equals(item.Name, normalizedName, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new DomainRuleViolationException(
+                $"Interface name '{normalizedName}' is already used in this experiment.");
+        }
+        definition.UpdateDefinition(
+            normalizedName,
+            description,
+            deliveryMode,
+            startUrl,
+            hostedTemplateKey,
+            versionLabel,
+            order);
     }
 
     public void Publish(DateTimeOffset publishedAt)

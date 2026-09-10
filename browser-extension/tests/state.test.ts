@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appendCapturedEvent, appendDomFeatureSnapshot, createPreparedState, SerializedExecutor } from "../src/state";
-import { DOM_FEATURE_COVERAGE } from "../src/dom-features";
+import { DOM_FEATURE_COVERAGE } from "@cognitive-load/browser-tracking-core";
 import { DOM_FEATURE_EXTRACTOR_VERSION, DOM_FEATURE_SCHEMA_VERSION, type DomFeaturesV1 } from "../src/dom-feature-model";
 import type { CapturedBrowserEvent } from "../src/telemetry-model";
 

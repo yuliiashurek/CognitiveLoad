@@ -22,6 +22,7 @@ public interface ITelemetryService
     Task AckProbeAsync(Guid streamId, Guid probeId, string token, ClockProbeAck body, CancellationToken ct);
     Task RegisterCalibrationAsync(Guid streamId, string token, CalibrationArtifact body, CancellationToken ct);
     Task<BatchAcknowledgement> BrowserAsync(Guid streamId, string token, BrowserBatch body, CancellationToken ct);
+    Task<DomFeatureBatchAcknowledgement> DomFeaturesAsync(Guid streamId, string token, DomFeatureSnapshotBatch body, CancellationToken ct);
     Task<BatchAcknowledgement> GazeAsync(Guid streamId, string token, GazeBatch body, CancellationToken ct);
     Task<StreamAcknowledgement> SealAsync(Guid streamId, string token, SealRequest body, CancellationToken ct);
 }

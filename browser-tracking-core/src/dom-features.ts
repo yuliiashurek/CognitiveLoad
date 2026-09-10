@@ -41,9 +41,10 @@ interface ElementState {
 export function extractDomFeatureSnapshot(
     documentInstanceId: string,
     page: PrivacySafePageContext,
-    trigger: DomFeatureTrigger): CapturedDomFeatureSnapshot | null {
-    const body = document.body;
-    if (!body) return null;
+    trigger: DomFeatureTrigger,
+    featureRoot?: Element): CapturedDomFeatureSnapshot | null {
+    const root = featureRoot ?? document.body;
+    if (!root || !root.isConnected) return null;
 
     const startedAt = performance.now();
     const elements: Element[] = [];
@@ -53,7 +54,7 @@ export function extractDomFeatureSnapshot(
     let depthSum = 0;
 
     const stack: Array<{ element: Element; depth: number; ancestorVisible: boolean; ancestorInert: boolean }> = [
-        { element: body, depth: 0, ancestorVisible: true, ancestorInert: false }
+        { element: root, depth: 0, ancestorVisible: true, ancestorInert: false }
     ];
     while (stack.length > 0) {
         const { element, depth, ancestorVisible, ancestorInert } = stack.pop()!;
@@ -93,8 +94,8 @@ export function extractDomFeatureSnapshot(
     const interactiveElements = visibleElements.filter(element => isInteractive(element, states.get(element)!));
     const viewportWidth = finiteDimension(window.innerWidth);
     const viewportHeight = finiteDimension(window.innerHeight);
-    const documentWidth = documentDimension("width");
-    const documentHeight = documentDimension("height");
+    const documentWidth = featureRoot ? elementDimension(root, "width") : documentDimension("width");
+    const documentHeight = featureRoot ? elementDimension(root, "height") : documentDimension("height");
     const verticalViewportCount = Math.max(1, documentHeight / Math.max(1, viewportHeight));
 
     const features: DomFeaturesV1 = {
@@ -116,7 +117,7 @@ export function extractDomFeatureSnapshot(
         dialogsCount: visibleElements.filter(element => element.tagName === "DIALOG" || ["dialog", "alertdialog"].includes(normalizedRole(element))).length,
         navigationLandmarksCount: visibleElements.filter(element => element.tagName === "NAV" || normalizedRole(element) === "navigation").length,
         semanticLandmarksCount: visibleElements.filter(element => nativeLandmarkTags.has(element.tagName) || landmarkRoles.has(normalizedRole(element))).length,
-        visibleTextBlocksCount: countVisibleTextBlocks(body, states),
+        visibleTextBlocksCount: countVisibleTextBlocks(root, states),
         viewportWidth,
         viewportHeight,
         documentWidth,
@@ -193,14 +194,14 @@ function isInteractive(element: Element, state: ElementState): boolean {
         && !(element.parentElement as HTMLElement | null)?.isContentEditable;
 }
 
-function countVisibleTextBlocks(body: HTMLElement, states: ReadonlyMap<Element, ElementState>): number {
+function countVisibleTextBlocks(root: Element, states: ReadonlyMap<Element, ElementState>): number {
     const containers = new Set<Element>();
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node: Node | null;
     while ((node = walker.nextNode()) !== null) {
         if (!(node instanceof Text) || !/\S/u.test(node.data)) continue;
         let container = node.parentElement;
-        while (container && container !== body && !blockDisplays.has(states.get(container)?.display ?? "")) {
+        while (container && container !== root && !blockDisplays.has(states.get(container)?.display ?? "")) {
             container = container.parentElement;
         }
         if (!container || states.get(container)?.visible !== true || !textNodeHasVisibleGeometry(node)) continue;
@@ -237,13 +238,24 @@ function documentDimension(axis: "width" | "height"): number {
     const root = document.documentElement;
     const body = document.body;
     const suffix = axis === "width" ? "Width" : "Height";
-    return Math.max(
+    return finiteDimension(Math.max(
         Number(root[`scroll${suffix}` as keyof HTMLElement]) || 0,
         Number(root[`offset${suffix}` as keyof HTMLElement]) || 0,
         Number(root[`client${suffix}` as keyof HTMLElement]) || 0,
         Number(body?.[`scroll${suffix}` as keyof HTMLElement]) || 0,
         Number(body?.[`offset${suffix}` as keyof HTMLElement]) || 0,
-        Number(body?.[`client${suffix}` as keyof HTMLElement]) || 0);
+        Number(body?.[`client${suffix}` as keyof HTMLElement]) || 0));
+}
+
+function elementDimension(element: Element, axis: "width" | "height"): number {
+    const html = element as HTMLElement;
+    const suffix = axis === "width" ? "Width" : "Height";
+    const rect = element.getBoundingClientRect();
+    return finiteDimension(Math.max(
+        Number(html[`scroll${suffix}` as keyof HTMLElement]) || 0,
+        Number(html[`offset${suffix}` as keyof HTMLElement]) || 0,
+        Number(html[`client${suffix}` as keyof HTMLElement]) || 0,
+        axis === "width" ? rect.width : rect.height));
 }
 
 function finiteDimension(value: number): number {

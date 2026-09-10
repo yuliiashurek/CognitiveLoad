@@ -69,6 +69,13 @@ export function appendDomFeatureSnapshot(
 export function normalizeExtensionState(state: ExtensionSessionState): ExtensionSessionState {
     return {
         ...state,
+        outbox: {
+            ...state.outbox,
+            snapshots: state.outbox.snapshots ?? [],
+            snapshotDropped: state.outbox.snapshotDropped ?? 0,
+            highestSnapshotCommitted: state.outbox.highestSnapshotCommitted ?? 0,
+            lastSnapshotBatch: state.outbox.lastSnapshotBatch ?? []
+        },
         nextDomFeatureSnapshotSequence: state.nextDomFeatureSnapshotSequence ?? 1,
         domFeatureSnapshots: state.domFeatureSnapshots ?? [],
         domFeatureSnapshotsDropped: state.domFeatureSnapshotsDropped ?? 0

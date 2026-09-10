@@ -41,6 +41,12 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("description");
 
+                    b.Property<short>("GazeTrackingPolicy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("gaze_tracking_policy");
+
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
@@ -66,6 +72,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_experiments_closed_date", "closed_at IS NULL OR closed_at >= published_at");
 
                             t.HasCheckConstraint("ck_experiments_dates", "published_at IS NULL OR published_at >= created_at");
+
+                            t.HasCheckConstraint("ck_experiments_gaze_policy", "gaze_tracking_policy IN (1, 2, 3)");
 
                             t.HasCheckConstraint("ck_experiments_lifecycle", "(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR (status = 2 AND published_at IS NOT NULL AND closed_at IS NULL) OR (status IN (3, 4) AND published_at IS NOT NULL AND closed_at IS NOT NULL)");
 
@@ -136,6 +144,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("default_presentation_order");
 
+                    b.Property<short>("DeliveryMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("delivery_mode");
+
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
@@ -145,6 +157,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("experiment_id");
 
+                    b.Property<string>("HostedTemplateKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("hosted_template_key");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -152,7 +169,6 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnName("name");
 
                     b.Property<string>("StartUrl")
-                        .IsRequired()
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("start_url");
@@ -176,9 +192,9 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiment_interfaces", null, t =>
                         {
-                            t.HasCheckConstraint("ck_interfaces_order", "default_presentation_order > 0");
+                            t.HasCheckConstraint("ck_interfaces_delivery", "(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL) OR (delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
 
-                            t.HasCheckConstraint("ck_interfaces_url", "length(trim(start_url)) > 0");
+                            t.HasCheckConstraint("ck_interfaces_order", "default_presentation_order > 0");
 
                             t.HasCheckConstraint("ck_interfaces_version", "length(trim(version_label)) > 0");
                         });
@@ -614,6 +630,131 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("ClientMonotonicMicroseconds")
+                        .HasColumnType("bigint")
+                        .HasColumnName("client_monotonic_microseconds");
+
+                    b.Property<DateTimeOffset>("ClientWallClockAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("client_wall_clock_at");
+
+                    b.Property<Guid>("ClockEpochId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("clock_epoch_id");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<string>("Coverage")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("coverage");
+
+                    b.Property<double>("DevicePixelRatio")
+                        .HasColumnType("double precision")
+                        .HasColumnName("device_pixel_ratio");
+
+                    b.Property<Guid>("DocumentInstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_instance_id");
+
+                    b.Property<double>("ExtractionDurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("extraction_duration_ms");
+
+                    b.Property<string>("ExtractorVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("extractor_version");
+
+                    b.Property<string>("Features")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("features");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("PageKey")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("page_key");
+
+                    b.Property<short>("ProducerType")
+                        .HasColumnType("smallint")
+                        .HasColumnName("producer_type");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.Property<long>("SequenceNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence_number");
+
+                    b.Property<DateTimeOffset>("ServerReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("server_received_at");
+
+                    b.Property<Guid>("TelemetryStreamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("telemetry_stream_id");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentInstanceId");
+
+                    b.HasIndex("ClockEpochId", "TelemetryStreamId");
+
+                    b.HasIndex("TelemetryStreamId", "ClientWallClockAt");
+
+                    b.HasIndex("TelemetryStreamId", "ProducerType");
+
+                    b.HasIndex("TelemetryStreamId", "SequenceNumber")
+                        .IsUnique();
+
+                    b.ToTable("dom_feature_snapshots", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_fingerprint", "fingerprint ~ '^[a-f0-9]{64}$'");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_json", "jsonb_typeof(coverage) = 'object' AND jsonb_typeof(features) = 'object'");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_numeric", "device_pixel_ratio > 0 AND device_pixel_ratio < 'Infinity'::float8 AND extraction_duration_ms >= 0 AND extraction_duration_ms < 'Infinity'::float8");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_schema", "schema_version = 1");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_sequence", "sequence_number > 0 AND client_monotonic_microseconds >= 0");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_type", "producer_type = 1");
+                        });
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.GazeSample", b =>
                 {
                     b.Property<Guid>("Id")
@@ -890,9 +1031,21 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("DomSnapshotsIncomplete")
+                        .HasColumnType("boolean")
+                        .HasColumnName("dom_snapshots_incomplete");
+
+                    b.Property<long?>("FinalDomSnapshotSequenceNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("final_dom_snapshot_sequence_number");
+
                     b.Property<long?>("FinalSequenceNumber")
                         .HasColumnType("bigint")
                         .HasColumnName("final_sequence_number");
+
+                    b.Property<long>("HighestAcceptedDomSnapshotSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("highest_accepted_dom_snapshot_sequence");
 
                     b.Property<long>("HighestAcceptedSequence")
                         .HasColumnType("bigint")
@@ -955,6 +1108,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                     b.ToTable("telemetry_streams", null, t =>
                         {
                             t.HasCheckConstraint("ck_stream_dates", "(started_at IS NULL OR started_at >= registered_at) AND (sealed_at IS NULL OR sealed_at >= registered_at)");
+
+                            t.HasCheckConstraint("ck_stream_dom_snapshot_sequence", "highest_accepted_dom_snapshot_sequence >= 0 AND (final_dom_snapshot_sequence_number IS NULL OR final_dom_snapshot_sequence_number = highest_accepted_dom_snapshot_sequence)");
+
+                            t.HasCheckConstraint("ck_stream_dom_snapshot_type", "producer_type = 1 OR (highest_accepted_dom_snapshot_sequence = 0 AND final_dom_snapshot_sequence_number IS NULL AND NOT dom_snapshots_incomplete)");
 
                             t.HasCheckConstraint("ck_stream_sealed", "(status IN (4,5)) = (sealed_at IS NOT NULL)");
 
@@ -1081,6 +1238,23 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ClockEpochId", "TelemetryStreamId")
                         .HasPrincipalKey("Id", "TelemetryStreamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch", null)
+                        .WithMany()
+                        .HasForeignKey("ClockEpochId", "TelemetryStreamId")
+                        .HasPrincipalKey("Id", "TelemetryStreamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Domain.Telemetry.TelemetryStream", null)
+                        .WithMany()
+                        .HasForeignKey("TelemetryStreamId", "ProducerType")
+                        .HasPrincipalKey("Id", "ProducerType")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

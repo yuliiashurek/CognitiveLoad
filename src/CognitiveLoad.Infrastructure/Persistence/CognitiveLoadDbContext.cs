@@ -49,9 +49,12 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
 
     private void EnforceImmutableTelemetry()
     {
-        if (ChangeTracker.Entries().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted &&
-            entry.Entity is CognitiveLoad.Domain.Telemetry.CalibrationRun or CognitiveLoad.Domain.Telemetry.GazeSample
-                or CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent or CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch))
+        if (ChangeTracker.Entries().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted
+            && entry.Entity is CognitiveLoad.Domain.Telemetry.CalibrationRun
+                or CognitiveLoad.Domain.Telemetry.GazeSample
+                or CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent
+                or CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch
+                or CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot))
             throw new InvalidOperationException("Raw telemetry and calibration artifacts are immutable.");
     }
 }

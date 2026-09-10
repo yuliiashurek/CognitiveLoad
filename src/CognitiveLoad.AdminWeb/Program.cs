@@ -8,9 +8,10 @@ builder.Services.AddRazorPages();
 builder.Services.AddHealthChecks();
 builder.Services.AddHttpClient("CognitiveLoadApi", client =>
 {
-    client.BaseAddress = new Uri(
+    client.BaseAddress = new Uri((
         builder.Configuration["Api:BaseUrl"]
-        ?? throw new InvalidOperationException("Api:BaseUrl is not configured."));
+        ?? throw new InvalidOperationException("Api:BaseUrl is not configured."))
+        .TrimEnd('/') + "/");
 });
 
 var app = builder.Build();

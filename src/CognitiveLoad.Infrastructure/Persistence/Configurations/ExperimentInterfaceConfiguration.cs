@@ -15,7 +15,10 @@ internal sealed class ExperimentInterfaceConfiguration : EntityConfiguration<Exp
             table.HasCheckConstraint(
                 "ck_interfaces_order",
                 "default_presentation_order > 0");
-            table.HasCheckConstraint("ck_interfaces_url", "length(trim(start_url)) > 0");
+            table.HasCheckConstraint(
+                "ck_interfaces_delivery",
+                "(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL) OR " +
+                "(delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
             table.HasCheckConstraint("ck_interfaces_version", "length(trim(version_label)) > 0");
         });
 
@@ -31,10 +34,16 @@ internal sealed class ExperimentInterfaceConfiguration : EntityConfiguration<Exp
         builder.Property(entity => entity.Description)
             .HasColumnName("description")
             .HasMaxLength(ExperimentInterface.DescriptionMaxLength);
+        builder.Property(entity => entity.DeliveryMode)
+            .HasColumnName("delivery_mode")
+            .HasConversion<short>()
+            .IsRequired();
         builder.Property(entity => entity.StartUrl)
             .HasColumnName("start_url")
-            .HasMaxLength(ExperimentInterface.StartUrlMaxLength)
-            .IsRequired();
+            .HasMaxLength(ExperimentInterface.StartUrlMaxLength);
+        builder.Property(entity => entity.HostedTemplateKey)
+            .HasColumnName("hosted_template_key")
+            .HasMaxLength(ExperimentInterface.HostedTemplateKeyMaxLength);
         builder.Property(entity => entity.VersionLabel)
             .HasColumnName("version_label")
             .HasMaxLength(ExperimentInterface.VersionLabelMaxLength)

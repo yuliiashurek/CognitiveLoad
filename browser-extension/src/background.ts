@@ -1,5 +1,16 @@
 import { hostPermissionPattern } from "./permissions";
-import { acknowledge, BATCH_SIZE, emptyOutbox, enqueue, post, retryDelay, TransportError } from "./outbox";
+import {
+    acknowledge,
+    acknowledgeDomFeatureSnapshots,
+    BATCH_SIZE,
+    emptyOutbox,
+    enqueue,
+    enqueueDomFeatureSnapshot,
+    post,
+    reconcileOutbox,
+    retryDelay,
+    TransportError
+} from "./outbox";
 import {
     EXTENSION_VERSION,
     PROTOCOL_VERSION,
@@ -18,6 +29,7 @@ import {
     SESSION_STATE_KEY
 } from "./state";
 import type { BrowserEventType, CapturedBrowserEvent, ClientTimestamp } from "./telemetry-model";
+import { createDomFeatureFingerprint } from "@cognitive-load/browser-tracking-core";
 import { isCapturedDomFeatureSnapshot } from "./dom-feature-model";
 
 const allowedParticipantOrigins = new Set([
@@ -126,16 +138,22 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                     throw new Error("credential-context-mismatch");
                 const adopting = connection.producerStreamId !== state.producerStreamId;
                 if (adopting && (state.outbox.items.length > 0 || state.outbox.highestCommitted > 0
+                    || state.outbox.snapshots.length > 0 || state.outbox.highestSnapshotCommitted > 0
                     || state.recentEvents.length > 0 || state.domFeatureSnapshots.length > 0))
                     throw new Error("cannot-adopt-stream-with-local-events");
                 const highest = request.highestAcceptedSequence ?? 0;
-                const connected = adopting ? {
+                const snapshotHighest = request.highestAcceptedDomSnapshotSequence ?? 0;
+                const connected = {
                     ...state,
                     producerStreamId: connection.producerStreamId,
-                    nextSequenceNumber: highest + 1,
-                    recentEvents: [],
-                    outbox: { ...state.outbox, highestCommitted: highest, lastBatch: [], error: undefined, retryAt: 0 }
-                } : { ...state, outbox: { ...state.outbox, error: undefined, retryAt: 0 } };
+                    nextSequenceNumber: adopting ? highest + 1 : Math.max(state.nextSequenceNumber, highest + 1),
+                    nextDomFeatureSnapshotSequence: adopting
+                        ? snapshotHighest + 1
+                        : Math.max(state.nextDomFeatureSnapshotSequence, snapshotHighest + 1),
+                    recentEvents: adopting ? [] : state.recentEvents,
+                    domFeatureSnapshots: adopting ? [] : state.domFeatureSnapshots,
+                    outbox: reconcileOutbox(state.outbox, highest, snapshotHighest)
+                };
                 await writeState({ ...connected, connection });
                 return { ok: true, connected: true };
             });
@@ -147,6 +165,16 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
             const state = await readRequiredState();
             if (!state.connection || !state.outbox.lastBatch.length) throw new Error("no-committed-batch");
             const acknowledgement = await post(state.connection, "browser-batches", { items: state.outbox.lastBatch });
+            return { ok: true, acknowledgement };
+        }
+        case "REPLAY_LAST_DOM_FEATURE_BATCH": {
+            const state = await readRequiredState();
+            if (!state.connection || !state.outbox.lastSnapshotBatch.length)
+                throw new Error("no-committed-dom-feature-batch");
+            const acknowledgement = await post(
+                state.connection,
+                "dom-feature-batches",
+                { items: state.outbox.lastSnapshotBatch });
             return { ok: true, acknowledgement };
         }
         case "PREPARE_SESSION_CONTEXT":
@@ -310,7 +338,12 @@ async function handleInternalMessage(
                     || message.snapshot.origin !== state.context.targetOrigin) {
                     return { ok: false, accepted: false };
                 }
+                const fingerprint = await createDomFeatureFingerprint(message.snapshot);
                 const next = appendDomFeatureSnapshot(state, message.snapshot);
+                next.outbox = enqueueDomFeatureSnapshot(
+                    state.outbox,
+                    next.domFeatureSnapshots.at(-1)!,
+                    fingerprint);
                 await writeState(next);
                 return {
                     ok: true,
@@ -435,7 +468,10 @@ function stateResponse(requestId: string, state: ExtensionSessionState): unknown
         nextDomFeatureSnapshotSequence: state.nextDomFeatureSnapshotSequence,
         domFeatureSnapshotsDropped: state.domFeatureSnapshotsDropped,
         connected: !!state.connection, stopping: state.outbox.stopping, queued: state.outbox.items.length, dropped: state.outbox.dropped, sealed: state.outbox.sealed,
-        highestCommitted: state.outbox.highestCommitted, transportError: state.outbox.error ?? null
+        highestCommitted: state.outbox.highestCommitted, transportError: state.outbox.error ?? null,
+        queuedDomFeatureSnapshots: state.outbox.snapshots.length,
+        highestCommittedDomFeatureSnapshotSequence: state.outbox.highestSnapshotCommitted,
+        droppedDomFeatureSnapshots: state.outbox.snapshotDropped
     };
 }
 
@@ -478,6 +514,7 @@ async function pump(): Promise<void> {
         if (state.directive === "wait") return;
         snapshot = await stateExecutor.run(readRequiredState);
         const batch = snapshot.outbox.items.slice(0, BATCH_SIZE);
+        const snapshotBatch = snapshot.outbox.snapshots.slice(0, BATCH_SIZE);
         if (batch.length) {
             for (const epochId of new Set(batch.map(x => x.clockEpochId)))
                 await post(connection, "epochs", snapshot.outbox.epochs[epochId]);
@@ -489,9 +526,31 @@ async function pump(): Promise<void> {
             });
             if (ack.directive === "stop") await stopCapture();
         }
+        if (snapshotBatch.length) {
+            for (const epochId of new Set(snapshotBatch.map(x => x.clockEpochId)))
+                await post(connection, "epochs", snapshot.outbox.epochs[epochId]);
+            const ack = await post(connection, "dom-feature-batches", { items: snapshotBatch });
+            await stateExecutor.run(async () => {
+                const current = await readRequiredState();
+                if (current.producerStreamId !== connection.producerStreamId) return;
+                await writeState({
+                    ...current,
+                    outbox: acknowledgeDomFeatureSnapshots(
+                        current.outbox,
+                        snapshotBatch,
+                        ack.highestAcceptedSnapshotSequence)
+                });
+            });
+            if (ack.directive === "stop") await stopCapture();
+        }
         const current = await stateExecutor.run(readRequiredState);
-        if (current.outbox.stopping && !current.outbox.items.length) {
-            await post(connection, "seal", { finalSequenceNumber: current.outbox.highestCommitted, isIncomplete: current.outbox.dropped > 0 });
+        if (current.outbox.stopping && !current.outbox.items.length && !current.outbox.snapshots.length) {
+            await post(connection, "seal", {
+                finalSequenceNumber: current.outbox.highestCommitted,
+                isIncomplete: current.outbox.dropped > 0,
+                finalDomSnapshotSequenceNumber: current.outbox.highestSnapshotCommitted,
+                domSnapshotsIncomplete: current.outbox.snapshotDropped > 0
+            });
             await stateExecutor.run(async () => {
                 const latest = await readRequiredState();
                 await writeState({ ...latest, outbox: { ...latest.outbox, sealed: true } });

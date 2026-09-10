@@ -50,6 +50,8 @@ internal static class TelemetryEndpoints
         });
         producer.MapPost("/browser-batches", async (Guid streamId, HttpRequest request, BrowserBatch body, ITelemetryService service, CancellationToken ct) =>
             Results.Ok(await service.BrowserAsync(streamId, Token(request), body, ct)));
+        producer.MapPost("/dom-feature-batches", async (Guid streamId, HttpRequest request, DomFeatureSnapshotBatch body, ITelemetryService service, CancellationToken ct) =>
+            Results.Ok(await service.DomFeaturesAsync(streamId, Token(request), body, ct)));
         producer.MapPost("/gaze-batches", async (Guid streamId, HttpRequest request, GazeBatch body, ITelemetryService service, CancellationToken ct) =>
             Results.Ok(await service.GazeAsync(streamId, Token(request), body, ct)));
         producer.MapPost("/seal", async (Guid streamId, HttpRequest request, SealRequest body, ITelemetryService service, CancellationToken ct) =>

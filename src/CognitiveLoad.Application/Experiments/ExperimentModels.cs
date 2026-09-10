@@ -7,7 +7,9 @@ public sealed record CreateExperimentCommand(string Title, string? Description);
 public sealed record AddExperimentInterfaceCommand(
     string Name,
     string? Description,
-    string StartUrl,
+    InterfaceDeliveryMode DeliveryMode,
+    string? StartUrl,
+    string? HostedTemplateKey,
     string VersionLabel,
     int DefaultPresentationOrder);
 
@@ -18,6 +20,7 @@ public sealed record AddExperimentTaskCommand(
     TaskCompletionMode CompletionMode);
 
 public sealed record CreateAccessLinkCommand(DateTimeOffset? ExpiresAt);
+public sealed record SetGazeTrackingPolicyCommand(GazeTrackingPolicy Policy);
 
 public sealed record ExperimentTaskView(
     Guid Id,
@@ -30,7 +33,9 @@ public sealed record ExperimentInterfaceView(
     Guid Id,
     string Name,
     string? Description,
-    string StartUrl,
+    InterfaceDeliveryMode DeliveryMode,
+    string? StartUrl,
+    string? HostedTemplateKey,
     string VersionLabel,
     int DefaultPresentationOrder,
     IReadOnlyList<ExperimentTaskView> Tasks);
@@ -40,6 +45,7 @@ public sealed record ExperimentView(
     string Title,
     string? Description,
     ExperimentStatus Status,
+    GazeTrackingPolicy GazeTrackingPolicy,
     DateTimeOffset CreatedAt,
     DateTimeOffset? PublishedAt,
     DateTimeOffset? ClosedAt,
@@ -66,6 +72,7 @@ internal static class ExperimentMappings
         experiment.Title,
         experiment.Description,
         experiment.Status,
+        experiment.GazeTrackingPolicy,
         experiment.CreatedAt,
         experiment.PublishedAt,
         experiment.ClosedAt,
@@ -75,7 +82,9 @@ internal static class ExperimentMappings
                 item.Id,
                 item.Name,
                 item.Description,
+                item.DeliveryMode,
                 item.StartUrl,
+                item.HostedTemplateKey,
                 item.VersionLabel,
                 item.DefaultPresentationOrder,
                 item.Tasks

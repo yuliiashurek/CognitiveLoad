@@ -11,8 +11,8 @@ export interface BrowserSessionContext {
 }
 
 export type ExternalRequest =
-    | { type: "CONNECT_PRODUCER"; requestId: string; protocolVersion: number; connection: ProducerConnection; highestAcceptedSequence?: number }
-    | { type: "STOP_TELEMETRY" | "REPLAY_LAST_BATCH"; requestId: string; protocolVersion: number }
+    | { type: "CONNECT_PRODUCER"; requestId: string; protocolVersion: number; connection: ProducerConnection; highestAcceptedSequence?: number; highestAcceptedDomSnapshotSequence?: number }
+    | { type: "STOP_TELEMETRY" | "REPLAY_LAST_BATCH" | "REPLAY_LAST_DOM_FEATURE_BATCH"; requestId: string; protocolVersion: number }
     | { type: "HELLO"; requestId: string; supportedProtocolVersions: number[] }
     | { type: "PREPARE_SESSION_CONTEXT"; requestId: string; protocolVersion: number; context: BrowserSessionContext }
     | { type: "OPEN_PERMISSION_UI"; requestId: string; protocolVersion: number }
@@ -79,9 +79,11 @@ export function parseExternalRequest(value: unknown): ExternalRequest | null {
                 && value.connection.producerType === "Browser" && typeof value.connection.rawToken === "string"
                 && /^[A-Za-z0-9_-]{43}$/.test(value.connection.rawToken) && typeof value.connection.expiresAt === "string"
                 && (value.highestAcceptedSequence === undefined || (Number.isSafeInteger(value.highestAcceptedSequence) && Number(value.highestAcceptedSequence) >= 0))
+                && (value.highestAcceptedDomSnapshotSequence === undefined || (Number.isSafeInteger(value.highestAcceptedDomSnapshotSequence) && Number(value.highestAcceptedDomSnapshotSequence) >= 0))
                 ? value as unknown as ExternalRequest : null;
         case "STOP_TELEMETRY":
         case "REPLAY_LAST_BATCH":
+        case "REPLAY_LAST_DOM_FEATURE_BATCH":
             return value as unknown as ExternalRequest;
         case "PREPARE_SESSION_CONTEXT":
             return isBrowserSessionContext(value.context)

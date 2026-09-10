@@ -1,5 +1,6 @@
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
+using System.Text.Json.Serialization;
 
 namespace CognitiveLoad.Application.Sessions;
 
@@ -8,6 +9,7 @@ public sealed record PublicExperimentView(
     string Title,
     string? Description,
     int InterfaceCount,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] GazeTrackingPolicy GazeTrackingPolicy,
     DateTimeOffset? AccessExpiresAt);
 
 public sealed record StartSessionCommand(IReadOnlyList<Guid>? InterfacePresentationOrder);
@@ -29,7 +31,10 @@ public sealed record SessionInterfaceExecutionView(
     Guid ExecutionId,
     Guid ExperimentInterfaceId,
     string Name,
-    string StartUrl,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] InterfaceDeliveryMode DeliveryMode,
+    string? ExternalStartUrl,
+    string? HostedRunPath,
+    string? HostedTemplateKey,
     string VersionLabel,
     int PresentationOrder,
     InterfaceExecutionStatus Status,
@@ -40,6 +45,7 @@ public sealed record SessionInterfaceExecutionView(
 public sealed record SessionPlanView(
     Guid SessionId,
     string AnonymousCode,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] GazeTrackingPolicy GazeTrackingPolicy,
     SessionStatus Status,
     DateTimeOffset StartedAt,
     DateTimeOffset? FinishedAt,

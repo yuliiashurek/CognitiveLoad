@@ -1,5 +1,6 @@
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
+using CognitiveLoad.Domain.Telemetry;
 using CognitiveLoad.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -33,7 +34,7 @@ public sealed class ModelMappingTests
             .OrderBy(table => table)
             .ToArray();
 
-        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "gaze_samples" }).OrderBy(x => x), tables);
+        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples" }).OrderBy(x => x), tables);
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class ModelMappingTests
             .SelectMany(entity => entity.GetForeignKeys())
             .ToArray();
 
-        Assert.Equal(20, foreignKeys.Length);
+        Assert.Equal(22, foreignKeys.Length);
         Assert.All(foreignKeys, foreignKey =>
             Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
     }
@@ -78,6 +79,41 @@ public sealed class ModelMappingTests
         Assert.NotEmpty(model.FindEntityType(typeof(Session))!.GetCheckConstraints());
         Assert.NotEmpty(model.FindEntityType(typeof(SessionInterfaceExecution))!.GetCheckConstraints());
         Assert.NotEmpty(model.FindEntityType(typeof(SessionTaskExecution))!.GetCheckConstraints());
+    }
+
+    [Fact]
+    public void Interface_delivery_columns_and_constraint_are_mapped()
+    {
+        using var context = CreateContext();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var entity = model.FindEntityType(typeof(ExperimentInterface))!;
+
+        Assert.False(entity.FindProperty(nameof(ExperimentInterface.DeliveryMode))!.IsNullable);
+        Assert.True(entity.FindProperty(nameof(ExperimentInterface.StartUrl))!.IsNullable);
+        Assert.True(entity.FindProperty(nameof(ExperimentInterface.HostedTemplateKey))!.IsNullable);
+        Assert.Contains(entity.GetCheckConstraints(), constraint =>
+            constraint.Name == "ck_interfaces_delivery");
+    }
+
+    [Fact]
+    public void DOM_feature_snapshots_have_independent_ordering_and_dataset_query_indexes()
+    {
+        using var context = CreateContext();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var entity = model.FindEntityType(typeof(DomFeatureSnapshot))!;
+
+        AssertUniqueIndex<DomFeatureSnapshot>(
+            context,
+            nameof(DomFeatureSnapshot.TelemetryStreamId),
+            nameof(DomFeatureSnapshot.SequenceNumber));
+        Assert.Contains(entity.GetIndexes(), index => index.Properties.Select(x => x.Name).SequenceEqual([
+            nameof(DomFeatureSnapshot.TelemetryStreamId), nameof(DomFeatureSnapshot.ClientWallClockAt)]));
+        Assert.Contains(entity.GetIndexes(), index => index.Properties.Select(x => x.Name)
+            .SequenceEqual([nameof(DomFeatureSnapshot.DocumentInstanceId)]));
+        Assert.Equal("jsonb", entity.FindProperty(nameof(DomFeatureSnapshot.Features))!.GetColumnType());
+        Assert.Equal("jsonb", entity.FindProperty(nameof(DomFeatureSnapshot.Coverage))!.GetColumnType());
+        Assert.All(entity.GetForeignKeys(), foreignKey =>
+            Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
     }
 
     private static CognitiveLoadDbContext CreateContext()

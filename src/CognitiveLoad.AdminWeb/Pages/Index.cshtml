@@ -1,10 +1,13 @@
-﻿@page
+@page
 @model IndexModel
-@{
-    ViewData["Title"] = "Home page";
-}
+@{ ViewData["Title"] = "Експерименти"; }
+<main class="admin-page"><header class="page-heading"><p class="eyebrow">CognitiveLoad Admin</p><h1>Підготовка експерименту</h1><p>Створіть готовий Hosted demo для ручної перевірки або додайте інтерфейс до наявного Draft experiment.</p></header>
+@if (Model.ResultMessage is not null) { <div class="notice success" role="status">✓ @Model.ResultMessage</div> }
+@if (Model.ParticipantLink is not null) { <section class="admin-card result-card"><h2>Посилання учасника</h2><p>Відкрийте його у звичайному браузері. Сирий access token показується лише зараз.</p><div class="copy-row"><input id="participant-link" value="@Model.ParticipantLink" readonly><button class="btn btn-primary" type="button" onclick="navigator.clipboard.writeText(document.querySelector('#participant-link').value)">Копіювати</button><a class="btn btn-secondary" href="@Model.ParticipantLink" target="_blank">Відкрити</a></div></section> }
+<div asp-validation-summary="ModelOnly" class="notice error"></div>
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<section class="admin-card featured"><div><p class="eyebrow">Найшвидший шлях для тестування</p><h2>Створити готовий demo experiment</h2><p>Система автоматично створить Experiment, Hosted interface, task, gaze policy, опублікує його та видасть participant link.</p></div><form method="post" asp-page-handler="CreateDemo" class="form-grid"><label>Назва<input asp-for="Demo.Title" class="form-control"></label><label class="full">Короткий опис<textarea asp-for="Demo.Description" class="form-control" rows="3"></textarea></label><label>Відстеження погляду<select asp-for="Demo.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label><div class="form-action"><button type="submit" class="btn btn-primary">Створити й отримати посилання</button></div></form></section>
+
+<details class="admin-card"><summary>Додати або змінити окремий interface</summary><form method="post" id="interface-form" class="form-grid details-form"><label>Experiment ID<input asp-for="Input.ExperimentId" class="form-control"></label><label>Interface ID <small>порожнє поле — створити новий</small><input asp-for="Input.InterfaceId" class="form-control"></label><label>Назва<input asp-for="Input.Name" class="form-control"></label><label class="full">Опис<textarea asp-for="Input.Description" class="form-control"></textarea></label><label>Режим<select asp-for="Input.DeliveryMode" id="delivery-mode" class="form-select"><option value="External">Зовнішній сайт</option><option value="Hosted">Hosted</option></select></label><label id="external-url-field">URL зовнішнього сайту<input asp-for="Input.StartUrl" type="url" class="form-control"></label><label id="hosted-template-field" hidden>Hosted template<select asp-for="Input.HostedTemplateKey" class="form-select"><option value="">Оберіть шаблон</option>@foreach (var template in Model.HostedTemplates) { <option value="@template.Key">@template.DisplayName (@template.Version)</option> }</select></label><label>Версія<input asp-for="Input.VersionLabel" class="form-control"></label><label>Порядок<input asp-for="Input.DefaultPresentationOrder" type="number" min="1" class="form-control"></label><div class="form-action"><button type="submit" class="btn btn-primary">Зберегти interface</button></div></form></details>
+</main>
+@section Scripts { <script src="~/js/admin-interface.js" asp-append-version="true"></script> }

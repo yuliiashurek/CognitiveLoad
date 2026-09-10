@@ -13,6 +13,7 @@ internal sealed class ExperimentConfiguration : EntityConfiguration<Experiment>
         builder.ToTable("experiments", table =>
         {
             table.HasCheckConstraint("ck_experiments_status", "status IN (1, 2, 3, 4)");
+            table.HasCheckConstraint("ck_experiments_gaze_policy", "gaze_tracking_policy IN (1, 2, 3)");
             table.HasCheckConstraint(
                 "ck_experiments_lifecycle",
                 "(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR "
@@ -39,6 +40,12 @@ internal sealed class ExperimentConfiguration : EntityConfiguration<Experiment>
             .HasColumnName("status")
             .HasConversion<short>()
             .HasColumnType("smallint")
+            .IsRequired();
+        builder.Property(entity => entity.GazeTrackingPolicy)
+            .HasColumnName("gaze_tracking_policy")
+            .HasConversion<short>()
+            .HasColumnType("smallint")
+            .HasDefaultValue(GazeTrackingPolicy.Disabled)
             .IsRequired();
         builder.Property(entity => entity.CreatedAt)
             .HasColumnName("created_at")

@@ -1,4 +1,6 @@
 using CognitiveLoad.Application.Common;
+using CognitiveLoad.Application.HostedInterfaces;
+using CognitiveLoad.Domain.Common;
 using CognitiveLoad.Domain.Experiments;
 
 namespace CognitiveLoad.Application.Experiments;
@@ -6,6 +8,7 @@ namespace CognitiveLoad.Application.Experiments;
 public sealed class ExperimentService(
     IExperimentRepository experiments,
     IAccessTokenService accessTokens,
+    IHostedTemplateRegistry hostedTemplates,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IExperimentService
 {
@@ -40,10 +43,13 @@ public sealed class ExperimentService(
         CancellationToken cancellationToken)
     {
         var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        EnsureSupportedTemplate(command);
         experiment.AddInterface(
             command.Name,
             command.Description,
+            command.DeliveryMode,
             command.StartUrl,
+            command.HostedTemplateKey,
             command.VersionLabel,
             command.DefaultPresentationOrder);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -63,6 +69,38 @@ public sealed class ExperimentService(
             command.Instructions,
             command.DefaultPresentationOrder,
             command.CompletionMode);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> UpdateInterfaceAsync(
+        Guid experimentId,
+        Guid interfaceId,
+        AddExperimentInterfaceCommand command,
+        CancellationToken cancellationToken)
+    {
+        EnsureSupportedTemplate(command);
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.UpdateInterface(
+            interfaceId,
+            command.Name,
+            command.Description,
+            command.DeliveryMode,
+            command.StartUrl,
+            command.HostedTemplateKey,
+            command.VersionLabel,
+            command.DefaultPresentationOrder);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> SetGazeTrackingPolicyAsync(
+        Guid experimentId,
+        SetGazeTrackingPolicyCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.SetGazeTrackingPolicy(command.Policy);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -113,4 +151,15 @@ public sealed class ExperimentService(
         ?? throw new ResourceNotFoundException($"Experiment '{id}' was not found.");
 
     private DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
+
+    private void EnsureSupportedTemplate(AddExperimentInterfaceCommand command)
+    {
+        if (command.DeliveryMode == InterfaceDeliveryMode.Hosted
+            && (command.HostedTemplateKey is null
+                || hostedTemplates.Find(command.HostedTemplateKey) is null))
+        {
+            throw new DomainRuleViolationException(
+                $"Hosted template '{command.HostedTemplateKey}' is not registered.");
+        }
+    }
 }

@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-    DOM_FEATURE_COVERAGE,
-    derivedLayoutFeatures,
-    fixedRectIntersectsViewport,
-    hasFiniteNonZeroRect
+    DOM_FEATURE_COVERAGE, derivedLayoutFeatures, fixedRectIntersectsViewport, hasFiniteNonZeroRect
 } from "../src/dom-features";
 import {
-    DOM_FEATURE_EXTRACTOR_VERSION,
-    DOM_FEATURE_SCHEMA_VERSION,
-    isCapturedDomFeatureSnapshot,
-    type CapturedDomFeatureSnapshot,
-    type DomFeaturesV1
+    DOM_FEATURE_EXTRACTOR_VERSION, DOM_FEATURE_SCHEMA_VERSION, isCapturedDomFeatureSnapshot,
+    type CapturedDomFeatureSnapshot, type DomFeaturesV1
 } from "../src/dom-feature-model";
 
 const features: DomFeaturesV1 = {
@@ -29,15 +23,9 @@ function captured(): CapturedDomFeatureSnapshot {
     return {
         documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         clientTimestamp: { unixTimeMs: 3, timeOriginMs: 1, monotonicOffsetMs: 2 },
-        origin: "https://example.org",
-        pageKey: "p1_abcdefghijklmnopqrstuv",
-        trigger: "execution-start",
-        schemaVersion: DOM_FEATURE_SCHEMA_VERSION,
-        extractorVersion: DOM_FEATURE_EXTRACTOR_VERSION,
-        devicePixelRatio: 1.25,
-        extractionDurationMs: 4.2,
-        coverage: DOM_FEATURE_COVERAGE,
-        features
+        origin: "https://example.org", pageKey: "p1_abcdefghijklmnopqrstuv", trigger: "execution-start",
+        schemaVersion: DOM_FEATURE_SCHEMA_VERSION, extractorVersion: DOM_FEATURE_EXTRACTOR_VERSION,
+        devicePixelRatio: 1.25, extractionDurationMs: 4.2, coverage: DOM_FEATURE_COVERAGE, features
     };
 }
 
@@ -54,9 +42,7 @@ test("fixed geometry requires viewport intersection", () => {
 
 test("derived layout formulas are deterministic", () => {
     assert.deepEqual(derivedLayoutFeatures(20, 100, 800, 2400), {
-        scrollablePageRatio: 2,
-        interactiveElementsPerViewport: 20 / 3,
-        interactiveDensity: 0.2
+        scrollablePageRatio: 2, interactiveElementsPerViewport: 20 / 3, interactiveDensity: 0.2
     });
 });
 
@@ -70,7 +56,6 @@ test("versioned snapshot validator rejects extra feature fields and non-finite v
 
 test("serialized spike snapshot contains no content or locator fields", () => {
     const serialized = JSON.stringify(captured());
-    for (const forbidden of ["textContent", "inputValue", "password", "elementId", "className", "href", "src", "query", "fragment"]) {
+    for (const forbidden of ["textContent", "inputValue", "password", "elementId", "className", "href", "src", "query", "fragment"])
         assert.equal(serialized.includes(forbidden), false, forbidden);
-    }
 });

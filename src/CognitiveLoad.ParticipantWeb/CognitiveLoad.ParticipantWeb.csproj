@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <ProjectReference Include="..\CognitiveLoad.Application\CognitiveLoad.Application.csproj" />
     <ProjectReference Include="..\CognitiveLoad.Contracts\CognitiveLoad.Contracts.csproj" />
+    <ProjectReference Include="..\CognitiveLoad.Domain\CognitiveLoad.Domain.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

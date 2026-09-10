@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using CognitiveLoad.Contracts;
 using CognitiveLoad.Domain.Telemetry;
@@ -69,6 +71,56 @@ public sealed partial class ExperimentLifecycleApiTests
     private static BrowserItem Browser(Guid epoch, long sequence = 1) => new(Guid.NewGuid(), sequence, epoch, epoch,
         DateTimeOffset.UtcNow, sequence * 1000, "pointer", 1,
         JsonSerializer.SerializeToElement(new { origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", clientX = 10, clientY = 20 }));
+    private static DomFeatureSnapshotItem DomSnapshot(
+        Guid epoch,
+        long sequence = 1,
+        Guid? id = null,
+        string origin = "https://example.test",
+        string trigger = "execution-start")
+    {
+        var coverage = JsonSerializer.SerializeToElement(new {
+            frameScope = "main-frame-only", domScope = "light-dom-only",
+            iframeContentsTraversed = false, shadowDomTraversed = false, shadowHostDetection = "open-only"
+        });
+        var features = JsonSerializer.SerializeToElement(new {
+            totalDomNodes = 5, visibleDomNodes = 4, maxDomDepth = 3, meanDomDepth = 1.4,
+            buttonsCount = 1, linksCount = 1, inputsCount = 1, selectsCount = 0,
+            textareasCount = 0, formsCount = 1, imagesCount = 0, interactiveElementsCount = 3,
+            headingsCount = 1, listsCount = 0, tablesCount = 0, dialogsCount = 0,
+            navigationLandmarksCount = 0, semanticLandmarksCount = 1, visibleTextBlocksCount = 2,
+            viewportWidth = 1280, viewportHeight = 720, documentWidth = 1280, documentHeight = 1440,
+            scrollablePageRatio = 2.0, interactiveElementsPerViewport = 1.5,
+            interactiveDensity = 0.75, iframeElementsCount = 0, shadowHostCount = 0
+        });
+        var pageKey = "p1_abcdefghijklmnopqrstuv";
+        var fingerprint = CanonicalHash(new { pageKey, devicePixelRatio = 1.0, coverage, features });
+        return new DomFeatureSnapshotItem(
+            id ?? Guid.NewGuid(), sequence, epoch, epoch, DateTimeOffset.UtcNow, sequence * 1000,
+            origin, pageKey, trigger, 1, "rendered-dom-features/1.0.0-spike", fingerprint,
+            1, 2.5, coverage, features);
+    }
+
+    private static string CanonicalHash<T>(T value)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+            WriteCanonical(writer, JsonSerializer.SerializeToElement(value, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        return Convert.ToHexStringLower(SHA256.HashData(buffer.ToArray()));
+    }
+
+    private static void WriteCanonical(Utf8JsonWriter writer, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object) {
+            writer.WriteStartObject();
+            foreach (var property in value.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal)) {
+                writer.WritePropertyName(property.Name); WriteCanonical(writer, property.Value);
+            }
+            writer.WriteEndObject();
+        } else if (value.ValueKind == JsonValueKind.Array) {
+            writer.WriteStartArray(); foreach (var element in value.EnumerateArray()) WriteCanonical(writer, element); writer.WriteEndArray();
+        } else if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)) writer.WriteNumberValue(number);
+        else value.WriteTo(writer);
+    }
     private static CalibrationArtifact Calibration() => new(Guid.NewGuid(), "affine-v1", "test-model", new string('a', 64),
         "test-preprocessing-v1", [0.5, 1, 0], [0.5, 0, 1], ["1", "yaw", "pitch"],
         1920, 1080, 0, 0, true, DateTimeOffset.UtcNow, JsonSerializer.SerializeToElement(new { testFixture = true }));
@@ -133,10 +185,13 @@ public sealed partial class ExperimentLifecycleApiTests
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync(root + "/complete", null)).StatusCode);
         await EnsureSuccessAsync(await _client.PostAsync(root + "/telemetry-stop", null));
         Assert.Equal(HttpStatusCode.Conflict, (await ProducerAsync(browser, "seal", new SealRequest(3))).StatusCode);
-        await EnsureSuccessAsync(await ProducerAsync(browser, "seal", new SealRequest(2)));
-        await EnsureSuccessAsync(await ProducerAsync(browser, "seal", new SealRequest(2)));
+        Assert.Equal(HttpStatusCode.Conflict, (await ProducerAsync(browser, "seal", new SealRequest(2))).StatusCode);
+        await EnsureSuccessAsync(await ProducerAsync(browser, "seal", new SealRequest(2, FinalDomSnapshotSequenceNumber: 0)));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "seal", new SealRequest(2, FinalDomSnapshotSequenceNumber: 0)));
         await EnsureSuccessAsync(await ProducerAsync(eye, "seal", new SealRequest(1)));
         Assert.Equal(HttpStatusCode.Gone, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([Browser(browserEpoch, 3)]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await ProducerAsync(browser, "dom-feature-batches",
+            new DomFeatureSnapshotBatch([DomSnapshot(browserEpoch)]))).StatusCode);
         await EnsureSuccessAsync(await _client.PostAsync(root + "/complete", null));
         await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{setup.Session}/complete", null));
         Assert.Equal(HttpStatusCode.Gone, (await ProducerAsync(eye, "gaze-batches", new GazeBatch([Gaze(eyeEpoch, calibration.Id, 2)]))).StatusCode);
@@ -213,11 +268,174 @@ public sealed partial class ExperimentLifecycleApiTests
         await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
         var unsafeEvent = Browser(epoch) with { Payload = JsonSerializer.SerializeToElement(new { origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", elementId = "private-user" }) };
         Assert.Equal(HttpStatusCode.BadRequest, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([unsafeEvent]))).StatusCode);
+        var headingClick = Browser(epoch) with {
+            EventType = "click",
+            Payload = JsonSerializer.SerializeToElement(new {
+                origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", clientX = 10, clientY = 20,
+                element = new { elementInstanceId = "element-1", tag = "h2", role = (string?)null,
+                    type = (string?)null, domDepth = 3, rect = new { x = 0, y = 0, width = 100, height = 30 } }
+            })
+        };
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", new BrowserBatch([headingClick])));
         var otherOrigin = Browser(epoch) with { Payload = JsonSerializer.SerializeToElement(new { origin = "https://other.test", pageKey = "p1_abcdefghijklmnopqrstuv" }) };
         Assert.Equal(HttpStatusCode.Forbidden, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([otherOrigin]))).StatusCode);
         await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{setup.Session}/abandon", null));
         Assert.Equal(HttpStatusCode.Gone, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([Browser(epoch)]))).StatusCode);
         var state = await ReadJsonAsync(await ProducerAsync(browser, "heartbeat", new { }));
         Assert.Equal("Revoked", state.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Dom_feature_batches_are_typed_private_idempotent_and_independently_sequenced()
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var eye = await RegisterAsync(setup.Session, setup.Execution, "EyeTracking");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+
+        var snapshots = Enumerable.Range(1, 5).Select(number =>
+            DomSnapshot(epoch, number, trigger: number == 1 ? "execution-start" : "dom-mutation")).ToArray();
+        var accepted = await ReadJsonAsync(await ProducerAsync(
+            browser, "dom-feature-batches", new DomFeatureSnapshotBatch(snapshots)));
+        Assert.Equal(5, accepted.GetProperty("acceptedCount").GetInt32());
+        Assert.Equal(5, accepted.GetProperty("highestAcceptedSnapshotSequence").GetInt64());
+
+        var replay = await ReadJsonAsync(await ProducerAsync(
+            browser, "dom-feature-batches", new DomFeatureSnapshotBatch(snapshots)));
+        Assert.Equal(0, replay.GetProperty("acceptedCount").GetInt32());
+        Assert.Equal(5, replay.GetProperty("duplicateCount").GetInt32());
+        var partial = await ReadJsonAsync(await ProducerAsync(browser, "dom-feature-batches",
+            new DomFeatureSnapshotBatch([snapshots[4], DomSnapshot(epoch, 6)])));
+        Assert.Equal(1, partial.GetProperty("acceptedCount").GetInt32());
+        Assert.Equal(1, partial.GetProperty("duplicateCount").GetInt32());
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await ProducerAsync(eye, "dom-feature-batches",
+                new DomFeatureSnapshotBatch([DomSnapshot(await EpochAsync(eye))]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await ProducerAsync(browser, "dom-feature-batches",
+                new DomFeatureSnapshotBatch([snapshots[0] with { SequenceNumber = 7 }]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await ProducerAsync(browser, "dom-feature-batches",
+                new DomFeatureSnapshotBatch([DomSnapshot(epoch, 6)]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await ProducerAsync(browser, "dom-feature-batches",
+                new DomFeatureSnapshotBatch([DomSnapshot(epoch, 0)]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await ProducerAsync(browser, "dom-feature-batches",
+                new DomFeatureSnapshotBatch([DomSnapshot(epoch, 7, origin: "https://other.test")]))).StatusCode);
+        var foreignSetup = await TelemetrySetupAsync();
+        var foreignBrowser = await RegisterAsync(foreignSetup.Session, foreignSetup.Execution, "Browser");
+        using (var wrongCredential = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/telemetry/streams/{browser.ProducerStreamId}/dom-feature-batches") {
+            Content = JsonContent.Create(new DomFeatureSnapshotBatch([DomSnapshot(epoch, 7)]))
+        }) {
+            wrongCredential.Headers.Authorization = new AuthenticationHeaderValue("Bearer", foreignBrowser.RawToken);
+            Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(wrongCredential)).StatusCode);
+        }
+
+        var privatePayload = JsonSerializer.Serialize(new {
+            items = new[] { new {
+                id = Guid.NewGuid(), sequenceNumber = 7, clockEpochId = epoch,
+                documentInstanceId = epoch, clientWallClockAt = DateTimeOffset.UtcNow,
+                clientMonotonicMicroseconds = 7000, origin = "https://example.test",
+                pageKey = "p1_abcdefghijklmnopqrstuv", trigger = "viewport-change", schemaVersion = 1,
+                extractorVersion = "rendered-dom-features/1.0.0-spike",
+                fingerprint = DomSnapshot(epoch).Fingerprint, devicePixelRatio = 1, extractionDurationMs = 2.5,
+                coverage = DomSnapshot(epoch).Coverage, features = DomSnapshot(epoch).Features,
+                elementId = "secret-customer-id", cssClass = "secret-class", dataSecret = "PRIVATE",
+                text = "Confidential customer name", value = "very-secret-value",
+                href = "/account?token=SECRET#section"
+            } }
+        });
+        using var privateRequest = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/telemetry/streams/{browser.ProducerStreamId}/dom-feature-batches") {
+            Content = new StringContent(privatePayload, Encoding.UTF8, "application/json")
+        };
+        privateRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", browser.RawToken);
+        await EnsureSuccessAsync(await _client.SendAsync(privateRequest));
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+        var rows = await db.Set<DomFeatureSnapshot>()
+            .Where(x => x.TelemetryStreamId == browser.ProducerStreamId)
+            .OrderBy(x => x.SequenceNumber).ToListAsync();
+        Assert.Equal(7, rows.Count);
+        Assert.Equal(7, rows.Select(x => x.Id).Distinct().Count());
+        Assert.Equal(7, rows.Select(x => x.SequenceNumber).Distinct().Count());
+        Assert.Equal("rendered-dom-features/1.0.0-spike", rows[0].ExtractorVersion);
+        Assert.Equal("execution-start", rows[0].Trigger);
+        var persisted = JsonSerializer.Serialize(rows.Select(x => new { x.Features, x.Coverage }));
+        foreach (var prohibited in new[] { "secret-customer-id", "secret-class", "PRIVATE",
+                     "Confidential customer name", "very-secret-value", "token=SECRET", "#section" })
+            Assert.DoesNotContain(prohibited, persisted, StringComparison.Ordinal);
+        Assert.Contains("totalDomNodes", persisted, StringComparison.Ordinal);
+        Assert.Empty(db.ChangeTracker.Entries<BrowserTelemetryEvent>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dom_snapshot_final_sequence_marks_gaps_without_changing_browser_event_sequence(bool hasGap)
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches",
+            new BrowserBatch([Browser(epoch)])));
+        var snapshots = hasGap
+            ? new[] { DomSnapshot(epoch, 1), DomSnapshot(epoch, 3, trigger: "dom-mutation") }
+            : new[] { DomSnapshot(epoch, 1), DomSnapshot(epoch, 2), DomSnapshot(epoch, 3) };
+        foreach (var snapshot in snapshots)
+            await EnsureSuccessAsync(await ProducerAsync(browser, "dom-feature-batches",
+                new DomFeatureSnapshotBatch([snapshot])));
+
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/telemetry-stop", null));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "seal",
+            new SealRequest(1, FinalDomSnapshotSequenceNumber: 3)));
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+        var stream = await db.Set<TelemetryStream>().SingleAsync(x => x.Id == browser.ProducerStreamId);
+        Assert.Equal(1, stream.HighestAcceptedSequence);
+        Assert.Equal(3, stream.HighestAcceptedDomSnapshotSequence);
+        Assert.Equal(hasGap, stream.DomSnapshotsIncomplete);
+        Assert.Equal(hasGap, stream.IsIncomplete);
+    }
+
+    [Fact]
+    public async Task Hosted_browser_telemetry_accepts_only_configured_Participant_Web_origin()
+    {
+        var experiment = await CreateExperimentAsync();
+        var interfaceResponse = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces",
+            new { name = "Hosted", deliveryMode = "Hosted", startUrl = (string?)null,
+                hostedTemplateKey = "cognitive-load-demo-v1", versionLabel = "v1", defaultPresentationOrder = 1 }));
+        var interfaceId = interfaceResponse.GetProperty("interfaces")[0].GetProperty("id").GetGuid();
+        await AddTaskAsync(experiment.Id, interfaceId, 1);
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+        var token = await CreateAccessLinkAsync(experiment.Id);
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var sessionId = started.GetProperty("sessionId").GetGuid();
+        var plan = await ReadJsonAsync(await _client.GetAsync($"/api/public/sessions/{sessionId}"));
+        var executionId = plan.GetProperty("interfaces")[0].GetProperty("executionId").GetGuid();
+        var browser = await RegisterAsync(sessionId, executionId, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{sessionId}/interfaces/{executionId}/start", null));
+
+        var accepted = Browser(epoch) with { Payload = JsonSerializer.SerializeToElement(new {
+            origin = "https://localhost:7016", pageKey = "p1_abcdefghijklmnopqrstuv", clientX = 10, clientY = 20 }) };
+        var rejected = Browser(epoch, 2) with { Payload = JsonSerializer.SerializeToElement(new {
+            origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", clientX = 10, clientY = 20 }) };
+
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", new BrowserBatch([accepted])));
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await ProducerAsync(browser, "browser-batches", new BrowserBatch([rejected]))).StatusCode);
     }
 }

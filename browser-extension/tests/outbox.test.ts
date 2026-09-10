@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acknowledge, emptyOutbox, enqueue, retryDelay } from "../src/outbox";
+import { acknowledge, acknowledgeDomFeatureSnapshots, emptyOutbox, enqueue, enqueueDomFeatureSnapshot, reconcileOutbox, retryDelay } from "../src/outbox";
+import { DOM_FEATURE_COVERAGE, DOM_FEATURE_EXTRACTOR_VERSION, DOM_FEATURE_SCHEMA_VERSION, type DomFeaturesV1 } from "@cognitive-load/browser-tracking-core";
+import type { DomFeatureSnapshot } from "../src/dom-feature-model";
 import { appendCapturedEvent, createPreparedState } from "../src/state";
 
 const state = createPreparedState({ sessionId: crypto.randomUUID(), sessionInterfaceExecutionId: crypto.randomUUID(),
@@ -33,3 +35,48 @@ test("retry uses capped exponential jitter", () => {
     assert.equal(retryDelay(0, 0.5), 1000);
     assert.equal(retryDelay(99, 0.5), 30000);
 });
+
+test("DOM snapshot outbox retries stable identity, acknowledges separately and reconciles its own watermark", () => {
+    let box = enqueueDomFeatureSnapshot(emptyOutbox(), snapshot(1), "a".repeat(64));
+    box = enqueueDomFeatureSnapshot(box, snapshot(2), "b".repeat(64));
+    const batch = structuredClone(box.snapshots);
+    assert.deepEqual(batch.map(item => item.sequenceNumber), [1, 2]);
+    assert.deepEqual(batch.map(item => item.id), box.snapshots.map(item => item.id));
+    box = acknowledgeDomFeatureSnapshots(box, [batch[0]], 1);
+    assert.deepEqual(box.snapshots.map(item => item.sequenceNumber), [2]);
+    assert.equal(box.highestSnapshotCommitted, 1);
+    assert.equal(box.highestCommitted, 0);
+    box = reconcileOutbox(box, 0, 2);
+    assert.equal(box.snapshots.length, 0);
+    assert.equal(box.highestSnapshotCommitted, 2);
+});
+
+const features = Object.fromEntries([
+    "totalDomNodes", "visibleDomNodes", "maxDomDepth", "meanDomDepth", "buttonsCount",
+    "linksCount", "inputsCount", "selectsCount", "textareasCount", "formsCount", "imagesCount",
+    "interactiveElementsCount", "headingsCount", "listsCount", "tablesCount", "dialogsCount",
+    "navigationLandmarksCount", "semanticLandmarksCount", "visibleTextBlocksCount", "viewportWidth",
+    "viewportHeight", "documentWidth", "documentHeight", "scrollablePageRatio",
+    "interactiveElementsPerViewport", "interactiveDensity", "iframeElementsCount", "shadowHostCount"
+].map(key => [key, 0])) as unknown as DomFeaturesV1;
+
+function snapshot(sequence: number): DomFeatureSnapshot {
+    return {
+        snapshotId: crypto.randomUUID(),
+        snapshotSequenceNumber: sequence,
+        sessionId: state.context.sessionId,
+        sessionInterfaceExecutionId: state.context.sessionInterfaceExecutionId,
+        producerStreamId: state.producerStreamId,
+        documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        clientTimestamp: { unixTimeMs: 1_700_000_000_000 + sequence, timeOriginMs: 1_700_000_000_000, monotonicOffsetMs: sequence },
+        origin: "https://example.org",
+        pageKey: "p1_abcdefghijklmnopqrstuv",
+        trigger: "dom-mutation",
+        schemaVersion: DOM_FEATURE_SCHEMA_VERSION,
+        extractorVersion: DOM_FEATURE_EXTRACTOR_VERSION,
+        devicePixelRatio: 1,
+        extractionDurationMs: 2,
+        coverage: DOM_FEATURE_COVERAGE,
+        features
+    };
+}

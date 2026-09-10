@@ -25,6 +25,7 @@ public sealed class ParticipantSessionService(
             grant.Experiment.Title,
             grant.Experiment.Description,
             grant.Experiment.Interfaces.Count,
+            grant.Experiment.GazeTrackingPolicy,
             grant.AccessLink.ExpiresAt);
     }
 
@@ -165,6 +166,7 @@ public sealed class ParticipantSessionService(
         return new SessionPlanView(
             session.Id,
             session.Participant.AnonymousCode,
+            experiment.GazeTrackingPolicy,
             session.Status,
             session.StartedAt,
             session.FinishedAt,
@@ -178,7 +180,14 @@ public sealed class ParticipantSessionService(
                         item.Id,
                         item.ExperimentInterfaceId,
                         definition.Name,
-                        definition.StartUrl,
+                        definition.DeliveryMode,
+                        definition.DeliveryMode == InterfaceDeliveryMode.External
+                            ? definition.StartUrl
+                            : null,
+                        definition.DeliveryMode == InterfaceDeliveryMode.Hosted
+                            ? $"/run/{item.Id:D}"
+                            : null,
+                        definition.HostedTemplateKey,
                         definition.VersionLabel,
                         item.PresentationOrder,
                         item.Status,

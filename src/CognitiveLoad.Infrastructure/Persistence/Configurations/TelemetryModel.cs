@@ -32,6 +32,8 @@ internal static class TelemetryModel
             t.HasCheckConstraint("ck_stream_type", "producer_type IN (1,2)");
             t.HasCheckConstraint("ck_stream_status", "status IN (1,2,3,4,5)");
             t.HasCheckConstraint("ck_stream_sequence", "highest_accepted_sequence >= 0 AND (final_sequence_number IS NULL OR final_sequence_number = highest_accepted_sequence)");
+            t.HasCheckConstraint("ck_stream_dom_snapshot_sequence", "highest_accepted_dom_snapshot_sequence >= 0 AND (final_dom_snapshot_sequence_number IS NULL OR final_dom_snapshot_sequence_number = highest_accepted_dom_snapshot_sequence)");
+            t.HasCheckConstraint("ck_stream_dom_snapshot_type", "producer_type = 1 OR (highest_accepted_dom_snapshot_sequence = 0 AND final_dom_snapshot_sequence_number IS NULL AND NOT dom_snapshots_incomplete)");
             t.HasCheckConstraint("ck_stream_sealed", "(status IN (4,5)) = (sealed_at IS NOT NULL)");
             t.HasCheckConstraint("ck_stream_dates", "(started_at IS NULL OR started_at >= registered_at) AND (sealed_at IS NULL OR sealed_at >= registered_at)");
         });
@@ -86,6 +88,31 @@ internal static class TelemetryModel
             t.HasCheckConstraint("ck_browser_sequence", "sequence_number > 0 AND client_monotonic_microseconds >= 0");
             t.HasCheckConstraint("ck_browser_payload", "jsonb_typeof(payload) = 'object'");
             t.HasCheckConstraint("ck_browser_schema", "schema_version = 1");
+        });
+
+        var snapshots = Table<DomFeatureSnapshot>(model, "dom_feature_snapshots");
+        snapshots.HasOne<TelemetryStream>().WithMany().HasForeignKey(x => new { x.TelemetryStreamId, x.ProducerType })
+            .HasPrincipalKey(x => new { x.Id, x.ProducerType }).OnDelete(DeleteBehavior.Restrict);
+        snapshots.HasOne<TelemetryClockEpoch>().WithMany().HasForeignKey(x => new { x.ClockEpochId, x.TelemetryStreamId })
+            .HasPrincipalKey(x => new { x.Id, x.TelemetryStreamId }).OnDelete(DeleteBehavior.Restrict);
+        snapshots.HasIndex(x => new { x.TelemetryStreamId, x.SequenceNumber }).IsUnique();
+        snapshots.HasIndex(x => new { x.TelemetryStreamId, x.ClientWallClockAt });
+        snapshots.HasIndex(x => x.DocumentInstanceId);
+        snapshots.Property(x => x.Origin).HasMaxLength(2048);
+        snapshots.Property(x => x.PageKey).HasMaxLength(25);
+        snapshots.Property(x => x.Trigger).HasMaxLength(32);
+        snapshots.Property(x => x.ExtractorVersion).HasMaxLength(100);
+        snapshots.Property(x => x.Fingerprint).HasMaxLength(64);
+        snapshots.Property(x => x.ContentHash).HasMaxLength(64);
+        snapshots.Property(x => x.Coverage).HasColumnType("jsonb");
+        snapshots.Property(x => x.Features).HasColumnType("jsonb");
+        snapshots.ToTable(t => {
+            t.HasCheckConstraint("ck_dom_feature_snapshot_type", "producer_type = 1");
+            t.HasCheckConstraint("ck_dom_feature_snapshot_sequence", "sequence_number > 0 AND client_monotonic_microseconds >= 0");
+            t.HasCheckConstraint("ck_dom_feature_snapshot_schema", "schema_version = 1");
+            t.HasCheckConstraint("ck_dom_feature_snapshot_json", "jsonb_typeof(coverage) = 'object' AND jsonb_typeof(features) = 'object'");
+            t.HasCheckConstraint("ck_dom_feature_snapshot_fingerprint", "fingerprint ~ '^[a-f0-9]{64}$'");
+            t.HasCheckConstraint("ck_dom_feature_snapshot_numeric", "device_pixel_ratio > 0 AND device_pixel_ratio < 'Infinity'::float8 AND extraction_duration_ms >= 0 AND extraction_duration_ms < 'Infinity'::float8");
         });
 
         var gaze = Table<GazeSample>(model, "gaze_samples");

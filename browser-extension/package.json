@@ -3,11 +3,15 @@
   "version": "0.4.0",
   "private": true,
   "description": "Chrome/Edge Manifest V3 telemetry extension skeleton.",
+  "dependencies": {
+    "@cognitive-load/browser-tracking-core": "file:../browser-tracking-core"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "measure:dom": "node scripts/measure-dom-features.mjs",
-    "typecheck": "tsc --project tsconfig.json --noEmit",
-    "test": "tsx --test tests/protocol.test.ts tests/privacy.test.ts tests/sampling.test.ts tests/state.test.ts tests/outbox.test.ts tests/dom-features.test.ts"
+    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project ../browser-tracking-core/tsconfig.json",
+    "test": "tsx --test tests/protocol.test.ts tests/state.test.ts tests/outbox.test.ts ../browser-tracking-core/tests/privacy.test.ts ../browser-tracking-core/tests/sampling.test.ts ../browser-tracking-core/tests/identity.test.ts ../browser-tracking-core/tests/snapshot-scheduler.test.ts ../browser-tracking-core/tests/dom-features.test.ts && node --test tests/content-characterization.test.mjs",
+    "test:e2e": "node scripts/run-external-e2e.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.1.6",

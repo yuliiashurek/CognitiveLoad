@@ -1,0 +1,353 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { WebSocket } from "ws";
+
+const extensionRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureHtml = `<!doctype html>
+<html><head><style>
+  body { margin: 0; min-height: 2400px; }
+  main { display: block; }
+  button, a, input { display: block; width: 160px; height: 40px; margin: 8px; }
+  .hidden { display: none; }
+</style></head><body>
+  <main><h1>Fixture</h1>
+    <button id="sensitive-button" role="button">Private label</button>
+    <button id="second-button">Second</button>
+    <a href="/not-collected?secret=yes">Link</a>
+    <input value="private value">
+    <div class="hidden"><button>Hidden</button></div>
+  </main>
+</body></html>`;
+
+const chromeMock = `(() => {
+  globalThis.__clMessages = [];
+  globalThis.__clContentListeners = [];
+  globalThis.__clRemovedListenerTypes = [];
+  globalThis.__clMutationDisconnects = 0;
+  globalThis.__clClearedTimeouts = 0;
+  globalThis.__clClearedIntervals = 0;
+  const nativeRemoveEventListener = EventTarget.prototype.removeEventListener;
+  EventTarget.prototype.removeEventListener = function(type, listener, options) {
+    globalThis.__clRemovedListenerTypes.push(type);
+    return nativeRemoveEventListener.call(this, type, listener, options);
+  };
+  const NativeMutationObserver = globalThis.MutationObserver;
+  globalThis.MutationObserver = class extends NativeMutationObserver {
+    disconnect() { globalThis.__clMutationDisconnects++; return super.disconnect(); }
+  };
+  const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
+  globalThis.clearTimeout = id => { globalThis.__clClearedTimeouts++; return nativeClearTimeout(id); };
+  const nativeClearInterval = globalThis.clearInterval.bind(globalThis);
+  globalThis.clearInterval = id => { globalThis.__clClearedIntervals++; return nativeClearInterval(id); };
+  globalThis.chrome = {
+    runtime: {
+      onMessage: { addListener(listener) { globalThis.__clContentListeners.push(listener); } },
+      async sendMessage(message) {
+        globalThis.__clMessages.push(structuredClone(message));
+        if (message?.type === "CONTENT_ATTACH") {
+          return { accepted: true, initialDomFeatureTrigger: "execution-start" };
+        }
+        if (message?.type === "CLOCK_PROBE") return { ok: false };
+        return { ok: true };
+      }
+    }
+  };
+  globalThis.__clStopCapture = () => {
+    for (const listener of globalThis.__clContentListeners) listener({ type: "STOP_CAPTURE" });
+  };
+})();`;
+
+test("content script characterization remains stable across core extraction", async t => {
+    const bundle = await build({
+        entryPoints: [path.join(extensionRoot, "src", "content.ts")],
+        bundle: true,
+        write: false,
+        format: "iife",
+        platform: "browser",
+        target: "chrome102",
+        logLevel: "silent"
+    }).then(result => result.outputFiles[0].text);
+
+    const fixtureServer = createServer((request, response) => {
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        response.end(fixtureHtml.replace("Fixture", request.url?.startsWith("/second") ? "Second document" : "Fixture"));
+    });
+    await listen(fixtureServer);
+    const fixtureAddress = fixtureServer.address();
+    assert.ok(fixtureAddress && typeof fixtureAddress === "object");
+    const fixtureOrigin = `http://127.0.0.1:${fixtureAddress.port}`;
+
+    const profile = await mkdtemp(path.join(tmpdir(), "cognitive-load-content-characterization-"));
+    const chrome = spawn(findChromium(), [
+        "--headless=new", "--disable-gpu", "--disable-background-networking", "--no-first-run",
+        "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+        "--window-size=1280,720", "about:blank"
+    ], { stdio: "ignore", windowsHide: true });
+
+    let cdp;
+    try {
+        const debuggerPort = await readDebuggerPort(profile);
+        const target = await fetch(`http://127.0.0.1:${debuggerPort}/json/new?about%3Ablank`, { method: "PUT" })
+            .then(assertResponse).then(response => response.json());
+        cdp = new CdpClient(target.webSocketDebuggerUrl);
+        await cdp.open();
+        await cdp.send("Page.enable");
+        await cdp.send("Runtime.enable");
+        await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: chromeMock });
+        await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: bundle });
+        await navigate(cdp, `${fixtureOrigin}/first?private=query#private-fragment`);
+        await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-ready")`);
+        await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "DOM_FEATURE_SNAPSHOT")`, 2500);
+
+        await t.test("click payload and element identity are privacy-safe and document-local", async () => {
+            await evaluate(cdp, `(() => {
+                const first = document.querySelector("#sensitive-button");
+                const second = document.querySelector("#second-button");
+                first.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, clientX: 31, clientY: 47 }));
+                first.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, clientX: 32, clientY: 48 }));
+                second.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, clientX: 51, clientY: 67 }));
+            })()`);
+            const clicks = await messages(cdp, "CAPTURE_EVENT", "click");
+            assert.equal(clicks.length, 3);
+            assert.equal(clicks[0].payload.clientX, 31);
+            assert.equal(clicks[0].payload.clientY, 47);
+            assert.equal(clicks[0].payload.element.elementInstanceId, clicks[1].payload.element.elementInstanceId);
+            assert.notEqual(clicks[0].payload.element.elementInstanceId, clicks[2].payload.element.elementInstanceId);
+            assert.equal(clicks[0].payload.element.tag, "button");
+            assert.equal(clicks[0].payload.element.role, "button");
+            const serialized = JSON.stringify(clicks);
+            for (const forbidden of ["sensitive-button", "Private label", "private value", "not-collected", "secret=yes"])
+                assert.equal(serialized.includes(forbidden), false, forbidden);
+        });
+
+        await t.test("scroll reports absolute, previous and delta positions", async () => {
+            await evaluate(cdp, `scrollTo(0, 320)`);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "scroll" && message.payload.scrollY === 320)`);
+            await evaluate(cdp, `scrollTo(0, 610)`);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "scroll" && message.payload.scrollY === 610)`);
+            const scrolls = await messages(cdp, "CAPTURE_EVENT", "scroll");
+            const first = scrolls.find(event => event.payload.scrollY === 320);
+            const second = scrolls.find(event => event.payload.scrollY === 610);
+            assert.equal(first.payload.previousScrollY, 0);
+            assert.equal(first.payload.deltaY, 320);
+            assert.equal(second.payload.previousScrollY, 320);
+            assert.equal(second.payload.deltaY, 290);
+        });
+
+        await t.test("pointer sampling remains 100 ms", async () => {
+            await evaluate(cdp, `document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 10, clientY: 20 }))`);
+            await delay(25);
+            await evaluate(cdp, `document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 11, clientY: 21 }))`);
+            await delay(110);
+            await evaluate(cdp, `document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 12, clientY: 22 }))`);
+            const pointers = await messages(cdp, "CAPTURE_EVENT", "pointer");
+            assert.equal(pointers.length, 2);
+            assert.deepEqual(pointers.map(event => event.payload.clientX), [10, 12]);
+        });
+
+        let firstDocumentId;
+        await t.test("privacy context and SPA navigation retain the document id", async () => {
+            const started = (await messages(cdp, "CAPTURE_EVENT", "document-start"))[0];
+            firstDocumentId = started.documentInstanceId;
+            assert.match(firstDocumentId, /^[0-9a-f-]{36}$/i);
+            assert.equal(started.payload.origin, fixtureOrigin);
+            assert.match(started.payload.pageKey, /^p1_[A-Za-z0-9_-]{22}$/);
+            assert.doesNotMatch(JSON.stringify(started), /private=query|private-fragment/);
+
+            await evaluate(cdp, `history.pushState({}, "", "/spa/changed?new-secret=yes#hidden")`);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "page-navigation")`, 1800);
+            const navigation = (await messages(cdp, "CAPTURE_EVENT", "page-navigation")).at(-1);
+            assert.equal(navigation.documentInstanceId, firstDocumentId);
+            assert.notEqual(navigation.payload.pageKey, started.payload.pageKey);
+            assert.doesNotMatch(JSON.stringify(navigation), /spa\/changed|new-secret|hidden/);
+            await waitFor(cdp, `globalThis.__clMessages.filter(message => message.type === "DOM_FEATURE_SNAPSHOT").length === 2`, 1800);
+            const spaSnapshot = (await messages(cdp, "DOM_FEATURE_SNAPSHOT"))[1];
+            assert.equal(spaSnapshot.snapshot.trigger, "spa-navigation");
+            assert.equal(spaSnapshot.snapshot.documentInstanceId, firstDocumentId);
+        });
+
+        await t.test("snapshot scheduling preserves forced initial, debounce and trigger priority", async () => {
+            const initial = await messages(cdp, "DOM_FEATURE_SNAPSHOT");
+            assert.equal(initial.length, 2);
+            assert.equal(initial[0].snapshot.trigger, "execution-start");
+            assert.equal(initial[0].snapshot.documentInstanceId, firstDocumentId);
+            assert.equal(initial[0].snapshot.schemaVersion, 1);
+            assert.equal(initial[0].snapshot.extractorVersion, "rendered-dom-features/1.0.0-spike");
+            assert.equal(initial[0].snapshot.features.buttonsCount, 2);
+            assert.equal(initial[0].snapshot.features.inputsCount, 1);
+            assert.equal(initial[0].snapshot.features.linksCount, 1);
+
+            await evaluate(cdp, `(() => {
+                for (let index = 0; index < 4; index++) {
+                    const button = document.createElement("button");
+                    button.textContent = "dynamic";
+                    document.querySelector("main").append(button);
+                }
+            })()`);
+            await delay(350);
+            assert.equal((await messages(cdp, "DOM_FEATURE_SNAPSHOT")).length, 2);
+            await waitFor(cdp, `globalThis.__clMessages.filter(message => message.type === "DOM_FEATURE_SNAPSHOT").length === 3`, 1800);
+            const mutation = (await messages(cdp, "DOM_FEATURE_SNAPSHOT"))[2];
+            assert.equal(mutation.snapshot.trigger, "dom-mutation");
+            assert.equal(mutation.snapshot.features.buttonsCount, 6);
+
+            await evaluate(cdp, `(() => {
+                const node = document.createElement("section");
+                node.style.height = "20px";
+                document.querySelector("main").append(node);
+                history.pushState({}, "", "/spa/priority");
+            })()`);
+            await waitFor(cdp, `globalThis.__clMessages.filter(message => message.type === "DOM_FEATURE_SNAPSHOT").length === 4`, 2200);
+            const prioritized = (await messages(cdp, "DOM_FEATURE_SNAPSHOT"))[3];
+            assert.equal(prioritized.snapshot.trigger, "spa-navigation");
+        });
+
+        await t.test("full-page navigation creates a new document id", async () => {
+            await navigate(cdp, `${fixtureOrigin}/second?another-secret=yes#private`);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-start")`);
+            const secondStart = (await messages(cdp, "CAPTURE_EVENT", "document-start"))[0];
+            assert.notEqual(secondStart.documentInstanceId, firstDocumentId);
+            assert.doesNotMatch(JSON.stringify(secondStart), /another-secret|private/);
+        });
+
+        await t.test("STOP_CAPTURE suppresses events and pending snapshots", async () => {
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "DOM_FEATURE_SNAPSHOT")`, 2500);
+            const before = await evaluate(cdp, `globalThis.__clMessages.length`);
+            await evaluate(cdp, `(() => {
+                const mutation = document.createElement("button");
+                document.body.append(mutation);
+                globalThis.__clStopCapture();
+                document.querySelector("#sensitive-button").dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+                document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 99, clientY: 99 }));
+                dispatchEvent(new Event("resize"));
+                history.pushState({}, "", "/after-stop");
+            })()`);
+            await delay(3400);
+            assert.equal(await evaluate(cdp, `globalThis.__clMessages.length`), before);
+            const cleanup = await evaluate(cdp, `({
+                removed: globalThis.__clRemovedListenerTypes,
+                mutationDisconnects: globalThis.__clMutationDisconnects,
+                clearedTimeouts: globalThis.__clClearedTimeouts,
+                clearedIntervals: globalThis.__clClearedIntervals
+            })`);
+            for (const eventType of ["click", "scroll", "pointermove", "resize", "popstate", "hashchange", "pagehide"])
+                assert.ok(cleanup.removed.includes(eventType), `${eventType} listener was not removed`);
+            assert.ok(cleanup.mutationDisconnects >= 1);
+            assert.ok(cleanup.clearedTimeouts >= 2);
+            assert.ok(cleanup.clearedIntervals >= 2);
+        });
+    } finally {
+        cdp?.close();
+        chrome.kill();
+        await close(fixtureServer);
+    }
+});
+
+async function messages(cdp, type, eventType) {
+    return evaluate(cdp, `globalThis.__clMessages.filter(message => message.type === ${JSON.stringify(type)}${eventType ? ` && message.eventType === ${JSON.stringify(eventType)}` : ""})`);
+}
+
+async function navigate(cdp, url) {
+    await cdp.send("Page.navigate", { url });
+    await waitFor(cdp, `document.readyState === "complete"`);
+}
+
+async function evaluate(cdp, expression) {
+    const result = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? "Evaluation failed");
+    return result.result.value;
+}
+
+async function waitFor(cdp, expression, timeoutMs = 1200) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await evaluate(cdp, expression).catch(() => false)) return;
+        await delay(25);
+    }
+    throw new Error(`Timed out waiting for: ${expression}`);
+}
+
+function findChromium() {
+    const candidates = [
+        process.env.CHROME_PATH,
+        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    ].filter(Boolean);
+    for (const candidate of candidates) {
+        if (existsSync(candidate)) return candidate;
+    }
+    throw new Error("Chrome or Edge was not found. Set CHROME_PATH to run browser characterization tests.");
+}
+
+async function readDebuggerPort(profile) {
+    const activePortFile = path.join(profile, "DevToolsActivePort");
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+        try {
+            const contents = await readFile(activePortFile, "utf8");
+            return Number(contents.split(/\r?\n/, 1)[0]);
+        } catch { await delay(50); }
+    }
+    throw new Error("Chromium DevTools port was not created.");
+}
+
+function listen(server) {
+    return new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+}
+
+function close(server) {
+    return new Promise(resolve => server.close(resolve));
+}
+
+function assertResponse(response) {
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response;
+}
+
+function delay(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+class CdpClient {
+    constructor(url) {
+        this.socket = new WebSocket(url);
+        this.nextId = 1;
+        this.pending = new Map();
+        this.socket.on("message", data => {
+            const message = JSON.parse(data.toString());
+            if (!message.id) return;
+            const pending = this.pending.get(message.id);
+            if (!pending) return;
+            this.pending.delete(message.id);
+            message.error ? pending.reject(new Error(message.error.message)) : pending.resolve(message.result);
+        });
+    }
+    open() {
+        return new Promise((resolve, reject) => {
+            this.socket.once("open", resolve);
+            this.socket.once("error", reject);
+        });
+    }
+    send(method, params = {}) {
+        const id = this.nextId++;
+        return new Promise((resolve, reject) => {
+            this.pending.set(id, { resolve, reject });
+            this.socket.send(JSON.stringify({ id, method, params }));
+        });
+    }
+    close() { this.socket.close(); }
+}

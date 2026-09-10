@@ -49,6 +49,16 @@ public sealed class ExperimentInvariantTests
                 "https://example.test/other",
                 "v1",
                 2));
+        var existing = experiment.Interfaces.Single();
+        Assert.Throws<DomainRuleViolationException>(() => experiment.UpdateInterface(
+            existing.Id,
+            existing.Name,
+            existing.Description,
+            InterfaceDeliveryMode.Hosted,
+            null,
+            "cognitive-load-demo-v1",
+            existing.VersionLabel,
+            existing.DefaultPresentationOrder));
     }
 
     [Fact]
@@ -88,6 +98,38 @@ public sealed class ExperimentInvariantTests
                 1));
     }
 
+    [Fact]
+    public void External_interface_requires_url_and_forbids_hosted_template()
+    {
+        var experiment = Experiment.Create("Research", null, Now);
+
+        Assert.Throws<DomainRuleViolationException>(() => experiment.AddInterface(
+            "Invalid", null, InterfaceDeliveryMode.External, null, null, "v1", 1));
+        Assert.Throws<DomainRuleViolationException>(() => experiment.AddInterface(
+            "Invalid", null, InterfaceDeliveryMode.External,
+            "https://example.test", "cognitive-load-demo-v1", "v1", 1));
+    }
+
+    [Fact]
+    public void Hosted_interface_requires_key_and_forbids_external_url()
+    {
+        var experiment = Experiment.Create("Research", null, Now);
+
+        Assert.Throws<DomainRuleViolationException>(() => experiment.AddInterface(
+            "Invalid", null, InterfaceDeliveryMode.Hosted, null, null, "v1", 1));
+        Assert.Throws<DomainRuleViolationException>(() => experiment.AddInterface(
+            "Invalid", null, InterfaceDeliveryMode.Hosted,
+            "https://example.test", "cognitive-load-demo-v1", "v1", 1));
+
+        var hosted = experiment.AddInterface(
+            "Hosted", null, InterfaceDeliveryMode.Hosted,
+            null, "cognitive-load-demo-v1", "v1", 1);
+
+        Assert.Equal(InterfaceDeliveryMode.Hosted, hosted.DeliveryMode);
+        Assert.Null(hosted.StartUrl);
+        Assert.Equal("cognitive-load-demo-v1", hosted.HostedTemplateKey);
+    }
+
     private static Experiment CreatePublishedExperiment()
     {
         var experiment = Experiment.Create("Research", null, Now);
@@ -105,5 +147,19 @@ public sealed class ExperimentInvariantTests
             TaskCompletionMode.ManualConfirmation);
         experiment.Publish(Now.AddMinutes(1));
         return experiment;
+    }
+
+    [Fact]
+    public void Gaze_policy_defaults_to_disabled_and_is_immutable_after_publish()
+    {
+        var experiment = Experiment.Create("Research", null, Now);
+        Assert.Equal(GazeTrackingPolicy.Disabled, experiment.GazeTrackingPolicy);
+        experiment.SetGazeTrackingPolicy(GazeTrackingPolicy.Required);
+        var definition = experiment.AddInterface("Hosted", null, InterfaceDeliveryMode.Hosted,
+            null, "cognitive-load-demo-v1", "v1", 1);
+        experiment.AddTask(definition.Id, "Task", "Do it", 1, TaskCompletionMode.ManualConfirmation);
+        experiment.Publish(Now.AddMinutes(1));
+        Assert.Throws<DomainRuleViolationException>(() =>
+            experiment.SetGazeTrackingPolicy(GazeTrackingPolicy.Optional));
     }
 }

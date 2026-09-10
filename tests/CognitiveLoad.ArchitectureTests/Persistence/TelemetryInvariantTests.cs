@@ -18,11 +18,17 @@ public sealed class TelemetryInvariantTests
         Assert.Throws<DomainRuleViolationException>(() => stream.Seal(1, false, now));
         stream.RequestStop(now);
         stream.Accept(3);
+        stream.AcceptDomSnapshot(1);
+        stream.AcceptDomSnapshot(3);
         Assert.True(stream.IsIncomplete);
         Assert.Throws<DomainRuleViolationException>(() => stream.Seal(2, false, now));
-        stream.Seal(3, false, now);
-        stream.Seal(3, false, now);
+        Assert.Throws<DomainRuleViolationException>(() => stream.Seal(3, false, now));
+        stream.Seal(3, false, now, 3);
+        stream.Seal(3, false, now, 3);
+        Assert.True(stream.DomSnapshotsIncomplete);
+        Assert.True(stream.IsIncomplete);
         Assert.Throws<DomainRuleViolationException>(() => stream.Accept(4));
+        Assert.Throws<DomainRuleViolationException>(() => stream.AcceptDomSnapshot(4));
     }
 
     [Fact]
