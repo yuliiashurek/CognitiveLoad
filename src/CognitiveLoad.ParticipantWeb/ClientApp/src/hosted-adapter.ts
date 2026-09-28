@@ -35,6 +35,8 @@ export class HostedTelemetryAdapter {
     private pumpPromise: Promise<void> | undefined;
     private pumpTimer: ReturnType<typeof globalThis.setInterval> | undefined;
     private retryTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    private lastDocumentInstanceId: string | undefined;
+    private lastPageContext: { origin: string; pageKey: string } | undefined;
 
     public constructor(
         private readonly credential: SessionCredential,
@@ -92,10 +94,32 @@ export class HostedTelemetryAdapter {
     public capture(captured: CapturedBrowserEvent): Promise<void> {
         return this.executor.run(async () => {
             if (!this.state || this.state.stopping || this.state.sealed) return;
-            this.state = await this.outbox.enqueue(captured);
-            this.callbacks.onBrowserEvent?.(captured, this.state.nextSequenceNumber - 1);
+            this.lastDocumentInstanceId = captured.documentInstanceId;
+            if (typeof captured.payload.origin === "string" && typeof captured.payload.pageKey === "string")
+                this.lastPageContext = { origin: captured.payload.origin, pageKey: captured.payload.pageKey };
+            const logicalStateId = typeof this.interactionRoot.getAttribute === "function"
+                ? this.interactionRoot.getAttribute("data-logical-state-id") : null;
+            const scoped = logicalStateId
+                ? { ...captured, payload: { ...captured.payload, logicalStateId } }
+                : captured;
+            this.state = await this.outbox.enqueue(scoped);
+            this.callbacks.onBrowserEvent?.(scoped, this.state.nextSequenceNumber - 1);
             this.notify("capturing");
             void this.pump();
+        });
+    }
+
+    public captureSemantic(eventType: CapturedBrowserEvent["eventType"], payload: Record<string, unknown> = {}): Promise<void> {
+        if (!this.lastDocumentInstanceId || !this.lastPageContext) return Promise.resolve();
+        return this.capture({
+            eventType,
+            documentInstanceId: this.lastDocumentInstanceId,
+            clientTimestamp: {
+                unixTimeMs: Date.now(),
+                timeOriginMs: performance.timeOrigin,
+                monotonicOffsetMs: performance.now()
+            },
+            payload: { ...this.lastPageContext, ...payload }
         });
     }
 

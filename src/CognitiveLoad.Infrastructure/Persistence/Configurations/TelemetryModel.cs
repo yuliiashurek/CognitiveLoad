@@ -78,6 +78,7 @@ internal static class TelemetryModel
             .HasPrincipalKey(x => new { x.Id, x.ProducerType }).OnDelete(DeleteBehavior.Restrict);
         browser.HasOne<TelemetryClockEpoch>().WithMany().HasForeignKey(x => new { x.ClockEpochId, x.TelemetryStreamId })
             .HasPrincipalKey(x => new { x.Id, x.TelemetryStreamId }).OnDelete(DeleteBehavior.Restrict);
+        browser.HasOne<SessionTaskExecution>().WithMany().HasForeignKey(x => x.SessionTaskExecutionId).OnDelete(DeleteBehavior.Restrict);
         browser.HasIndex(x => new { x.TelemetryStreamId, x.SequenceNumber }).IsUnique();
         browser.HasIndex(x => new { x.TelemetryStreamId, x.ClientWallClockAt });
         browser.Property(x => x.Payload).HasColumnType("jsonb");
@@ -120,6 +121,7 @@ internal static class TelemetryModel
             .HasPrincipalKey(x => new { x.Id, x.SessionId, x.ProducerType }).OnDelete(DeleteBehavior.Restrict);
         gaze.HasOne<CalibrationRun>().WithMany().HasForeignKey(x => new { x.CalibrationRunId, x.SessionId })
             .HasPrincipalKey(x => new { x.Id, x.SessionId }).OnDelete(DeleteBehavior.Restrict);
+        gaze.HasOne<SessionTaskExecution>().WithMany().HasForeignKey(x => x.SessionTaskExecutionId).OnDelete(DeleteBehavior.Restrict);
         gaze.HasOne<TelemetryClockEpoch>().WithMany().HasForeignKey(x => new { x.ClockEpochId, x.TelemetryStreamId })
             .HasPrincipalKey(x => new { x.Id, x.TelemetryStreamId }).OnDelete(DeleteBehavior.Restrict);
         gaze.HasIndex(x => new { x.TelemetryStreamId, x.SequenceNumber }).IsUnique();
@@ -130,6 +132,8 @@ internal static class TelemetryModel
         gaze.Property(x => x.ContentHash).HasMaxLength(64);
         gaze.Property(x => x.ScreenXNormalized).HasColumnName("screen_x_normalized");
         gaze.Property(x => x.ScreenYNormalized).HasColumnName("screen_y_normalized");
+        gaze.Property(x => x.MeasuredXNormalized).HasColumnName("measured_x_normalized");
+        gaze.Property(x => x.MeasuredYNormalized).HasColumnName("measured_y_normalized");
         gaze.ToTable(t => {
             t.HasCheckConstraint("ck_gaze_type", "producer_type = 2");
             t.HasCheckConstraint("ck_gaze_sequence", "sequence_number > 0 AND frame_sequence_number > 0 AND client_monotonic_microseconds >= 0");
@@ -139,7 +143,9 @@ internal static class TelemetryModel
                 "(calibration_run_id IS NULL AND screen_x_normalized IS NULL AND screen_y_normalized IS NULL AND calibrated_is_valid IS NULL AND zone2x2 IS NULL AND zone3x3 IS NULL) OR " +
                 "(calibration_run_id IS NOT NULL AND screen_x_normalized IS NOT NULL AND screen_y_normalized IS NOT NULL AND calibrated_is_valid IS NOT NULL)");
             t.HasCheckConstraint("ck_gaze_latency", "inference_latency_ms >= 0 AND inference_latency_ms < 'Infinity'::float8");
-            foreach (var column in new[] { "gaze_yaw_radians", "gaze_pitch_radians", "screen_x_normalized", "screen_y_normalized" })
+            t.HasCheckConstraint("ck_gaze_measured_area", "(is_inside_measured_area IS NULL AND measured_x_normalized IS NULL AND measured_y_normalized IS NULL) OR (is_inside_measured_area = false AND measured_x_normalized IS NULL AND measured_y_normalized IS NULL) OR (is_inside_measured_area = true AND measured_x_normalized BETWEEN 0 AND 1 AND measured_y_normalized BETWEEN 0 AND 1)");
+            t.HasCheckConstraint("ck_gaze_viewport", "(viewport_width IS NULL AND viewport_height IS NULL) OR (viewport_width > 0 AND viewport_height > 0)");
+            foreach (var column in new[] { "gaze_yaw_radians", "gaze_pitch_radians", "screen_x_normalized", "screen_y_normalized", "measured_x_normalized", "measured_y_normalized", "scroll_x", "scroll_y" })
                 t.HasCheckConstraint("ck_finite_" + column, $"{column} IS NULL OR ({column} > '-Infinity'::float8 AND {column} < 'Infinity'::float8)");
         });
     }

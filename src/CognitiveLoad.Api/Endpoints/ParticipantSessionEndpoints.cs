@@ -21,6 +21,7 @@ internal static class ParticipantSessionEndpoints
         sessions.MapPost("/interfaces/{interfaceExecutionId:guid}/tasks/{taskExecutionId:guid}/complete", CompleteTaskAsync);
         sessions.MapPost("/interfaces/{interfaceExecutionId:guid}/tasks/{taskExecutionId:guid}/fail", FailTaskAsync);
         sessions.MapPost("/interfaces/{interfaceExecutionId:guid}/tasks/{taskExecutionId:guid}/skip", SkipTaskAsync);
+        sessions.MapPost("/tasks/{taskExecutionId:guid}/raw-nasa-tlx", SubmitRawNasaTlxAsync);
         sessions.MapPost("/complete", CompleteSessionAsync);
         sessions.MapPost("/abandon", AbandonSessionAsync);
 
@@ -61,8 +62,23 @@ internal static class ParticipantSessionEndpoints
     private static Task<IResult> StartTaskAsync(Guid sessionId, Guid interfaceExecutionId, Guid taskExecutionId, IParticipantSessionService service, CancellationToken ct) =>
         Transition(sessionId, interfaceExecutionId, taskExecutionId, TaskExecutionTransition.Start, service, ct);
 
-    private static Task<IResult> CompleteTaskAsync(Guid sessionId, Guid interfaceExecutionId, Guid taskExecutionId, IParticipantSessionService service, CancellationToken ct) =>
-        Transition(sessionId, interfaceExecutionId, taskExecutionId, TaskExecutionTransition.Complete, service, ct);
+    private static Task<IResult> CompleteTaskAsync(Guid sessionId, Guid interfaceExecutionId, Guid taskExecutionId, HttpRequest request, IParticipantSessionService service, CancellationToken ct) =>
+        CompleteTaskWithStateAsync(sessionId, interfaceExecutionId, taskExecutionId, request, service, ct);
+
+    private static async Task<IResult> CompleteTaskWithStateAsync(Guid sessionId, Guid interfaceExecutionId, Guid taskExecutionId, HttpRequest request, IParticipantSessionService service, CancellationToken ct)
+    {
+        string? finalStateJson = null;
+        if (request.ContentLength is > 0)
+        {
+            if (request.ContentLength > 16_384)
+                throw new RequestValidationException(new Dictionary<string, string[]> { ["finalState"] = ["Final state is too large."] });
+            using var document = await System.Text.Json.JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
+            if (document.RootElement.TryGetProperty("finalState", out var finalState))
+                finalStateJson = finalState.GetRawText();
+        }
+        return Results.Ok(await service.TransitionTaskAsync(sessionId, interfaceExecutionId, taskExecutionId,
+            TaskExecutionTransition.Complete, ct, finalStateJson));
+    }
 
     private static Task<IResult> FailTaskAsync(Guid sessionId, Guid interfaceExecutionId, Guid taskExecutionId, IParticipantSessionService service, CancellationToken ct) =>
         Transition(sessionId, interfaceExecutionId, taskExecutionId, TaskExecutionTransition.Fail, service, ct);
@@ -75,6 +91,22 @@ internal static class ParticipantSessionEndpoints
 
     private static Task<IResult> AbandonSessionAsync(Guid sessionId, IParticipantSessionService service, CancellationToken ct) =>
         Ok(service.AbandonSessionAsync(sessionId, ct));
+
+    private static async Task<IResult> SubmitRawNasaTlxAsync(Guid sessionId, Guid taskExecutionId,
+        RawNasaTlxRequest body, IPostTaskAssessmentService service, CancellationToken ct)
+    {
+        if (new int?[] { body.MentalDemand, body.PhysicalDemand, body.TemporalDemand, body.Performance,
+            body.Effort, body.Frustration }.Any(value => value is null or < 0 or > 100))
+            throw new RequestValidationException(new Dictionary<string, string[]>
+            {
+                ["scales"] = ["All six NASA-TLX scales are required and must be between 0 and 100."]
+            });
+        var result = await service.SubmitAsync(sessionId, taskExecutionId,
+            new(body.MentalDemand!.Value, body.PhysicalDemand!.Value, body.TemporalDemand!.Value,
+                body.Performance!.Value, body.Effort!.Value, body.Frustration!.Value), ct);
+        return Results.Ok(new { result.Id, result.SessionTaskExecutionId, result.RawScore,
+            result.AssessmentType, result.AssessmentVersion, result.CompletedAt });
+    }
 
     private static Task<IResult> Transition(Guid sessionId, Guid interfaceExecutionId, Guid taskExecutionId, TaskExecutionTransition transition, IParticipantSessionService service, CancellationToken ct) =>
         Ok(service.TransitionTaskAsync(sessionId, interfaceExecutionId, taskExecutionId, transition, ct));
@@ -98,3 +130,5 @@ internal static class ParticipantSessionEndpoints
 }
 
 internal sealed record StartSessionRequest(IReadOnlyList<Guid>? InterfacePresentationOrder);
+internal sealed record RawNasaTlxRequest(int? MentalDemand, int? PhysicalDemand, int? TemporalDemand,
+    int? Performance, int? Effort, int? Frustration);

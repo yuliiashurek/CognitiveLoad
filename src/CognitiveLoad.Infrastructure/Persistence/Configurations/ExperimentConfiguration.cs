@@ -47,6 +47,8 @@ internal sealed class ExperimentConfiguration : EntityConfiguration<Experiment>
             .HasColumnType("smallint")
             .HasDefaultValue(GazeTrackingPolicy.Disabled)
             .IsRequired();
+        builder.Property(entity => entity.IsPilot).HasColumnName("is_pilot").HasDefaultValue(false).IsRequired();
+        builder.Property(entity => entity.RequiresPostTaskAssessment).HasColumnName("requires_post_task_assessment").HasDefaultValue(false).IsRequired();
         builder.Property(entity => entity.CreatedAt)
             .HasColumnName("created_at")
             .HasColumnType("timestamp with time zone")

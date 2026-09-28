@@ -1,6 +1,11 @@
 using CognitiveLoad.Application.Common;
 using CognitiveLoad.Application.Experiments;
 using CognitiveLoad.Application.Sessions;
+using CognitiveLoad.Application.Metrics;
+using CognitiveLoad.Application.Datasets;
+using CognitiveLoad.Infrastructure.Datasets;
+using CognitiveLoad.Infrastructure.Experiments;
+using CognitiveLoad.Infrastructure.Metrics;
 using CognitiveLoad.Infrastructure.Persistence;
 using CognitiveLoad.Infrastructure.Persistence.Repositories;
 using CognitiveLoad.Infrastructure.Security;
@@ -29,11 +34,16 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(provider =>
             provider.GetRequiredService<CognitiveLoadDbContext>());
         services.AddScoped<IExperimentRepository, ExperimentRepository>();
+        services.AddScoped<IReferenceSetupService, ReferenceSetupService>();
         services.AddScoped<ISessionRepository, SessionRepository>();
+        services.AddScoped<IPostTaskAssessmentService, PostTaskAssessmentService>();
+        services.AddScoped<IConditionOrderAssignment, ConditionOrderAssignment>();
         services.AddSingleton<IAccessTokenService, AccessTokenService>();
         services.AddSingleton<IAnonymousCodeGenerator, AnonymousCodeGenerator>();
         services.AddScoped<CognitiveLoad.Application.Telemetry.ISessionAccess, SessionAccess>();
         services.AddScoped<CognitiveLoad.Application.Telemetry.ITelemetryService, Telemetry.TelemetryService>();
+        services.AddScoped<ITaskMetricService, TaskMetricService>();
+        services.AddScoped<IExperimentDatasetService, ExperimentDatasetService>();
 
         return services;
     }

@@ -167,6 +167,10 @@
                 ? window.location.origin
                 : new URL(selectedInterface.externalStartUrl).origin);
             renderTasks(selectedInterface.tasks);
+            const pendingAssessment = session.requiresPostTaskAssessment
+                ? selectedInterface.tasks.find(task => task.status === 3 && !task.assessmentCompleted)
+                : null;
+            byId("open-hosted-interface").textContent = pendingAssessment ? "Заповнити оцінку після завдання" : "Почати завдання";
             show("session-section");
             byId("hosted-section").hidden = !isHosted;
             byId("extension-section").hidden = isHosted;
@@ -308,7 +312,12 @@
                 const problem = await response.json().catch(() => null);
                 throw new Error(problem?.detail || problem?.error || `Hosted access failed with HTTP ${response.status}.`);
             }
-            window.location.assign(selectedInterface.hostedRunPath);
+            const pendingAssessment = session.requiresPostTaskAssessment
+                ? selectedInterface.tasks.find(task => task.status === 3 && !task.assessmentCompleted)
+                : null;
+            window.location.assign(pendingAssessment
+                ? `/assessment/${pendingAssessment.executionId}`
+                : selectedInterface.hostedRunPath);
         } catch (error) {
             button.disabled = false;
             button.textContent = "Спробувати ще раз";
@@ -455,6 +464,20 @@
         const streams = await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams`);
         if (streams.filter(x => x.sessionInterfaceExecutionId === selectedInterface.executionId).some(x => x.status !== "Sealed")) return;
         finishing = false;
+        const pendingAssessment = session.requiresPostTaskAssessment
+            ? selectedInterface.tasks.find(task => task.status === 3 && !task.assessmentCompleted)
+            : null;
+        if (pendingAssessment) {
+            const response = await fetch("/api/hosted/access", {
+                method: "POST", credentials: "same-origin", cache: "no-store",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ sessionId: sessionCredential.sessionId,
+                    sessionAccessToken: sessionCredential.token, expiresAt: sessionCredential.expiresAt })
+            });
+            if (!response.ok) throw new Error("Unable to open the post-task assessment.");
+            window.location.assign(`/assessment/${pendingAssessment.executionId}`);
+            return;
+        }
         session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/complete`, { method: "POST" });
         if (session.interfaces.every(x => x.status >= 3)) {
             await apiFetch(`/api/public/sessions/${session.sessionId}/complete`, { method: "POST" });

@@ -11,6 +11,8 @@ public sealed class RunModel(
 {
     public string ApiBaseUrl { get; private set; } = string.Empty;
     public string InterfaceName { get; private set; } = string.Empty;
+    public string TaskTitle { get; private set; } = string.Empty;
+    public string TaskInstructions { get; private set; } = string.Empty;
     public HostedTemplateRenderer? Renderer { get; private set; }
     public string? ErrorMessage { get; private set; }
 
@@ -49,9 +51,26 @@ public sealed class RunModel(
             return Page();
         }
 
+        if (result.Execution!.Tasks.SingleOrDefault() is { Status: CognitiveLoad.Domain.Sessions.TaskExecutionStatus.Completed,
+            AssessmentCompleted: false } completedTask)
+        {
+            var ticketService = HttpContext.RequestServices.GetRequiredService<HostedSessionTicketService>();
+            var ticket = ticketService.Unprotect(Request.Cookies[HostedSessionTicketService.CookieName]);
+            if (ticket is not null)
+            {
+                var plan = await HttpContext.RequestServices.GetRequiredService<IHostedSessionApiClient>()
+                    .GetPlanAsync(ticket, cancellationToken);
+                if (plan.RequiresPostTaskAssessment)
+                    return Redirect($"/assessment/{completedTask.ExecutionId:D}");
+            }
+        }
+
         ApiBaseUrl = configuration["Api:BaseUrl"]?.TrimEnd('/')
             ?? throw new InvalidOperationException("Api:BaseUrl is not configured.");
         InterfaceName = result.Execution!.Name;
+        var task = result.Execution.Tasks.OrderBy(x => x.PresentationOrder).FirstOrDefault();
+        TaskTitle = task?.Title ?? result.Execution.Name;
+        TaskInstructions = task?.Instructions ?? string.Empty;
         Renderer = result.Template!.Renderer;
         return Page();
     }

@@ -36,6 +36,8 @@ internal sealed class SessionConfiguration : EntityConfiguration<Session>
         builder.Property(entity => entity.ParticipantId)
             .HasColumnName("participant_id")
             .IsRequired();
+        builder.Property(entity => entity.IsVerification).HasColumnName("is_verification")
+            .HasDefaultValue(false).IsRequired();
         builder.Property(entity => entity.Status)
             .HasColumnName("status")
             .HasConversion<short>()

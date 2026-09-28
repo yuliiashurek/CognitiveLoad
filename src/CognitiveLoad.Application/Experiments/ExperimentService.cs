@@ -9,6 +9,7 @@ public sealed class ExperimentService(
     IExperimentRepository experiments,
     IAccessTokenService accessTokens,
     IHostedTemplateRegistry hostedTemplates,
+    IReferenceSetupService referenceSetup,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IExperimentService
 {
@@ -16,7 +17,7 @@ public sealed class ExperimentService(
         CreateExperimentCommand command,
         CancellationToken cancellationToken)
     {
-        var experiment = Experiment.Create(command.Title, command.Description, UtcNow());
+        var experiment = Experiment.Create(command.Title, command.Description, UtcNow(), command.IsPilot, command.RequiresPostTaskAssessment);
         experiments.Add(experiment);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
@@ -51,7 +52,8 @@ public sealed class ExperimentService(
             command.StartUrl,
             command.HostedTemplateKey,
             command.VersionLabel,
-            command.DefaultPresentationOrder);
+            command.DefaultPresentationOrder,
+            command.ConditionCode);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -68,7 +70,20 @@ public sealed class ExperimentService(
             command.Title,
             command.Instructions,
             command.DefaultPresentationOrder,
-            command.CompletionMode);
+            command.CompletionMode,
+            command.ReferenceMeaningfulActionCount,
+            command.ReferenceMousePathLength,
+            command.InactivityThresholdMs,
+            command.IncludeOutOfAppInInactivity,
+            command.MinorErrorWeight,
+            command.MajorErrorWeight,
+            command.CriticalErrorWeight,
+            command.GazeBoundaryHysteresis,
+            command.GazeMinimumStableDurationMs,
+            command.ReferenceStateRouteJson,
+            command.ExpectedResultJson,
+            command.MetricAlgorithmVersion,
+            command.TaskKey);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -121,11 +136,13 @@ public sealed class ExperimentService(
         CancellationToken cancellationToken)
     {
         var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        await referenceSetup.EnsureExperimentReadyAsync(experimentId, cancellationToken);
         var rawToken = accessTokens.Generate();
         var link = experiment.IssueAccessLink(
             accessTokens.Hash(rawToken),
             UtcNow(),
-            command.ExpiresAt);
+            command.ExpiresAt,
+            command.IsVerification);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new CreatedAccessLinkView(
@@ -133,7 +150,8 @@ public sealed class ExperimentService(
             experiment.Id,
             rawToken,
             link.CreatedAt,
-            link.ExpiresAt);
+            link.ExpiresAt,
+            link.IsVerification);
     }
 
     public async Task<ExperimentView> CloseAsync(

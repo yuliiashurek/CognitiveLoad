@@ -1,0 +1,20 @@
+@page
+@model CognitiveLoad.AdminWeb.Pages.ExperimentDatasetModel
+@{ ViewData["Title"] = "Experiment Dataset"; }
+<main class="admin-page">
+    <header class="page-heading"><p class="eyebrow">Дані експерименту</p><h1>Experiment Dataset</h1><p><a href="/">← До Admin</a></p></header>
+    @if (Model.Error is not null) { <div class="notice error">@Model.Error</div> }
+    @if (Model.Dataset is { } dataset) {
+        <section class="admin-card">
+            <form method="get" class="filter-row"><input type="hidden" asp-for="ExperimentId" />
+                <label>Набір <select asp-for="Population"><option>All</option><option>Pilot</option><option>Main</option><option>Normal</option><option>Verification</option></select></label>
+                <button class="btn btn-secondary">Показати</button>
+                <a class="btn btn-primary" asp-page-handler="Export" asp-route-experimentId="@Model.ExperimentId" asp-route-population="@Model.Population">Export CSV</a>
+            </form>
+            <p>Учасників: @dataset.ParticipantCount · виконань: @dataset.ExecutionCount · завершених: @dataset.CompletedCount · technical failures: @dataset.TechnicalFailureCount · із QualityFlags: @dataset.WithQualityFlagsCount · оцінок NASA‑TLX: @dataset.AssessmentCompletedCount</p>
+        </section>
+        <section class="admin-card"><h2>Preview</h2><p>Verification рядки позначені окремо; для основної participant sample відфільтруйте IsVerification=false у CSV.</p><div class="table-scroll"><table class="metrics-table"><thead><tr><th>Participant</th><th>Session</th><th>Type</th><th>Task</th><th>Condition</th><th>Order</th><th>Result</th><th>Success</th><th>Time ms</th><th>Weighted error</th><th>Revisit</th><th>Overhead</th><th>Inactivity</th><th>Mouse relative</th><th>Gaze dwell</th><th>Browser / gaze</th><th>Raw NASA‑TLX</th><th>Reference N / L</th><th>Quality</th><th>Review</th></tr></thead><tbody>
+        @foreach (var row in dataset.Rows.Take(50)) { <tr><td>@row.AnonymousCode</td><td>@row.SessionId</td><td>@(row.IsVerification ? "Verification" : "Normal")</td><td>@row.TaskKey</td><td>@row.InterfaceCondition</td><td>@row.ExecutionOrder</td><td>@row.TaskResult</td><td>@row.TaskSuccess</td><td>@row.TaskCompletionTime</td><td>@row.WeightedErrorRate</td><td>@row.RevisitRate</td><td>@row.InteractionOverhead</td><td>@row.InactivityRatio</td><td>@row.RelativeMousePathLength</td><td>@row.QuadrantGazeDwellDuration</td><td>@row.BrowserEventCount / @row.GazeSampleCount</td><td>@row.RawNasaTlxScore</td><td>@row.ReferenceActionCount / @row.ReferenceMousePathLength</td><td>@row.QualityFlags</td><td><a href="/MetricsReview?taskExecutionId=@row.SessionTaskExecutionId">Metrics Review</a></td></tr> }
+        </tbody></table></div><p>Показано перші @Math.Min(50, dataset.Rows.Count) рядків. CSV містить усі рядки.</p></section>
+    }
+</main>

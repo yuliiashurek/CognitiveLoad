@@ -2,7 +2,7 @@ using CognitiveLoad.Domain.Experiments;
 
 namespace CognitiveLoad.Application.Experiments;
 
-public sealed record CreateExperimentCommand(string Title, string? Description);
+public sealed record CreateExperimentCommand(string Title, string? Description, bool IsPilot = false, bool RequiresPostTaskAssessment = false);
 
 public sealed record AddExperimentInterfaceCommand(
     string Name,
@@ -11,15 +11,29 @@ public sealed record AddExperimentInterfaceCommand(
     string? StartUrl,
     string? HostedTemplateKey,
     string VersionLabel,
-    int DefaultPresentationOrder);
+    int DefaultPresentationOrder,
+    string? ConditionCode = null);
 
 public sealed record AddExperimentTaskCommand(
     string Title,
     string Instructions,
     int DefaultPresentationOrder,
-    TaskCompletionMode CompletionMode);
+    TaskCompletionMode CompletionMode,
+    int? ReferenceMeaningfulActionCount = null,
+    double? ReferenceMousePathLength = null,
+    int InactivityThresholdMs = 3000,
+    bool IncludeOutOfAppInInactivity = false,
+    int MinorErrorWeight = 1,
+    int MajorErrorWeight = 2,
+    int CriticalErrorWeight = 3,
+    double GazeBoundaryHysteresis = 0.03,
+    int GazeMinimumStableDurationMs = 150,
+    string ReferenceStateRouteJson = "[]",
+    string ExpectedResultJson = "{}",
+    string MetricAlgorithmVersion = "1.0",
+    string? TaskKey = null);
 
-public sealed record CreateAccessLinkCommand(DateTimeOffset? ExpiresAt);
+public sealed record CreateAccessLinkCommand(DateTimeOffset? ExpiresAt, bool IsVerification = false);
 public sealed record SetGazeTrackingPolicyCommand(GazeTrackingPolicy Policy);
 
 public sealed record ExperimentTaskView(
@@ -27,7 +41,20 @@ public sealed record ExperimentTaskView(
     string Title,
     string Instructions,
     int DefaultPresentationOrder,
-    TaskCompletionMode CompletionMode);
+    TaskCompletionMode CompletionMode,
+    int? ReferenceMeaningfulActionCount,
+    double? ReferenceMousePathLength,
+    int InactivityThresholdMs,
+    bool IncludeOutOfAppInInactivity,
+    int MinorErrorWeight,
+    int MajorErrorWeight,
+    int CriticalErrorWeight,
+    double GazeBoundaryHysteresis,
+    int GazeMinimumStableDurationMs,
+    string ReferenceStateRouteJson,
+    string ExpectedResultJson,
+    string MetricAlgorithmVersion,
+    string? TaskKey);
 
 public sealed record ExperimentInterfaceView(
     Guid Id,
@@ -38,7 +65,8 @@ public sealed record ExperimentInterfaceView(
     string? HostedTemplateKey,
     string VersionLabel,
     int DefaultPresentationOrder,
-    IReadOnlyList<ExperimentTaskView> Tasks);
+    IReadOnlyList<ExperimentTaskView> Tasks,
+    string? ConditionCode);
 
 public sealed record ExperimentView(
     Guid Id,
@@ -49,7 +77,9 @@ public sealed record ExperimentView(
     DateTimeOffset CreatedAt,
     DateTimeOffset? PublishedAt,
     DateTimeOffset? ClosedAt,
-    IReadOnlyList<ExperimentInterfaceView> Interfaces);
+    IReadOnlyList<ExperimentInterfaceView> Interfaces,
+    bool IsPilot,
+    bool RequiresPostTaskAssessment);
 
 public sealed record ExperimentSummaryView(
     Guid Id,
@@ -63,7 +93,8 @@ public sealed record CreatedAccessLinkView(
     Guid ExperimentId,
     string RawToken,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ExpiresAt);
+    DateTimeOffset? ExpiresAt,
+    bool IsVerification = false);
 
 internal static class ExperimentMappings
 {
@@ -94,7 +125,23 @@ internal static class ExperimentMappings
                         task.Title,
                         task.Instructions,
                         task.DefaultPresentationOrder,
-                        task.CompletionMode))
-                    .ToArray()))
-            .ToArray());
+                        task.CompletionMode,
+                        task.ReferenceMeaningfulActionCount,
+                        task.ReferenceMousePathLength,
+                        task.InactivityThresholdMs,
+                        task.IncludeOutOfAppInInactivity,
+                        task.MinorErrorWeight,
+                        task.MajorErrorWeight,
+                        task.CriticalErrorWeight,
+                        task.GazeBoundaryHysteresis,
+                        task.GazeMinimumStableDurationMs,
+                        task.ReferenceStateRouteJson,
+                        task.ExpectedResultJson,
+                        task.MetricAlgorithmVersion,
+                        task.TaskKey))
+                    .ToArray(),
+                item.ConditionCode))
+            .ToArray(),
+        experiment.IsPilot,
+        experiment.RequiresPostTaskAssessment);
 }

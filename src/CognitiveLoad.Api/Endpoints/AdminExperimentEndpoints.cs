@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using CognitiveLoad.Api.Errors;
 using CognitiveLoad.Application.Experiments;
@@ -23,6 +24,9 @@ internal static class AdminExperimentEndpoints
         group.MapPost("/{experimentId:guid}/publish", PublishAsync);
         group.MapPost("/{experimentId:guid}/access-links", CreateAccessLinkAsync);
         group.MapPost("/{experimentId:guid}/close", CloseAsync);
+        endpoints.MapGet("/api/admin/tasks/{taskId:guid}/reference", (Guid taskId, IReferenceSetupService service, CancellationToken ct) => service.GetAsync(taskId, ct));
+        endpoints.MapPost("/api/admin/tasks/{taskId:guid}/reference", (Guid taskId, RecordReferenceCommand command, IReferenceSetupService service, CancellationToken ct) => service.RecordAsync(taskId, command, ct));
+        endpoints.MapPost("/api/admin/tasks/{taskId:guid}/reference/{referenceId:guid}/confirm", (Guid taskId, Guid referenceId, IReferenceSetupService service, CancellationToken ct) => service.ConfirmAsync(taskId, referenceId, ct));
         endpoints.MapGet("/api/admin/hosted-templates", (IHostedTemplateRegistry registry) =>
             Results.Ok(registry.List())).WithTags("Admin Experiments");
 
@@ -36,7 +40,7 @@ internal static class AdminExperimentEndpoints
     {
         RequestValidator.Validate(request);
         var result = await service.CreateAsync(
-            new CreateExperimentCommand(request.Title, request.Description),
+            new CreateExperimentCommand(request.Title, request.Description, request.IsPilot, request.RequiresPostTaskAssessment),
             cancellationToken);
         return Results.CreatedAtRoute("GetExperimentById", new { experimentId = result.Id }, result);
     }
@@ -77,7 +81,8 @@ internal static class AdminExperimentEndpoints
                 request.StartUrl,
                 request.HostedTemplateKey,
                 request.VersionLabel,
-                request.DefaultPresentationOrder),
+                request.DefaultPresentationOrder,
+                request.ConditionCode),
             cancellationToken);
         return Results.Ok(result);
     }
@@ -97,6 +102,8 @@ internal static class AdminExperimentEndpoints
                 [nameof(request.CompletionMode)] = ["Unknown task completion mode."]
             });
         }
+        ValidateJsonShape(request.ReferenceStateRouteJson, JsonValueKind.Array, nameof(request.ReferenceStateRouteJson));
+        ValidateJsonShape(request.ExpectedResultJson, JsonValueKind.Object, nameof(request.ExpectedResultJson));
 
         var result = await service.AddTaskAsync(
             experimentId,
@@ -105,7 +112,20 @@ internal static class AdminExperimentEndpoints
                 request.Title,
                 request.Instructions,
                 request.DefaultPresentationOrder,
-                request.CompletionMode),
+                request.CompletionMode,
+                request.ReferenceMeaningfulActionCount,
+                request.ReferenceMousePathLength,
+                request.InactivityThresholdMs,
+                request.IncludeOutOfAppInInactivity,
+                request.MinorErrorWeight,
+                request.MajorErrorWeight,
+                request.CriticalErrorWeight,
+                request.GazeBoundaryHysteresis,
+                request.GazeMinimumStableDurationMs,
+                request.ReferenceStateRouteJson,
+                request.ExpectedResultJson,
+                request.MetricAlgorithmVersion,
+                request.TaskKey),
             cancellationToken);
         return Results.Ok(result);
     }
@@ -173,7 +193,7 @@ internal static class AdminExperimentEndpoints
     {
         var result = await service.CreateAccessLinkAsync(
             experimentId,
-            new CreateAccessLinkCommand(request.ExpiresAt),
+            new CreateAccessLinkCommand(request.ExpiresAt, request.IsVerification),
             cancellationToken);
         return Results.Created($"/api/admin/experiments/{experimentId}/access-links/{result.Id}", result);
     }
@@ -183,11 +203,27 @@ internal static class AdminExperimentEndpoints
         IExperimentService service,
         CancellationToken cancellationToken) =>
         Results.Ok(await service.CloseAsync(experimentId, cancellationToken));
+
+    private static void ValidateJsonShape(string json, JsonValueKind expected, string field)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind == expected) return;
+        }
+        catch (JsonException) { }
+        throw new RequestValidationException(new Dictionary<string, string[]>
+        {
+            [field] = [$"A valid JSON {expected.ToString().ToLowerInvariant()} is required."]
+        });
+    }
 }
 
 internal sealed record CreateExperimentRequest(
     [property: Required, StringLength(Experiment.TitleMaxLength, MinimumLength = 1)] string Title,
-    [property: StringLength(Experiment.DescriptionMaxLength)] string? Description);
+    [property: StringLength(Experiment.DescriptionMaxLength)] string? Description,
+    bool IsPilot = false,
+    bool RequiresPostTaskAssessment = false);
 
 internal sealed record AddExperimentInterfaceRequest(
     [property: Required, StringLength(ExperimentInterface.NameMaxLength, MinimumLength = 1)] string Name,
@@ -196,14 +232,28 @@ internal sealed record AddExperimentInterfaceRequest(
     [property: StringLength(ExperimentInterface.StartUrlMaxLength)] string? StartUrl,
     [property: StringLength(ExperimentInterface.HostedTemplateKeyMaxLength)] string? HostedTemplateKey,
     [property: Required, StringLength(ExperimentInterface.VersionLabelMaxLength, MinimumLength = 1)] string VersionLabel,
-    [property: Range(1, int.MaxValue)] int DefaultPresentationOrder);
+    [property: Range(1, int.MaxValue)] int DefaultPresentationOrder,
+    [property: StringLength(40)] string? ConditionCode = null);
 
 internal sealed record AddExperimentTaskRequest(
     [property: Required, StringLength(ExperimentTask.TitleMaxLength, MinimumLength = 1)] string Title,
     [property: Required, StringLength(ExperimentTask.InstructionsMaxLength, MinimumLength = 1)] string Instructions,
     [property: Range(1, int.MaxValue)] int DefaultPresentationOrder,
-    TaskCompletionMode CompletionMode);
+    TaskCompletionMode CompletionMode,
+    [property: Range(0, int.MaxValue)] int? ReferenceMeaningfulActionCount = null,
+    [property: Range(0, double.MaxValue)] double? ReferenceMousePathLength = null,
+    [property: Range(1, int.MaxValue)] int InactivityThresholdMs = 3000,
+    bool IncludeOutOfAppInInactivity = false,
+    [property: Range(1, int.MaxValue)] int MinorErrorWeight = 1,
+    [property: Range(1, int.MaxValue)] int MajorErrorWeight = 2,
+    [property: Range(1, int.MaxValue)] int CriticalErrorWeight = 3,
+    [property: Range(0, 0.499999999)] double GazeBoundaryHysteresis = 0.03,
+    [property: Range(0, int.MaxValue)] int GazeMinimumStableDurationMs = 150,
+    [property: Required, StringLength(ExperimentTask.ConfigurationJsonMaxLength, MinimumLength = 2)] string ReferenceStateRouteJson = "[]",
+    [property: Required, StringLength(ExperimentTask.ConfigurationJsonMaxLength, MinimumLength = 2)] string ExpectedResultJson = "{}",
+    [property: Required, StringLength(40, MinimumLength = 1)] string MetricAlgorithmVersion = "1.0",
+    [property: StringLength(80)] string? TaskKey = null);
 
-internal sealed record CreateAccessLinkRequest(DateTimeOffset? ExpiresAt);
+internal sealed record CreateAccessLinkRequest(DateTimeOffset? ExpiresAt, bool IsVerification = false);
 internal sealed record SetGazePolicyRequest(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] GazeTrackingPolicy Policy);

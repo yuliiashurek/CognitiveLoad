@@ -8,7 +8,19 @@ export type BrowserEventType =
     | "viewport-change"
     | "click"
     | "scroll"
-    | "pointer";
+    | "pointer"
+    | "meaningful-interaction"
+    | "task-started"
+    | "state-changed"
+    | "focus-lost"
+    | "focus-restored"
+    | "visibility-changed"
+    | "error"
+    | "task-completed"
+    | "task-failed"
+    | "technical-delay-start"
+    | "technical-delay-end"
+    | "technical-failure";
 
 export interface ClientTimestamp {
     unixTimeMs: number;

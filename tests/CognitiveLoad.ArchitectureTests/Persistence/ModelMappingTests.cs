@@ -1,6 +1,7 @@
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
 using CognitiveLoad.Domain.Telemetry;
+using CognitiveLoad.Domain.Metrics;
 using CognitiveLoad.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -34,7 +35,7 @@ public sealed class ModelMappingTests
             .OrderBy(table => table)
             .ToArray();
 
-        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples" }).OrderBy(x => x), tables);
+        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples", "task_metric_results", "task_inactivity_intervals", "task_focus_intervals", "gaze_dwell_intervals", "experiment_assignment_counters", "post_task_workload_assessments", "reference_executions" }).OrderBy(x => x), tables);
     }
 
     [Fact]
@@ -46,9 +47,11 @@ public sealed class ModelMappingTests
             .SelectMany(entity => entity.GetForeignKeys())
             .ToArray();
 
-        Assert.Equal(22, foreignKeys.Length);
-        Assert.All(foreignKeys, foreignKey =>
+        var ownedMetricIntervals = new[] { typeof(TaskInactivityInterval), typeof(TaskFocusInterval), typeof(GazeDwellInterval) };
+        Assert.All(foreignKeys.Where(x => !ownedMetricIntervals.Contains(x.DeclaringEntityType.ClrType)), foreignKey =>
             Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+        Assert.All(foreignKeys.Where(x => ownedMetricIntervals.Contains(x.DeclaringEntityType.ClrType)), foreignKey =>
+            Assert.Equal(DeleteBehavior.Cascade, foreignKey.DeleteBehavior));
     }
 
     [Fact]

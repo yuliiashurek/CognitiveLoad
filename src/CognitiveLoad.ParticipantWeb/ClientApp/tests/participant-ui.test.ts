@@ -20,6 +20,12 @@ test("finish confirmation resolves only for explicit confirm",async()=>{
 
 test("user errors stay human while diagnostics redact all credential values",()=>{
     assert.match(humanizeHostedError(new Error("HTTP telemetry flush failed")),/Не вдалося зберегти/);
+    assert.match(
+        humanizeHostedError(new Error("This Hosted interface is already active in another tab or window.")),
+        /вже відкрите в іншій вкладці/);
+    assert.match(
+        humanizeHostedError(new Error("This browser does not support the Web Locks API required for safe Hosted capture.")),
+        /не підтримує безпечний запуск/);
     const value=sanitizeDiagnosticText("rawToken=secret sessionAccessToken:abc producerCredential=xyz");
     assert.equal(value.includes("secret"),false); assert.equal(value.includes(":abc"),false); assert.equal(value.includes("=xyz"),false);
     assert.match(value,/\[redacted\]/);

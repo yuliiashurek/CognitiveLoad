@@ -2,15 +2,19 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using CognitiveLoad.Contracts;
 
 namespace CognitiveLoad.AdminWeb.Pages;
 
-public sealed class IndexModel(IHttpClientFactory clients) : PageModel
+public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment environment) : PageModel
 {
     [BindProperty]
     public AddInterfaceInput Input { get; set; } = new();
 
     public IReadOnlyList<HostedTemplateOption> HostedTemplates { get; private set; } = [];
+    public IReadOnlyList<MetricsReviewSummaryView> RecentMetrics { get; private set; } = [];
+    public IReadOnlyList<ExperimentListItem> Experiments { get; private set; } = [];
+    public bool IsDevelopment => environment.IsDevelopment();
 
     public string? ResultMessage { get; private set; }
     public string? ParticipantLink { get; private set; }
@@ -96,6 +100,145 @@ public sealed class IndexModel(IHttpClientFactory clients) : PageModel
         return Page();
     }
 
+    public async Task<IActionResult> OnPostCreateMetricDemoAsync(CancellationToken cancellationToken)
+    {
+        if (!environment.IsDevelopment()) return NotFound();
+        await LoadTemplatesAsync(cancellationToken);
+        ModelState.Clear();
+        var client = clients.CreateClient("CognitiveLoadApi");
+        try
+        {
+            var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new
+            {
+                Title = "Перевірка розрахунку метрик",
+                Description = "Контрольний Development experiment для ручної перевірки восьми кандидатних показників."
+            }, cancellationToken);
+            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = "Required" }, cancellationToken);
+            var withInterface = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces", new
+            {
+                Name = "Обробка заявки", Description = "Локальний контрольований інтерфейс для verification метрик.",
+                DeliveryMode = "Hosted", StartUrl = (string?)null, HostedTemplateKey = "metric-verification-v1", VersionLabel = "1.0.0", DefaultPresentationOrder = 1
+            }, cancellationToken);
+            var interfaceId = withInterface.Interfaces.Single().Id;
+            await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new
+            {
+                Title = "Обробіть заявку A-104",
+                Instructions = "Знайдіть заявку A-104. Відкрийте її, установіть пріоритет “High”, категорію “Technical”, увімкніть “Потребує перевірки”, введіть у поле коментаря текст “Перевірено”, прокрутіть сторінку вниз і збережіть заявку.",
+                DefaultPresentationOrder = 1, CompletionMode = 1,
+                ReferenceMeaningfulActionCount = 6, ReferenceMousePathLength = 1000.0, InactivityThresholdMs = 3000,
+                ReferenceStateRouteJson = "[\"RequestList\",\"RequestEdit\",\"TaskCompleted\"]",
+                ExpectedResultJson = "{\"request\":\"A-104\",\"priority\":\"High\",\"category\":\"Technical\",\"requiresReview\":true,\"comment\":\"Перевірено\",\"referenceMousePathNote\":\"TEST REFERENCE VALUE\"}",
+                MetricAlgorithmVersion = "1.0"
+            }, cancellationToken);
+            await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/publish", new { }, cancellationToken);
+            var access = await PostAsync<AccessLinkView>(client, $"api/admin/experiments/{experiment.Id:D}/access-links", new { ExpiresAt = (DateTimeOffset?)null }, cancellationToken);
+            var participantBase = HttpContext.RequestServices.GetRequiredService<IConfiguration>()["ParticipantWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7016";
+            ParticipantLink = $"{participantBase}/join#access={access.RawToken}";
+            ResultMessage = "Контрольний experiment створено. Після проходження відкрийте Metrics Review нижче.";
+        }
+        catch (Exception error) { ModelState.AddModelError(string.Empty, error.Message); }
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostCreatePilotAsync(CancellationToken cancellationToken)
+    {
+        await LoadTemplatesAsync(cancellationToken);
+        ModelState.Clear();
+        var client = clients.CreateClient("CognitiveLoadApi");
+        const string instructions = "Знайдіть заявку A-104. Відкрийте її, установіть пріоритет “High”, категорію “Technical”, увімкніть “Потребує перевірки”, введіть у поле коментаря “Перевірено” та збережіть заявку.";
+        const string expected = "{\"request\":\"A-104\",\"priority\":\"High\",\"category\":\"Technical\",\"requiresReview\":true,\"comment\":\"Перевірено\"}";
+        try
+        {
+            var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new
+            {
+                Title = "Пілотне дослідження обробки заявки A-104",
+                Description = "Дві умови виконання одного завдання. Порядок збалансований між учасниками.",
+                IsPilot = true,
+                RequiresPostTaskAssessment = true
+            }, cancellationToken);
+            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = "Required" }, cancellationToken);
+            var conditions = new[]
+            {
+                new { Code = "A", Name = "Інтерфейс 1", Template = "request-processing-a-v1", Order = 1,
+                    ReferenceActions = 6, ReferenceMouse = 1000.0,
+                    Route = "[\"RequestList\",\"RequestEdit\",\"TaskCompleted\"]" },
+                new { Code = "B", Name = "Інтерфейс 2", Template = "request-processing-b-v1", Order = 2,
+                    ReferenceActions = 8, ReferenceMouse = 1900.0,
+                    Route = "[\"RequestList\",\"RequestEdit\",\"RequestPriorityTab\",\"RequestCategoryTab\",\"RequestReviewTab\",\"TaskCompleted\"]" }
+            };
+            foreach (var condition in conditions)
+            {
+                var updated = await PostAsync<ExperimentSetupView>(client,
+                    $"api/admin/experiments/{experiment.Id:D}/interfaces", new
+                    {
+                        condition.Name, Description = "Контрольована умова обробки заявки.",
+                        DeliveryMode = "Hosted", StartUrl = (string?)null,
+                        HostedTemplateKey = condition.Template, VersionLabel = "1.0.0",
+                        DefaultPresentationOrder = condition.Order, ConditionCode = condition.Code
+                    }, cancellationToken);
+                var interfaceId = updated.Interfaces.Single(item => item.Id != Guid.Empty
+                    && !experiment.Interfaces.Any(previous => previous.Id == item.Id)).Id;
+                experiment = updated;
+                await PostAsync<ExperimentSetupView>(client,
+                    $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new
+                    {
+                        Title = "Обробіть заявку A-104", Instructions = instructions,
+                        TaskKey = "request-a104-update-v1", DefaultPresentationOrder = 1, CompletionMode = 1,
+                        ReferenceMeaningfulActionCount = condition.ReferenceActions,
+                        ReferenceMousePathLength = condition.ReferenceMouse,
+                        InactivityThresholdMs = 3000,
+                        ReferenceStateRouteJson = condition.Route,
+                        ExpectedResultJson = expected,
+                        MetricAlgorithmVersion = "1.0"
+                    }, cancellationToken);
+            }
+            await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/publish", new { }, cancellationToken);
+            var access = await PostAsync<AccessLinkView>(client,
+                $"api/admin/experiments/{experiment.Id:D}/access-links", new { ExpiresAt = (DateTimeOffset?)null }, cancellationToken);
+            var participantBase = HttpContext.RequestServices.GetRequiredService<IConfiguration>()["ParticipantWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7016";
+            ParticipantLink = $"{participantBase}/join#access={access.RawToken}";
+            ResultMessage = $"Пілот A/B створено. Dataset: /ExperimentDataset?experimentId={experiment.Id:D}. Reference mouse paths — попередні pilot values, їх потрібно окремо валідувати.";
+        }
+        catch (Exception error) { ModelState.AddModelError(string.Empty, error.Message); }
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostCreateSurveyPilotAsync(CancellationToken ct)
+    {
+        await LoadTemplatesAsync(ct);
+        ModelState.Clear();
+        var client = clients.CreateClient("CognitiveLoadApi");
+        const string instructions = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді — анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
+        const string expected = "{\"title\":\"Оцінка сервісу\",\"priority\":\"High\",\"durationDays\":7,\"anonymous\":true,\"status\":\"Active\",\"questions\":[{\"text\":\"Наскільки ви задоволені сервісом?\",\"type\":\"Rating\",\"min\":1,\"max\":5,\"required\":true},{\"text\":\"Що варто покращити?\",\"type\":\"Text\",\"required\":false}]}";
+        try
+        {
+            var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new {
+                Title = "Пілот A/B — Конструктор анкет", Description = "Два варіанти одного завдання з окремими еталонними проходженнями.",
+                IsPilot = true, RequiresPostTaskAssessment = true
+            }, ct);
+            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = "Required" }, ct);
+            foreach (var variant in new[] { (Code: "A", Key: "survey-builder-a-v1", Order: 1), (Code: "B", Key: "survey-builder-b-v1", Order: 2) })
+            {
+                var updated = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces", new {
+                    Name = $"Конструктор анкет {variant.Code}", Description = "Контрольована Hosted умова створення анкети.",
+                    DeliveryMode = "Hosted", StartUrl = (string?)null, HostedTemplateKey = variant.Key,
+                    VersionLabel = "1.0.0", DefaultPresentationOrder = variant.Order, ConditionCode = variant.Code
+                }, ct);
+                var interfaceId = updated.Interfaces.Single(item => !experiment.Interfaces.Any(previous => previous.Id == item.Id)).Id;
+                experiment = updated;
+                await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new {
+                    Title = "Створіть анкету «Оцінка сервісу»", Instructions = instructions,
+                    TaskKey = "survey-service-rating-v1", DefaultPresentationOrder = 1, CompletionMode = 1,
+                    InactivityThresholdMs = 2000, ReferenceStateRouteJson = "[\"GeneralSettings\",\"QuestionsList\",\"QuestionEditor\",\"AdvancedSettings\",\"Preview\"]",
+                    ExpectedResultJson = expected, MetricAlgorithmVersion = "1.0"
+                }, ct);
+            }
+            await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/publish", new { }, ct);
+            return Redirect($"/PilotSetup?experimentId={experiment.Id:D}");
+        }
+        catch (Exception error) { ModelState.AddModelError(string.Empty, error.Message); return Page(); }
+    }
+
     private void RemoveModelState(string prefix)
     {
         foreach (var key in ModelState.Keys.Where(key => key.Equals(prefix, StringComparison.OrdinalIgnoreCase)
@@ -120,9 +263,12 @@ public sealed class IndexModel(IHttpClientFactory clients) : PageModel
 
     private async Task LoadTemplatesAsync(CancellationToken cancellationToken)
     {
-        HostedTemplates = await clients.CreateClient("CognitiveLoadApi")
+        var client = clients.CreateClient("CognitiveLoadApi");
+        HostedTemplates = await client
             .GetFromJsonAsync<HostedTemplateOption[]>("api/admin/hosted-templates", cancellationToken)
             ?? [];
+        RecentMetrics = await client.GetFromJsonAsync<MetricsReviewSummaryView[]>("api/admin/metrics/recent?limit=20", cancellationToken) ?? [];
+        Experiments = await client.GetFromJsonAsync<ExperimentListItem[]>("api/admin/experiments", cancellationToken) ?? [];
     }
 }
 
@@ -166,3 +312,4 @@ public sealed class DemoExperimentInput
 public sealed record ExperimentSetupView(Guid Id, IReadOnlyList<InterfaceSetupView> Interfaces);
 public sealed record InterfaceSetupView(Guid Id);
 public sealed record AccessLinkView(string RawToken);
+public sealed record ExperimentListItem(Guid Id, string Title, int Status);

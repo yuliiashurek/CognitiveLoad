@@ -15,7 +15,8 @@ public sealed class ExperimentAccessLink : Entity
         Guid experimentId,
         byte[] tokenHash,
         DateTimeOffset createdAt,
-        DateTimeOffset? expiresAt)
+        DateTimeOffset? expiresAt,
+        bool isVerification)
         : base(id)
     {
         if (tokenHash.Length != TokenHashLength)
@@ -38,6 +39,7 @@ public sealed class ExperimentAccessLink : Entity
         Status = ExperimentAccessLinkStatus.Active;
         CreatedAt = createdAt;
         ExpiresAt = expiresAt;
+        IsVerification = isVerification;
     }
 
     public Guid ExperimentId { get; private set; }
@@ -51,19 +53,22 @@ public sealed class ExperimentAccessLink : Entity
     public DateTimeOffset? ExpiresAt { get; private set; }
 
     public DateTimeOffset? RevokedAt { get; private set; }
+    public bool IsVerification { get; private set; }
 
     internal static ExperimentAccessLink Create(
         Guid experimentId,
         byte[] tokenHash,
         DateTimeOffset createdAt,
-        DateTimeOffset? expiresAt)
+        DateTimeOffset? expiresAt,
+        bool isVerification = false)
     {
         return new ExperimentAccessLink(
             Guid.NewGuid(),
             experimentId,
             tokenHash,
             createdAt,
-            expiresAt);
+            expiresAt,
+            isVerification);
     }
 
     public bool IsUsableAt(DateTimeOffset timestamp)

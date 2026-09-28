@@ -25,6 +25,8 @@ internal sealed class SessionTaskExecutionConfiguration
             table.HasCheckConstraint(
                 "ck_task_exec_dates",
                 "finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
+            table.HasCheckConstraint("ck_task_result_validity",
+                "result_validity IS NULL OR (status = 3 AND result_validity IN (1, 2))");
         });
 
         builder.HasKey(entity => entity.Id).HasName("pk_session_task_executions");
@@ -40,6 +42,10 @@ internal sealed class SessionTaskExecutionConfiguration
             .HasConversion<short>()
             .HasColumnType("smallint")
             .IsRequired();
+        builder.Property(entity => entity.ResultValidity).HasColumnName("result_validity")
+            .HasConversion<short?>().HasColumnType("smallint");
+        builder.Property(entity => entity.FinalStateJson).HasColumnName("final_state_json")
+            .HasColumnType("jsonb");
         builder.Property(entity => entity.PresentationOrder)
             .HasColumnName("presentation_order")
             .IsRequired();

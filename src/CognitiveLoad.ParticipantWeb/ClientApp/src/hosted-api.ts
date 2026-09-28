@@ -28,7 +28,7 @@ export interface HostedTransport {
     registerStream(credential: SessionCredential, executionId: string, producerStreamId: string, producerType?: "Browser" | "EyeTracking", producerVersion?: string): Promise<ProducerConnection>;
     rotateStream(credential: SessionCredential, producerStreamId: string): Promise<ProducerConnection>;
     startExecution(credential: SessionCredential, executionId: string): Promise<SessionPlan>;
-    transitionTask(credential: SessionCredential, executionId: string, taskId: string, transition: "start" | "complete"): Promise<SessionPlan>;
+    transitionTask(credential: SessionCredential, executionId: string, taskId: string, transition: "start" | "complete" | "fail", finalState?: unknown): Promise<SessionPlan>;
     requestStop(credential: SessionCredential, executionId: string): Promise<void>;
     registerEpoch(connection: ProducerConnection, epoch: HostedEpoch): Promise<void>;
     sendBrowserBatch(connection: ProducerConnection, items: readonly HostedBrowserItem[]): Promise<BatchAcknowledgement>;
@@ -75,8 +75,10 @@ export class FetchHostedTransport implements HostedTransport {
         credential: SessionCredential,
         executionId: string,
         taskId: string,
-        transition: "start" | "complete"): Promise<SessionPlan> {
-        return this.sessionRequest(credential, `/interfaces/${executionId}/tasks/${taskId}/${transition}`, { method: "POST" });
+        transition: "start" | "complete" | "fail", finalState?: unknown): Promise<SessionPlan> {
+        return this.sessionRequest(credential, `/interfaces/${executionId}/tasks/${taskId}/${transition}`, {
+            method: "POST", ...(finalState === undefined ? {} : { body: JSON.stringify({ finalState }) })
+        });
     }
 
     public async requestStop(credential: SessionCredential, executionId: string): Promise<void> {

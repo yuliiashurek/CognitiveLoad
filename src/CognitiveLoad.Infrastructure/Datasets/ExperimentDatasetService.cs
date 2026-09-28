@@ -1,0 +1,257 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using CognitiveLoad.Application.Common;
+using CognitiveLoad.Application.Datasets;
+using CognitiveLoad.Contracts;
+using CognitiveLoad.Domain.Metrics;
+using CognitiveLoad.Domain.Sessions;
+using CognitiveLoad.Domain.Telemetry;
+using CognitiveLoad.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace CognitiveLoad.Infrastructure.Datasets;
+
+internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExperimentDatasetService
+{
+    public async Task<ExperimentDatasetPreview> GetAsync(Guid experimentId, DatasetPopulation population, CancellationToken ct)
+    {
+        var experiment = await db.Experiments.AsNoTracking().AsSplitQuery()
+            .Include(x => x.Interfaces).ThenInclude(x => x.Tasks)
+            .SingleOrDefaultAsync(x => x.Id == experimentId, ct)
+            ?? throw new ResourceNotFoundException("Experiment was not found.");
+        if (population == DatasetPopulation.Pilot && !experiment.IsPilot
+            || population == DatasetPopulation.Main && experiment.IsPilot)
+            return new(0, 0, 0, 0, 0, 0, []);
+
+        var sessionRows = await db.Sessions.AsNoTracking()
+            .Where(s => db.ExperimentAccessLinks.Any(link => link.Id == s.ExperimentAccessLinkId
+                && link.ExperimentId == experimentId)
+                && (population != DatasetPopulation.Normal || !s.IsVerification)
+                && (population != DatasetPopulation.Verification || s.IsVerification))
+            .ToListAsync(ct);
+        var sessionIds = sessionRows.Select(x => x.Id).ToArray();
+        var participantIds = sessionRows.Select(x => x.ParticipantId).ToArray();
+        var participants = await db.Participants.AsNoTracking().Where(x => participantIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.AnonymousCode, ct);
+        var executions = await db.SessionInterfaceExecutions.AsNoTracking()
+            .Where(x => sessionIds.Contains(x.SessionId)).ToListAsync(ct);
+        var executionIds = executions.Select(x => x.Id).ToArray();
+        var tasks = await db.SessionTaskExecutions.AsNoTracking()
+            .Where(x => executionIds.Contains(x.SessionInterfaceExecutionId))
+            .OrderBy(x => x.Id).ToListAsync(ct);
+        var taskIds = tasks.Select(x => x.Id).ToArray();
+        var metricRows = await db.TaskMetricResults.AsNoTracking()
+            .Where(x => taskIds.Contains(x.SessionTaskExecutionId)).ToListAsync(ct);
+        var assessments = await db.PostTaskWorkloadAssessments.AsNoTracking()
+            .Where(x => taskIds.Contains(x.SessionTaskExecutionId)).ToListAsync(ct);
+        var eventRows = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
+            .Where(x => x.SessionTaskExecutionId.HasValue && taskIds.Contains(x.SessionTaskExecutionId.Value)
+                && (x.EventType == "error" || x.EventType == "technical-failure"))
+            .Select(x => new { x.SessionTaskExecutionId, x.EventType, x.Payload }).ToListAsync(ct);
+        var browserCounts = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
+            .Where(x => x.SessionTaskExecutionId.HasValue && taskIds.Contains(x.SessionTaskExecutionId.Value))
+            .GroupBy(x => x.SessionTaskExecutionId!.Value)
+            .Select(group => new { Id = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, ct);
+        var gazeCounts = await db.Set<GazeSample>().AsNoTracking()
+            .Where(x => x.SessionTaskExecutionId.HasValue && taskIds.Contains(x.SessionTaskExecutionId.Value))
+            .GroupBy(x => x.SessionTaskExecutionId!.Value)
+            .Select(group => new { Id = group.Key, Count = group.Count() }).ToDictionaryAsync(x => x.Id, x => x.Count, ct);
+        var metricIds = metricRows.Select(x => x.Id).ToArray();
+        var dwellCounts = await db.GazeDwellIntervals.AsNoTracking()
+            .Where(x => metricIds.Contains(x.TaskMetricResultId))
+            .GroupBy(x => x.TaskMetricResultId)
+            .Select(group => new { Id = group.Key, Count = group.Count() }).ToDictionaryAsync(x => x.Id, x => x.Count, ct);
+
+        var sessionById = sessionRows.ToDictionary(x => x.Id);
+        var executionById = executions.ToDictionary(x => x.Id);
+        var interfaceById = experiment.Interfaces.ToDictionary(x => x.Id);
+        var taskById = experiment.Interfaces.SelectMany(x => x.Tasks).ToDictionary(x => x.Id);
+        var assessmentByTask = assessments.ToDictionary(x => x.SessionTaskExecutionId);
+        var eventsByTask = eventRows.GroupBy(x => x.SessionTaskExecutionId!.Value).ToDictionary(x => x.Key, x => x.ToArray());
+        var rows = new List<ExperimentDatasetRow>(tasks.Count);
+        foreach (var taskExecution in tasks)
+        {
+            var interfaceExecution = executionById[taskExecution.SessionInterfaceExecutionId];
+            var session = sessionById[interfaceExecution.SessionId];
+            var definition = taskById[taskExecution.ExperimentTaskId];
+            var interfaceDefinition = interfaceById[interfaceExecution.ExperimentInterfaceId];
+            var metric = metricRows.SingleOrDefault(x => x.SessionTaskExecutionId == taskExecution.Id
+                && x.AlgorithmVersion == definition.MetricAlgorithmVersion);
+            assessmentByTask.TryGetValue(taskExecution.Id, out var assessment);
+            eventsByTask.TryGetValue(taskExecution.Id, out var events);
+            events ??= [];
+            var severities = events.Where(x => x.EventType == "error")
+                .Select(x => ReadSeverity(x.Payload)).ToArray();
+            var technicalFailure = events.Any(x => x.EventType == "technical-failure")
+                || ((MetricQualityFlag)(metric?.QualityFlags ?? 0)).HasFlag(MetricQualityFlag.TechnicalFailure);
+            var flags = (MetricQualityFlag)(metric?.QualityFlags ?? 0);
+            if (technicalFailure) flags |= MetricQualityFlag.TechnicalFailure;
+            rows.Add(new ExperimentDatasetRow
+            {
+                ParticipantId = session.ParticipantId,
+                AnonymousCode = participants.GetValueOrDefault(session.ParticipantId),
+                SessionId = session.Id,
+                IsVerification = session.IsVerification,
+                SessionTaskExecutionId = taskExecution.Id,
+                ExperimentId = experiment.Id,
+                ExperimentInterfaceId = interfaceExecution.ExperimentInterfaceId,
+                InterfaceCondition = interfaceDefinition.ConditionCode ?? interfaceDefinition.Id.ToString("D"),
+                ExperimentTaskId = definition.Id,
+                TaskKey = definition.TaskKey ?? definition.Id.ToString("D"),
+                ExecutionOrder = interfaceExecution.PresentationOrder,
+                IsPilot = experiment.IsPilot,
+                StartedAt = taskExecution.StartedAt,
+                FinishedAt = taskExecution.FinishedAt,
+                TaskSuccess = metric?.TaskSuccess,
+                TaskResult = taskExecution.ResultValidity?.ToString()
+                    ?? (taskExecution.Status is TaskExecutionStatus.Pending or TaskExecutionStatus.InProgress
+                        ? session.Status == SessionStatus.Abandoned ? "Abandoned" : "Incomplete"
+                        : taskExecution.Status.ToString()),
+                TechnicalFailure = technicalFailure,
+                TaskCompletionTime = metric?.TaskCompletionTimeMs,
+                WeightedErrorRate = metric?.WeightedErrorRate,
+                RevisitRate = metric?.RevisitRate,
+                InteractionOverhead = metric?.InteractionOverhead,
+                InactivityRatio = metric?.InactivityRatio,
+                RelativeMousePathLength = metric?.RelativeMousePathLength,
+                QuadrantGazeDwellDuration = metric?.QuadrantGazeDwellMeanMs,
+                MetricAlgorithmVersion = metric?.AlgorithmVersion,
+                MeaningfulActionCount = metric?.MeaningfulActionCount,
+                ErrorCount = severities.Length + (metric?.DerivedCriticalErrorCount ?? 0),
+                MinorErrorCount = severities.Count(x => x == "Minor"),
+                MajorErrorCount = severities.Count(x => x == "Major"),
+                CriticalErrorCount = severities.Count(x => x == "Critical") + (metric?.DerivedCriticalErrorCount ?? 0),
+                TotalStateVisits = metric?.StateVisitCount,
+                UniqueStateVisits = metric?.UniqueStateCount,
+                InactivityDuration = metric?.TotalInactivityMs,
+                OutOfAppDuration = metric?.TotalOutOfAppMs,
+                MouseSampleCount = metric?.MouseSampleCount,
+                ActualMousePathLength = metric?.ActualMousePathLength,
+                ReferenceMousePathLength = metric is null ? null : ReadInputDouble(metric.InputsJson, "ReferenceMousePath"),
+                ActualMousePathLengthNormalized = metric?.ActualMousePathLengthNormalized,
+                ReferenceMousePathLengthNormalized = metric is null ? null : ReadInputDouble(metric.InputsJson, "ReferenceMousePath"),
+                ActualMousePathLengthPx = metric?.ActualMousePathLength,
+                MouseCoordinateSystem = metric is null ? null : ReadInputString(metric.InputsJson, "ReferenceMouseCoordinateSystem"),
+                ViewportWidth = metric is null ? null : ReadInputDouble(metric.InputsJson, "ViewportWidth"),
+                ViewportHeight = metric is null ? null : ReadInputDouble(metric.InputsJson, "ViewportHeight"),
+                DevicePixelRatio = metric is null ? null : ReadInputDouble(metric.InputsJson, "DevicePixelRatio"),
+                ReferenceActionCount = metric is null ? null : (int?)ReadInputDouble(metric.InputsJson, "ReferenceMeaningfulActions"),
+                ReferenceExecutionId = metric is null ? null : ReadInputGuid(metric.InputsJson, "ReferenceExecutionId"),
+                BrowserEventCount = browserCounts.GetValueOrDefault(taskExecution.Id),
+                GazeSampleCount = gazeCounts.GetValueOrDefault(taskExecution.Id),
+                ValidGazeSampleCount = metric?.ValidGazeSampleCount,
+                GazeDwellCount = metric is null ? 0 : dwellCounts.GetValueOrDefault(metric.Id),
+                QualityFlags = flags == MetricQualityFlag.None ? "" : flags.ToString(),
+                NasaMentalDemand = assessment?.MentalDemand,
+                NasaPhysicalDemand = assessment?.PhysicalDemand,
+                NasaTemporalDemand = assessment?.TemporalDemand,
+                NasaPerformance = assessment?.Performance,
+                NasaEffort = assessment?.Effort,
+                NasaFrustration = assessment?.Frustration,
+                RawNasaTlxScore = assessment?.RawScore,
+                AssessmentVersion = assessment?.AssessmentVersion
+            });
+        }
+        var ordered = rows.OrderBy(x => x.SessionId).ThenBy(x => x.ExecutionOrder).ToArray();
+        return new(sessionRows.Select(x => x.ParticipantId).Distinct().Count(), ordered.Length,
+            tasks.Count(x => x.Status == TaskExecutionStatus.Completed),
+            ordered.Count(x => x.TechnicalFailure), ordered.Count(x => x.QualityFlags.Length > 0),
+            ordered.Count(x => x.AssessmentVersion is not null), ordered);
+    }
+
+    public async Task<byte[]> ExportCsvAsync(Guid experimentId, DatasetPopulation population, CancellationToken ct) =>
+        ExperimentDatasetCsv.Write((await GetAsync(experimentId, population, ct)).Rows);
+
+    private static string? ReadSeverity(string payload)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(payload);
+            return json.RootElement.TryGetProperty("severity", out var value) ? value.GetString() : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static double? ReadInputDouble(string json, string name)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Number
+            && item.TryGetDouble(out var value) ? value : null;
+    }
+    private static Guid? ReadInputGuid(string json, string name)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.String
+            && item.TryGetGuid(out var value) ? value : null;
+    }
+    private static string? ReadInputString(string json, string name)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.String
+            ? item.GetString() : null;
+    }
+}
+
+public static class ExperimentDatasetCsv
+{
+    private static readonly string[] Columns =
+    [
+        nameof(ExperimentDatasetRow.ParticipantId), nameof(ExperimentDatasetRow.AnonymousCode), nameof(ExperimentDatasetRow.SessionId),
+        nameof(ExperimentDatasetRow.IsVerification),
+        nameof(ExperimentDatasetRow.SessionTaskExecutionId), nameof(ExperimentDatasetRow.ExperimentId),
+        nameof(ExperimentDatasetRow.ExperimentInterfaceId), nameof(ExperimentDatasetRow.InterfaceCondition),
+        nameof(ExperimentDatasetRow.ExperimentTaskId), nameof(ExperimentDatasetRow.TaskKey),
+        nameof(ExperimentDatasetRow.ExecutionOrder), nameof(ExperimentDatasetRow.IsPilot),
+        nameof(ExperimentDatasetRow.StartedAt), nameof(ExperimentDatasetRow.FinishedAt),
+        nameof(ExperimentDatasetRow.TaskSuccess), nameof(ExperimentDatasetRow.TaskResult), nameof(ExperimentDatasetRow.TechnicalFailure),
+        nameof(ExperimentDatasetRow.TaskCompletionTime), nameof(ExperimentDatasetRow.WeightedErrorRate),
+        nameof(ExperimentDatasetRow.RevisitRate), nameof(ExperimentDatasetRow.InteractionOverhead),
+        nameof(ExperimentDatasetRow.InactivityRatio), nameof(ExperimentDatasetRow.RelativeMousePathLength),
+        nameof(ExperimentDatasetRow.QuadrantGazeDwellDuration), nameof(ExperimentDatasetRow.MetricAlgorithmVersion),
+        nameof(ExperimentDatasetRow.MeaningfulActionCount), nameof(ExperimentDatasetRow.ErrorCount),
+        nameof(ExperimentDatasetRow.MinorErrorCount), nameof(ExperimentDatasetRow.MajorErrorCount),
+        nameof(ExperimentDatasetRow.CriticalErrorCount), nameof(ExperimentDatasetRow.TotalStateVisits),
+        nameof(ExperimentDatasetRow.UniqueStateVisits), nameof(ExperimentDatasetRow.InactivityDuration),
+        nameof(ExperimentDatasetRow.OutOfAppDuration), nameof(ExperimentDatasetRow.MouseSampleCount),
+        nameof(ExperimentDatasetRow.ActualMousePathLength), nameof(ExperimentDatasetRow.ReferenceMousePathLength),
+        nameof(ExperimentDatasetRow.ActualMousePathLengthNormalized), nameof(ExperimentDatasetRow.ReferenceMousePathLengthNormalized),
+        nameof(ExperimentDatasetRow.ActualMousePathLengthPx), nameof(ExperimentDatasetRow.MouseCoordinateSystem),
+        nameof(ExperimentDatasetRow.ViewportWidth), nameof(ExperimentDatasetRow.ViewportHeight), nameof(ExperimentDatasetRow.DevicePixelRatio),
+        nameof(ExperimentDatasetRow.ReferenceActionCount), nameof(ExperimentDatasetRow.ReferenceExecutionId),
+        nameof(ExperimentDatasetRow.BrowserEventCount),
+        nameof(ExperimentDatasetRow.GazeSampleCount), nameof(ExperimentDatasetRow.ValidGazeSampleCount),
+        nameof(ExperimentDatasetRow.GazeDwellCount), nameof(ExperimentDatasetRow.QualityFlags),
+        nameof(ExperimentDatasetRow.NasaMentalDemand), nameof(ExperimentDatasetRow.NasaPhysicalDemand),
+        nameof(ExperimentDatasetRow.NasaTemporalDemand), nameof(ExperimentDatasetRow.NasaPerformance),
+        nameof(ExperimentDatasetRow.NasaEffort), nameof(ExperimentDatasetRow.NasaFrustration),
+        nameof(ExperimentDatasetRow.RawNasaTlxScore), nameof(ExperimentDatasetRow.AssessmentVersion)
+    ];
+
+    public static byte[] Write(IReadOnlyList<ExperimentDatasetRow> rows)
+    {
+        var properties = Columns.Select(name => typeof(ExperimentDatasetRow).GetProperty(name)
+            ?? throw new InvalidOperationException($"CSV property {name} was not found.")).ToArray();
+        var builder = new StringBuilder();
+        builder.AppendLine(string.Join(',', Columns));
+        foreach (var row in rows)
+            builder.AppendLine(string.Join(',', properties.Select(property => Cell(property.GetValue(row)))));
+        return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(builder.ToString());
+    }
+
+    private static string Cell(object? value)
+    {
+        if (value is null) return "";
+        var text = value switch
+        {
+            DateTimeOffset timestamp => timestamp.ToString("O", CultureInfo.InvariantCulture),
+            bool boolean => boolean ? "true" : "false",
+            IFormattable formatted => formatted.ToString(null, CultureInfo.InvariantCulture),
+            _ => value.ToString() ?? ""
+        };
+        return text.IndexOfAny([',', '"', '\r', '\n']) >= 0
+            ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
+    }
+}

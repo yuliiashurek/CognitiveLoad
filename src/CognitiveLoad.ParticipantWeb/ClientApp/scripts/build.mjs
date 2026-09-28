@@ -13,6 +13,12 @@ await build({
     logLevel: "info"
 });
 
+await build({
+    entryPoints: ["src/reference-runner.ts"], bundle: true,
+    outfile: "../wwwroot/js/reference-runner.js", format: "iife",
+    platform: "browser", target: "chrome102", sourcemap: false, logLevel: "info"
+});
+
 const ortSource = "node_modules/@cognitive-load/browser-gaze-core/node_modules/onnxruntime-web/dist";
 const ortTarget = "../wwwroot/js/ort";
 await mkdir(ortTarget, { recursive: true });

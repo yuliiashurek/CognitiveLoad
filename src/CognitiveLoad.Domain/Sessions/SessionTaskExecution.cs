@@ -34,6 +34,8 @@ public sealed class SessionTaskExecution : Entity
     public DateTimeOffset? StartedAt { get; private set; }
 
     public DateTimeOffset? FinishedAt { get; private set; }
+    public TaskResultValidity? ResultValidity { get; private set; }
+    public string? FinalStateJson { get; private set; }
 
     internal static SessionTaskExecution Create(
         Guid sessionInterfaceExecutionId,
@@ -54,9 +56,14 @@ public sealed class SessionTaskExecution : Entity
         StartedAt = startedAt;
     }
 
-    internal void Complete(DateTimeOffset finishedAt)
+    internal void Complete(DateTimeOffset finishedAt, TaskResultValidity? resultValidity = null,
+        string? finalStateJson = null)
     {
         EnsureStatus(TaskExecutionStatus.InProgress);
+        if (resultValidity.HasValue && !Enum.IsDefined(resultValidity.Value))
+            throw new DomainRuleViolationException("Unknown task result validity.");
+        ResultValidity = resultValidity;
+        FinalStateJson = finalStateJson;
         Finish(TaskExecutionStatus.Completed, finishedAt);
     }
 

@@ -15,11 +15,15 @@ else
 
     <section id="calibration-overlay" class="calibration-overlay" hidden aria-label="Калібрування погляду"><div class="calibration-guide"><strong>Калібрування погляду</strong><span id="calibration-prompt">Дивіться на точку</span><small>Не рухайте головою</small></div><span id="calibration-dot"></span></section>
 
-    <header id="runner-shell" aria-label="Керування завданням"><div><p class="eyebrow">Поточне завдання</p><strong id="hosted-interface-name">@Model.InterfaceName</strong></div><div class="runner-actions"><span id="hosted-status" class="status-pill" role="status">Підготовка…</span><button id="finish-hosted-run" class="button button-primary" type="button" disabled>Завершити завдання</button></div><span id="hosted-message" class="runner-message" role="status" aria-live="polite">Готуємо інтерфейс…</span></header>
+    <section id="task-intro" class="setup-page" hidden>
+        <div class="setup-card task-intro-card"><div class="step-label">Завдання готове</div><h1>@Model.TaskTitle</h1><p class="lead">@Model.TaskInstructions</p><p>Відлік часу та збір telemetry почнуться тільки після натискання кнопки.</p><div class="primary-actions"><button id="start-measured-task" class="button button-primary" type="button">Почати завдання</button></div></div>
+    </section>
+
+    <header id="runner-shell" aria-label="Керування завданням"><div><p class="eyebrow">Поточне завдання</p><strong id="hosted-interface-name">@Model.TaskTitle</strong><details class="task-instruction"><summary>Показати інструкцію</summary><p>@Model.TaskInstructions</p></details></div><div class="runner-actions"><span id="hosted-status" class="status-pill" role="status">Підготовка…</span><button id="finish-hosted-run" class="button button-primary" type="button" disabled>Завершити завдання</button></div><span id="hosted-message" class="runner-message" role="status" aria-live="polite">Готуємо інтерфейс…</span></header>
 
     <div class="runner-layout">
         <main id="hosted-runner" data-api-base-url="@Model.ApiBaseUrl" data-execution-id="@Model.SessionInterfaceExecutionId" data-face-model-url="/browser-gaze-models/face_detection_yunet_2023mar.onnx" data-gaze-model-url="/browser-gaze-models/mobileone_s0_gaze.onnx" hidden>
-            @switch (Model.Renderer) { case HostedTemplateRenderer.CognitiveLoadDemoV1: <partial name="HostedTemplates/_CognitiveLoadDemoV1" /> break; }
+            @switch (Model.Renderer) { case HostedTemplateRenderer.CognitiveLoadDemoV1: <partial name="HostedTemplates/_CognitiveLoadDemoV1" /> break; case HostedTemplateRenderer.MetricVerificationV1: <partial name="HostedTemplates/_MetricVerificationV1" /> break; case HostedTemplateRenderer.RequestProcessingAV1: <partial name="HostedTemplates/_RequestProcessingAV1" /> break; case HostedTemplateRenderer.RequestProcessingBV1: <partial name="HostedTemplates/_RequestProcessingBV1" /> break; case HostedTemplateRenderer.SurveyBuilderAV1: <partial name="HostedTemplates/_SurveyBuilderAV1" /> break; case HostedTemplateRenderer.SurveyBuilderBV1: <partial name="HostedTemplates/_SurveyBuilderBV1" /> break; }
         </main>
 
         <details id="hosted-diagnostics" class="diagnostics" open><summary><span>Diagnostics</span><span class="dev-badge">development</span></summary><div class="diagnostics-content">

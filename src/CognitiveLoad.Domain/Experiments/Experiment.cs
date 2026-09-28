@@ -34,6 +34,8 @@ public sealed class Experiment : Entity, IAggregateRoot
     public ExperimentStatus Status { get; private set; }
 
     public GazeTrackingPolicy GazeTrackingPolicy { get; private set; } = GazeTrackingPolicy.Disabled;
+    public bool IsPilot { get; private set; }
+    public bool RequiresPostTaskAssessment { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -48,9 +50,14 @@ public sealed class Experiment : Entity, IAggregateRoot
     public static Experiment Create(
         string title,
         string? description,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        bool isPilot = false,
+        bool requiresPostTaskAssessment = false)
     {
-        return new Experiment(Guid.NewGuid(), title, description, createdAt);
+        var experiment = new Experiment(Guid.NewGuid(), title, description, createdAt);
+        experiment.IsPilot = isPilot;
+        experiment.RequiresPostTaskAssessment = requiresPostTaskAssessment;
+        return experiment;
     }
 
     public void UpdateDetails(string title, string? description)
@@ -94,7 +101,8 @@ public sealed class Experiment : Entity, IAggregateRoot
         string? startUrl,
         string? hostedTemplateKey,
         string versionLabel,
-        int defaultPresentationOrder)
+        int defaultPresentationOrder,
+        string? conditionCode = null)
     {
         EnsureDraft();
 
@@ -129,6 +137,13 @@ public sealed class Experiment : Entity, IAggregateRoot
             versionLabel,
             order);
 
+        if (conditionCode is not null)
+        {
+            if (_interfaces.Any(item => string.Equals(item.ConditionCode, conditionCode, StringComparison.OrdinalIgnoreCase)))
+                throw new DomainRuleViolationException("Interface condition code is already used in this experiment.");
+            experimentInterface.SetConditionCode(conditionCode);
+        }
+
         _interfaces.Add(experimentInterface);
         return experimentInterface;
     }
@@ -138,7 +153,20 @@ public sealed class Experiment : Entity, IAggregateRoot
         string title,
         string instructions,
         int defaultPresentationOrder,
-        TaskCompletionMode completionMode)
+        TaskCompletionMode completionMode,
+        int? referenceMeaningfulActionCount = null,
+        double? referenceMousePathLength = null,
+        int inactivityThresholdMs = 3000,
+        bool includeOutOfAppInInactivity = false,
+        int minorErrorWeight = 1,
+        int majorErrorWeight = 2,
+        int criticalErrorWeight = 3,
+        double gazeBoundaryHysteresis = 0.03,
+        int gazeMinimumStableDurationMs = 150,
+        string referenceStateRouteJson = "[]",
+        string expectedResultJson = "{}",
+        string metricAlgorithmVersion = "1.0",
+        string? taskKey = null)
     {
         EnsureDraft();
 
@@ -146,11 +174,30 @@ public sealed class Experiment : Entity, IAggregateRoot
             ?? throw new DomainRuleViolationException(
                 "The interface does not belong to this experiment.");
 
-        return experimentInterface.AddTask(
+        var task = experimentInterface.AddTask(
             title,
             instructions,
             defaultPresentationOrder,
-            completionMode);
+            completionMode,
+            referenceMeaningfulActionCount,
+            referenceMousePathLength,
+            inactivityThresholdMs,
+            includeOutOfAppInInactivity,
+            minorErrorWeight,
+            majorErrorWeight,
+            criticalErrorWeight,
+            gazeBoundaryHysteresis,
+            gazeMinimumStableDurationMs,
+            referenceStateRouteJson,
+            expectedResultJson,
+            metricAlgorithmVersion);
+        if (taskKey is not null)
+        {
+            if (experimentInterface.Tasks.Any(item => item.Id != task.Id && string.Equals(item.TaskKey, taskKey, StringComparison.OrdinalIgnoreCase)))
+                throw new DomainRuleViolationException("Task key is already used in this interface.");
+            task.SetTaskKey(taskKey);
+        }
+        return task;
     }
 
     public void UpdateInterface(
@@ -209,6 +256,17 @@ public sealed class Experiment : Entity, IAggregateRoot
             throw new DomainRuleViolationException(
                 "Every experiment interface must contain at least one task before publication.");
         }
+        if (RequiresPostTaskAssessment && _interfaces.Any(item => item.Tasks.Count != 1))
+            throw new DomainRuleViolationException("Assessment-required Hosted experiments currently support one task per interface.");
+
+        foreach (var group in _interfaces.SelectMany(item => item.Tasks)
+            .Where(task => task.TaskKey is not null)
+            .GroupBy(task => task.TaskKey!, StringComparer.OrdinalIgnoreCase))
+        {
+            if (group.Select(task => task.Instructions).Distinct(StringComparer.Ordinal).Count() > 1
+                || group.Select(task => task.ExpectedResultJson).Distinct(StringComparer.Ordinal).Count() > 1)
+                throw new DomainRuleViolationException($"Logical task '{group.Key}' must use identical instructions and expected result across conditions.");
+        }
 
         Guard.Chronological(CreatedAt, publishedAt, nameof(PublishedAt));
         Status = ExperimentStatus.Published;
@@ -218,7 +276,8 @@ public sealed class Experiment : Entity, IAggregateRoot
     public ExperimentAccessLink IssueAccessLink(
         byte[] tokenHash,
         DateTimeOffset createdAt,
-        DateTimeOffset? expiresAt = null)
+        DateTimeOffset? expiresAt = null,
+        bool isVerification = false)
     {
         if (Status != ExperimentStatus.Published)
         {
@@ -231,7 +290,7 @@ public sealed class Experiment : Entity, IAggregateRoot
             throw new DomainRuleViolationException("The access token hash is already registered.");
         }
 
-        var link = ExperimentAccessLink.Create(Id, tokenHash, createdAt, expiresAt);
+        var link = ExperimentAccessLink.Create(Id, tokenHash, createdAt, expiresAt, isVerification);
         _accessLinks.Add(link);
         return link;
     }

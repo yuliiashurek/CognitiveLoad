@@ -99,10 +99,11 @@ public sealed class SessionInterfaceExecution : Entity
         GetTaskExecution(taskExecutionId).Start(startedAt);
     }
 
-    internal void CompleteTask(Guid taskExecutionId, DateTimeOffset finishedAt)
+    internal void CompleteTask(Guid taskExecutionId, DateTimeOffset finishedAt,
+        TaskResultValidity? resultValidity = null, string? finalStateJson = null)
     {
         EnsureStatus(InterfaceExecutionStatus.InProgress);
-        GetTaskExecution(taskExecutionId).Complete(finishedAt);
+        GetTaskExecution(taskExecutionId).Complete(finishedAt, resultValidity, finalStateJson);
     }
 
     internal void FailTask(Guid taskExecutionId, DateTimeOffset finishedAt)

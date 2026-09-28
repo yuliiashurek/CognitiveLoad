@@ -1,6 +1,7 @@
 using CognitiveLoad.Application.Common;
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
+using CognitiveLoad.Domain.Metrics;
 using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Persistence;
@@ -13,6 +14,7 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
     public DbSet<ExperimentInterface> ExperimentInterfaces => Set<ExperimentInterface>();
 
     public DbSet<ExperimentTask> ExperimentTasks => Set<ExperimentTask>();
+    public DbSet<ReferenceExecution> ReferenceExecutions => Set<ReferenceExecution>();
 
     public DbSet<ExperimentAccessLink> ExperimentAccessLinks => Set<ExperimentAccessLink>();
 
@@ -24,12 +26,29 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
         Set<SessionInterfaceExecution>();
 
     public DbSet<SessionTaskExecution> SessionTaskExecutions => Set<SessionTaskExecution>();
+    public DbSet<PostTaskWorkloadAssessment> PostTaskWorkloadAssessments => Set<PostTaskWorkloadAssessment>();
+    internal DbSet<ExperimentAssignmentCounter> ExperimentAssignmentCounters => Set<ExperimentAssignmentCounter>();
+    public DbSet<TaskMetricResult> TaskMetricResults => Set<TaskMetricResult>();
+    public DbSet<TaskInactivityInterval> TaskInactivityIntervals => Set<TaskInactivityInterval>();
+    public DbSet<TaskFocusInterval> TaskFocusIntervals => Set<TaskFocusInterval>();
+    public DbSet<GazeDwellInterval> GazeDwellIntervals => Set<GazeDwellInterval>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CognitiveLoadDbContext).Assembly);
         Configurations.TelemetryModel.Configure(modelBuilder);
+        Configurations.MetricsModel.Configure(modelBuilder);
+        modelBuilder.Entity<ExperimentAssignmentCounter>(entity =>
+        {
+            entity.ToTable("experiment_assignment_counters", table =>
+                table.HasCheckConstraint("ck_assignment_ordinal", "next_ordinal > 0"));
+            entity.HasKey(x => x.ExperimentId).HasName("pk_experiment_assignment_counters");
+            entity.Property(x => x.ExperimentId).HasColumnName("experiment_id");
+            entity.Property(x => x.NextOrdinal).HasColumnName("next_ordinal");
+            entity.HasOne<Experiment>().WithMany().HasForeignKey(x => x.ExperimentId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_assignment_experiment");
+        });
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -50,11 +69,12 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
     private void EnforceImmutableTelemetry()
     {
         if (ChangeTracker.Entries().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted
-            && entry.Entity is CognitiveLoad.Domain.Telemetry.CalibrationRun
+            && (entry.Entity is CognitiveLoad.Domain.Telemetry.CalibrationRun
                 or CognitiveLoad.Domain.Telemetry.GazeSample
                 or CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent
                 or CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch
-                or CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot))
-            throw new InvalidOperationException("Raw telemetry and calibration artifacts are immutable.");
+                or CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot
+                or CognitiveLoad.Domain.Sessions.PostTaskWorkloadAssessment)))
+            throw new InvalidOperationException("Raw telemetry, calibration artifacts, and submitted assessments are immutable.");
     }
 }

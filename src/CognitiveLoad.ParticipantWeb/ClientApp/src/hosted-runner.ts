@@ -9,9 +9,18 @@ import { HostedGazeAdapter, type BrowserCalibration } from "./gaze-adapter";
 import { gazePolicyDecision, type GazePolicy } from "./gaze-policy";
 import { HostedDiagnostics } from "./hosted-diagnostics";
 import { confirmWithDialog, humanizeHostedError, setButtonLoading } from "./participant-ui";
+import { initializeMetricVerificationInterface } from "./metric-verification";
+import { initializeSurveyBuilder } from "./survey-builder";
+import { splitSemanticEvent } from "./semantic-event";
 
 const host = document.querySelector<HTMLElement>("#hosted-runner");
-if (host) void run(host);
+if (host) {
+    const metricRoot = document.querySelector<HTMLElement>("#interface-root.metric-interface");
+    if (metricRoot) initializeMetricVerificationInterface(metricRoot);
+    const surveyRoot = document.querySelector<HTMLElement>("#interface-root.survey-builder");
+    if (surveyRoot) initializeSurveyBuilder(surveyRoot);
+    void run(host);
+}
 
 async function run(container: HTMLElement): Promise<void> {
     const apiBaseUrl = requiredData(container, "apiBaseUrl").replace(/\/$/, "");
@@ -45,13 +54,17 @@ async function run(container: HTMLElement): Promise<void> {
             throw new Error("This execution is not a Hosted interface.");
 
         const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics);
+        await waitForMeasuredTaskStart();
+        const activeTask = execution.tasks.find(task => task.status === 2)
+            ?? execution.tasks.find(task => task.status === 1);
+        if (!activeTask) throw new Error("No task is available for this interface execution.");
 
         const adapter = new HostedTelemetryAdapter(
             credential,
             execution,
             interactionRoot,
             interactionRoot,
-            new HostedIndexedDbOutbox(executionId),
+            new HostedIndexedDbOutbox(executionId, activeTask.executionId),
             transport,
             {
                 onStatus: value => {
@@ -71,17 +84,56 @@ async function run(container: HTMLElement): Promise<void> {
                 onStatus:(state,streamId)=>diagnostics.gazeStream(state,streamId),
                 onSample:(sample,calibrated,sequence)=>diagnostics.gazeSample(sample,calibrated,sequence,gazeSetup.runtime.stats),
                 onBatch:(accepted,duplicates)=>diagnostics.batch("gaze",accepted,duplicates)
-            })
+            }, interactionRoot)
             : null;
         if (gazeAdapter) await gazeAdapter.prepare();
+        // This activates the parent interface execution before its task starts.
         await adapter.start();
+        if (activeTask.status === 1) {
+            await transport.transitionTask(credential, execution.executionId, activeTask.executionId, "start");
+            activeTask.status = 2;
+        }
         gazeAdapter?.start();
+        await adapter.captureSemantic("task-started", { logicalStateId: interactionRoot.getAttribute("data-logical-state-id") ?? undefined });
         container.hidden = false;
-        finishButton.disabled = false;
+        const requiresSuccess = interactionRoot.getAttribute("data-requires-success") === "true";
+        let taskSucceeded = !requiresSuccess;
+        let savedFinalState: unknown;
+        finishButton.disabled = requiresSuccess;
         replayButton.disabled = false;
         message.textContent = "Hosted capture is active. Complete the task, then finish this interface.";
         message.textContent = "Виконайте завдання в тестовому інтерфейсі. Після цього натисніть «Завершити завдання».";
         diagnostics.lifecycle("capturing"); diagnostics.log("Browser tracker started");
+
+        const semanticHandler = (raw: Event) => {
+            const detail = (raw as CustomEvent<Record<string, unknown>>).detail;
+            if (!detail || typeof detail.eventType !== "string") return;
+            const { eventType, finalState, telemetryPayload } = splitSemanticEvent(detail);
+            if (eventType === "task-completed") {
+                taskSucceeded = detail.taskSuccess !== false;
+                savedFinalState = finalState;
+                finishButton.disabled = false;
+                message.textContent = taskSucceeded ? "Завдання виконано правильно. Натисніть «Завершити завдання»."
+                    : "Результат збережено, але він не відповідає умовам. Можна виправити анкету або завершити завдання.";
+            }
+            void adapter.captureSemantic(eventType as import("@cognitive-load/browser-tracking-core").BrowserEventType, telemetryPayload);
+        };
+        const focusLost = () => void adapter.captureSemantic("focus-lost", { focusState: "out-of-app" });
+        const focusRestored = () => void adapter.captureSemantic("focus-restored", { focusState: "in-app" });
+        const visibilityChanged = () => void adapter.captureSemantic("visibility-changed", { visibilityState: document.visibilityState });
+        window.addEventListener("cognitive-load:metric-event", semanticHandler);
+        window.addEventListener("blur", focusLost);
+        window.addEventListener("focus", focusRestored);
+        document.addEventListener("visibilitychange", visibilityChanged);
+        const initialState = interactionRoot.getAttribute("data-logical-state-id");
+        if (initialState) await adapter.captureSemantic("state-changed", { logicalStateId: initialState });
+
+        const removeMetricListeners = () => {
+            window.removeEventListener("cognitive-load:metric-event", semanticHandler);
+            window.removeEventListener("blur", focusLost);
+            window.removeEventListener("focus", focusRestored);
+            document.removeEventListener("visibilitychange", visibilityChanged);
+        };
 
         replayButton.addEventListener("click", async () => {
             replayButton.disabled = true;
@@ -103,9 +155,22 @@ async function run(container: HTMLElement): Promise<void> {
             message.textContent = "Зберігаємо результати… Не закривайте сторінку.";
             diagnostics.lifecycle("stopping");
             try {
-                await finishTasks(transport, credential, execution);
+                if (requiresSuccess && !taskSucceeded && !savedFinalState) {
+                    message.textContent = "Спочатку правильно виконайте контрольне завдання.";
+                    setButtonLoading(finishButton,false,"Завершити завдання","Зберігаємо…");
+                    return;
+                }
+                removeMetricListeners();
                 await adapter.stopFlushSeal();
                 if (gazeAdapter) await gazeAdapter.stopFlushSeal();
+                await finishTasks(transport, credential, execution, taskSucceeded || savedFinalState !== undefined, savedFinalState);
+                if (plan.requiresPostTaskAssessment && (taskSucceeded || savedFinalState !== undefined)) {
+                    lease?.release();
+                    lease = null;
+                    message.textContent = "Результати збережено. Відкриваємо коротку анкету після завдання…";
+                    location.assign(`/assessment/${activeTask.executionId}`);
+                    return;
+                }
                 const completedPlan = await adapter.completeExecution();
                 if (completedPlan.interfaces.every(item => item.status >= 3)) await transport.completeSession(credential);
                 lease?.release();
@@ -124,6 +189,14 @@ async function run(container: HTMLElement): Promise<void> {
         diagnostics.log(`Runner error: ${error instanceof Error ? error.message : error}`);
         showError(message, error);
     }
+}
+
+async function waitForMeasuredTaskStart():Promise<void>{
+    const intro=requiredElement<HTMLElement>("#task-intro");
+    const start=requiredElement<HTMLButtonElement>("#start-measured-task");
+    intro.hidden=false;
+    await new Promise<void>(resolve=>start.addEventListener("click",()=>resolve(),{once:true}));
+    intro.hidden=true;
 }
 
 async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:HostedDiagnostics):
@@ -198,15 +271,16 @@ async function restoreCredential(): Promise<SessionCredential> {
 async function finishTasks(
     transport: FetchHostedTransport,
     credential: SessionCredential,
-    execution: SessionInterface): Promise<void> {
+    execution: SessionInterface,
+    succeeded = true, finalState?: unknown): Promise<void> {
     for (const task of execution.tasks) {
         if (task.status === 1) {
             await transport.transitionTask(credential, execution.executionId, task.executionId, "start");
             task.status = 2;
         }
         if (task.status === 2) {
-            await transport.transitionTask(credential, execution.executionId, task.executionId, "complete");
-            task.status = 3;
+            await transport.transitionTask(credential, execution.executionId, task.executionId, succeeded ? "complete" : "fail", finalState);
+            task.status = succeeded ? 3 : 4;
         }
     }
 }

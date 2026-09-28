@@ -52,6 +52,15 @@ public sealed class ExperimentInterface : Entity
     public string? HostedTemplateKey { get; private set; }
 
     public string VersionLabel { get; private set; } = string.Empty;
+    public string? ConditionCode { get; private set; }
+
+    internal void SetConditionCode(string code)
+    {
+        var value = Guard.Required(code, nameof(ConditionCode), 40);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^[A-Za-z0-9][A-Za-z0-9_-]*$"))
+            throw new DomainRuleViolationException("ConditionCode must be an identifier.");
+        ConditionCode = value;
+    }
 
     public int DefaultPresentationOrder { get; private set; }
 
@@ -83,7 +92,19 @@ public sealed class ExperimentInterface : Entity
         string title,
         string instructions,
         int defaultPresentationOrder,
-        TaskCompletionMode completionMode)
+        TaskCompletionMode completionMode,
+        int? referenceMeaningfulActionCount = null,
+        double? referenceMousePathLength = null,
+        int inactivityThresholdMs = 3000,
+        bool includeOutOfAppInInactivity = false,
+        int minorErrorWeight = 1,
+        int majorErrorWeight = 2,
+        int criticalErrorWeight = 3,
+        double gazeBoundaryHysteresis = 0.03,
+        int gazeMinimumStableDurationMs = 150,
+        string referenceStateRouteJson = "[]",
+        string expectedResultJson = "{}",
+        string metricAlgorithmVersion = "1.0")
     {
         var order = Guard.Positive(defaultPresentationOrder, nameof(defaultPresentationOrder));
         if (_tasks.Any(task => task.DefaultPresentationOrder == order))
@@ -97,7 +118,19 @@ public sealed class ExperimentInterface : Entity
             title,
             instructions,
             order,
-            completionMode);
+            completionMode,
+            referenceMeaningfulActionCount,
+            referenceMousePathLength,
+            inactivityThresholdMs,
+            includeOutOfAppInInactivity,
+            minorErrorWeight,
+            majorErrorWeight,
+            criticalErrorWeight,
+            gazeBoundaryHysteresis,
+            gazeMinimumStableDurationMs,
+            referenceStateRouteJson,
+            expectedResultJson,
+            metricAlgorithmVersion);
 
         _tasks.Add(task);
         return task;

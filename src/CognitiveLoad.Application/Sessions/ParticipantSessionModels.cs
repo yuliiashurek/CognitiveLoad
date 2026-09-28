@@ -25,7 +25,10 @@ public sealed record SessionTaskExecutionView(
     int PresentationOrder,
     TaskExecutionStatus Status,
     DateTimeOffset? StartedAt,
-    DateTimeOffset? FinishedAt);
+    DateTimeOffset? FinishedAt,
+    bool AssessmentCompleted = false,
+    string? TaskKey = null,
+    TaskResultValidity? ResultValidity = null);
 
 public sealed record SessionInterfaceExecutionView(
     Guid ExecutionId,
@@ -40,7 +43,8 @@ public sealed record SessionInterfaceExecutionView(
     InterfaceExecutionStatus Status,
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
-    IReadOnlyList<SessionTaskExecutionView> Tasks);
+    IReadOnlyList<SessionTaskExecutionView> Tasks,
+    string? InterfaceCondition = null);
 
 public sealed record SessionPlanView(
     Guid SessionId,
@@ -50,7 +54,10 @@ public sealed record SessionPlanView(
     DateTimeOffset StartedAt,
     DateTimeOffset? FinishedAt,
     DateTimeOffset? AbandonedAt,
-    IReadOnlyList<SessionInterfaceExecutionView> Interfaces);
+    IReadOnlyList<SessionInterfaceExecutionView> Interfaces,
+    bool RequiresPostTaskAssessment = false,
+    bool IsPilot = false,
+    bool IsVerification = false);
 
 public enum TaskExecutionTransition
 {

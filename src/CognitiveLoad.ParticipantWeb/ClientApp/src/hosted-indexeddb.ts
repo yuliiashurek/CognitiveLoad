@@ -42,7 +42,9 @@ export interface HostedOutboxStore {
 export class HostedIndexedDbOutbox implements HostedOutboxStore {
     private databasePromise: Promise<IDBDatabase> | undefined;
 
-    public constructor(private readonly executionId: string) { }
+    public constructor(
+        private readonly executionId: string,
+        private readonly sessionTaskExecutionId?: string) { }
 
     public async initialize(sessionId: string, executionId: string): Promise<HostedOutboxMetadata> {
         if (executionId !== this.executionId) throw new Error("Hosted outbox execution mismatch.");
@@ -246,7 +248,8 @@ export class HostedIndexedDbOutbox implements HostedOutboxStore {
                 clientMonotonicMicroseconds: Math.round(captured.clientTimestamp.monotonicOffsetMs * 1000),
                 eventType: captured.eventType,
                 schemaVersion: 1,
-                payload: captured.payload
+                payload: captured.payload,
+                sessionTaskExecutionId: this.sessionTaskExecutionId
             };
             const storageBytes = encoder.encode(JSON.stringify(item)).byteLength;
             const nextSequenceNumber = metadata.nextSequenceNumber + 1;

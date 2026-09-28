@@ -198,6 +198,7 @@ internal sealed class TelemetryService(
             EnsureBatch(s, body.Items?.Select(x => x.SequenceNumber).ToArray());
             var duplicates = 0; var accepted = 0;
             var allowedOrigin = await AllowedBrowserOriginAsync(s, ct);
+            await EnsureTaskScopesAsync(s, body.Items!.Select(x => x.SessionTaskExecutionId), ct);
             foreach (var item in body.Items!) {
                 EnsureEnvelope(item.Id, item.SequenceNumber, item.ClientMonotonicMicroseconds);
                 Require(item.SchemaVersion == 1 && item.DocumentInstanceId == item.ClockEpochId, "Invalid document clock/schema.");
@@ -215,6 +216,7 @@ internal sealed class TelemetryService(
                 }
                 Require(item.SequenceNumber > s.HighestAcceptedSequence, "Unseen sequence is older than stream watermark.", 409);
                 db.Add(new BrowserTelemetryEvent { Id = item.Id, TelemetryStreamId = id, SequenceNumber = item.SequenceNumber,
+                    SessionTaskExecutionId = item.SessionTaskExecutionId,
                     ClockEpochId = item.ClockEpochId, DocumentInstanceId = item.DocumentInstanceId,
                     ClientWallClockAt = item.ClientWallClockAt.ToUniversalTime(), ClientMonotonicMicroseconds = item.ClientMonotonicMicroseconds,
                     ServerReceivedAt = Now, EventType = item.EventType, SchemaVersion = item.SchemaVersion,
@@ -327,10 +329,11 @@ internal sealed class TelemetryService(
             Require(body.Items is not null && body.Items.All(x => x is not null), "Items must not contain null.");
             EnsureBatch(s, body.Items?.Select(x => x.SequenceNumber).ToArray());
             var duplicates = 0; var accepted = 0;
+            await EnsureTaskScopesAsync(s, body.Items!.Select(x => x.SessionTaskExecutionId), ct);
             foreach (var item in body.Items!) {
                 EnsureEnvelope(item.Id, item.SequenceNumber, item.ClientMonotonicMicroseconds);
                 Require(item.FrameSequenceNumber > 0 && double.IsFinite(item.InferenceLatencyMs) && item.InferenceLatencyMs >= 0, "Invalid frame metadata.");
-                Require(new[] { item.GazeYawRadians, item.GazePitchRadians, item.FaceConfidence, item.ScreenXNormalized, item.ScreenYNormalized }.All(x => x is null || double.IsFinite(x.Value)), "Nonfinite gaze value.");
+                Require(new[] { item.GazeYawRadians, item.GazePitchRadians, item.FaceConfidence, item.ScreenXNormalized, item.ScreenYNormalized, item.MeasuredXNormalized, item.MeasuredYNormalized, item.ScrollX, item.ScrollY }.All(x => x is null || double.IsFinite(x.Value)), "Nonfinite gaze value.");
                 Require(item.FaceConfidence is null or >= 0 and <= 1 && item.InvalidReason?.Length is null or <= 120, "Invalid confidence/reason.");
                 Require(!item.RawIsValid || (item.GazeYawRadians.HasValue && item.GazePitchRadians.HasValue), "Valid gaze requires yaw/pitch.");
                 if (item.CalibrationRunId is not null) {
@@ -339,6 +342,14 @@ internal sealed class TelemetryService(
                     Require(item.Zone2x2 is null or "0:0" or "0:1" or "1:0" or "1:1", "Invalid 2x2 zone.");
                     Require(item.Zone3x3 is null || System.Text.RegularExpressions.Regex.IsMatch(item.Zone3x3, "^[0-2]:[0-2]$"), "Invalid 3x3 zone.");
                 } else Require(item.ScreenXNormalized is null && item.ScreenYNormalized is null && item.CalibratedIsValid is null && item.Zone2x2 is null && item.Zone3x3 is null, "Coordinates require a calibration reference.");
+                Require(item.IsInsideMeasuredArea is null
+                    ? item.MeasuredXNormalized is null && item.MeasuredYNormalized is null
+                    : item.IsInsideMeasuredArea.Value
+                        ? item.MeasuredXNormalized is >= 0 and <= 1 && item.MeasuredYNormalized is >= 0 and <= 1
+                        : item.MeasuredXNormalized is null && item.MeasuredYNormalized is null,
+                    "Invalid measured interface coordinates.");
+                Require((item.ViewportWidth is null && item.ViewportHeight is null)
+                    || (item.ViewportWidth > 0 && item.ViewportHeight > 0), "Invalid gaze viewport.");
                 await EnsureEpochAsync(id, item.ClockEpochId, ct);
                 var hash = Hash(item);
                 var matches = await db.Set<GazeSample>().Where(x => x.Id == item.Id || (x.TelemetryStreamId == id && x.SequenceNumber == item.SequenceNumber)).Take(2).ToListAsync(ct);
@@ -350,12 +361,17 @@ internal sealed class TelemetryService(
                 }
                 Require(item.SequenceNumber > s.HighestAcceptedSequence, "Unseen sequence is older than stream watermark.", 409);
                 db.Add(new GazeSample { Id = item.Id, SessionId = s.SessionId, TelemetryStreamId = id, SequenceNumber = item.SequenceNumber,
+                    SessionTaskExecutionId = item.SessionTaskExecutionId,
                     ClockEpochId = item.ClockEpochId, ClientWallClockAt = item.ClientWallClockAt.ToUniversalTime(), ClientMonotonicMicroseconds = item.ClientMonotonicMicroseconds,
                     ServerReceivedAt = Now, FrameSequenceNumber = item.FrameSequenceNumber, GazeYawRadians = item.GazeYawRadians,
                     GazePitchRadians = item.GazePitchRadians, FaceConfidence = item.FaceConfidence, RawIsValid = item.RawIsValid,
                     InvalidReason = item.InvalidReason, InferenceLatencyMs = item.InferenceLatencyMs, CalibrationRunId = item.CalibrationRunId,
                     ScreenXNormalized = item.ScreenXNormalized, ScreenYNormalized = item.ScreenYNormalized, CalibratedIsValid = item.CalibratedIsValid,
-                    Zone2x2 = item.Zone2x2, Zone3x3 = item.Zone3x3, ContentHash = hash });
+                    Zone2x2 = item.Zone2x2, Zone3x3 = item.Zone3x3,
+                    MeasuredXNormalized = item.MeasuredXNormalized, MeasuredYNormalized = item.MeasuredYNormalized,
+                    IsInsideMeasuredArea = item.IsInsideMeasuredArea, ViewportWidth = item.ViewportWidth,
+                    ViewportHeight = item.ViewportHeight, ScrollX = item.ScrollX, ScrollY = item.ScrollY,
+                    ContentHash = hash });
                 s.Accept(item.SequenceNumber); accepted++;
             }
             return new BatchAcknowledgement(accepted, duplicates, s.HighestAcceptedSequence, State(s).Directive);
@@ -371,6 +387,15 @@ internal sealed class TelemetryService(
     }
     private async Task EnsureEpochAsync(Guid streamId, Guid epochId, CancellationToken ct) =>
         Require(await db.Set<TelemetryClockEpoch>().AnyAsync(x => x.Id == epochId && x.TelemetryStreamId == streamId, ct), "Register the stream clock epoch first.", 409);
+
+    private async Task EnsureTaskScopesAsync(TelemetryStream stream, IEnumerable<Guid?> taskIds, CancellationToken ct)
+    {
+        var ids = taskIds.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToArray();
+        if (ids.Length == 0) return;
+        var valid = await db.SessionTaskExecutions.CountAsync(x =>
+            ids.Contains(x.Id) && x.SessionInterfaceExecutionId == stream.SessionInterfaceExecutionId, ct);
+        Require(valid == ids.Length, "Task execution is outside this telemetry stream.", 403);
+    }
 
     private async Task<string> AllowedBrowserOriginAsync(TelemetryStream stream, CancellationToken ct)
     {
@@ -469,13 +494,21 @@ internal sealed class TelemetryService(
 
     private static void ValidateBrowserPayload(BrowserItem item)
     {
-        Require(item.EventType is "document-start" or "document-ready" or "document-stop" or "page-navigation" or "viewport-change" or "click" or "scroll" or "pointer", "Unknown browser event.");
+        Require(item.EventType is "document-start" or "document-ready" or "document-stop" or "page-navigation" or "viewport-change" or "click" or "scroll" or "pointer"
+            or "meaningful-interaction" or "task-started" or "state-changed" or "focus-lost" or "focus-restored" or "visibility-changed" or "error" or "task-completed" or "task-failed"
+            or "technical-delay-start" or "technical-delay-end" or "technical-failure", "Unknown browser event.");
         Require(item.Payload.ValueKind == JsonValueKind.Object && Encoding.UTF8.GetByteCount(item.Payload.GetRawText()) <= 8192, "Invalid or oversized browser payload.");
         var allowed = new HashSet<string> { "origin", "pageKey", "viewportWidth", "viewportHeight", "readyState", "clientX", "clientY",
-            "scrollX", "scrollY", "previousScrollX", "previousScrollY", "deltaX", "deltaY", "element", "devicePixelRatio" };
+            "scrollX", "scrollY", "previousScrollX", "previousScrollY", "deltaX", "deltaY", "element", "devicePixelRatio",
+            "pageX", "pageY", "normalizedX", "normalizedY", "logicalStateId", "actionType", "valueCategory", "errorType",
+            "severity", "weight", "relatedElement", "description", "focusState", "visibilityState", "taskSuccess" };
         Require(item.Payload.EnumerateObject().All(p => allowed.Contains(p.Name)), "Unapproved browser payload field.");
-        foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element")))
+        var strings = new HashSet<string> { "logicalStateId", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState" };
+        foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element") && !strings.Contains(p.Name) && p.Name != "taskSuccess"))
             Require(property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetDouble(out var value) && double.IsFinite(value) && Math.Abs(value) <= 10000000, "Invalid numeric browser payload.");
+        foreach (var property in item.Payload.EnumerateObject().Where(p => strings.Contains(p.Name)))
+            Require(property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()!.Length <= 500, "Invalid semantic browser payload.");
+        if (item.Payload.TryGetProperty("taskSuccess", out var success)) Require(success.ValueKind is JsonValueKind.True or JsonValueKind.False, "Invalid task outcome.");
         if (item.Payload.TryGetProperty("readyState", out var ready))
             Require(ready.ValueKind == JsonValueKind.String && ready.GetString() is "loading" or "interactive" or "complete", "Invalid document state.");
         Require(item.Payload.TryGetProperty("origin", out var origin) && origin.ValueKind == JsonValueKind.String &&

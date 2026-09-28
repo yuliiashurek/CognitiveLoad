@@ -162,10 +162,21 @@ export class BrowserTracker {
         if (!target) return;
 
         const rect = target.getBoundingClientRect();
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
         this.publish("click", {
             ...pagePayload(this.currentPage),
             clientX: event.clientX,
             clientY: event.clientY,
+            pageX: event.pageX,
+            pageY: event.pageY,
+            scrollX: window.scrollX,
+            scrollY: window.scrollY,
+            viewportWidth,
+            viewportHeight,
+            devicePixelRatio: window.devicePixelRatio,
+            normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
+            normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0,
             element: sanitizeElementDescriptor({
                 elementInstanceId: this.elementIdentity.get(target),
                 tag: target.tagName,
@@ -197,12 +208,21 @@ export class BrowserTracker {
 
     private readonly onPointerMove = (event: PointerEvent): void => {
         if (!this.pointerSampler.shouldSample(performance.now())) return;
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
         this.publish("pointer", {
             ...pagePayload(this.currentPage),
             clientX: event.clientX,
             clientY: event.clientY,
-            viewportWidth: window.innerWidth,
-            viewportHeight: window.innerHeight
+            pageX: event.pageX,
+            pageY: event.pageY,
+            scrollX: window.scrollX,
+            scrollY: window.scrollY,
+            viewportWidth,
+            viewportHeight,
+            devicePixelRatio: window.devicePixelRatio,
+            normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
+            normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0
         });
     };
 

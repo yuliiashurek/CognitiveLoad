@@ -6,6 +6,10 @@ export function setButtonLoading(button: HTMLButtonElement, loading: boolean, id
 
 export function humanizeHostedError(value: unknown): string {
     const detail = value instanceof Error ? value.message : String(value);
+    if (/already active in another tab or window/i.test(detail))
+        return "Це завдання вже відкрите в іншій вкладці. Закрийте іншу вкладку із завданням та оновіть цю сторінку.";
+    if (/does not support the Web Locks API/i.test(detail))
+        return "Цей браузер не підтримує безпечний запуск завдання. Відкрийте його в актуальній версії Chrome або Edge.";
     if (/camera|notallowed|notreadable|security/i.test(detail))
         return "Не вдалося підключити камеру. Перевірте дозвіл браузера та спробуйте ще раз.";
     if (/network|fetch|http|telemetry|flush|seal/i.test(detail))

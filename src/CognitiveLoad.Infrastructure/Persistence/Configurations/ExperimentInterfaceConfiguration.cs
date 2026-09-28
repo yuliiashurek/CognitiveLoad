@@ -48,6 +48,7 @@ internal sealed class ExperimentInterfaceConfiguration : EntityConfiguration<Exp
             .HasColumnName("version_label")
             .HasMaxLength(ExperimentInterface.VersionLabelMaxLength)
             .IsRequired();
+        builder.Property(entity => entity.ConditionCode).HasColumnName("condition_code").HasMaxLength(40);
         builder.Property(entity => entity.DefaultPresentationOrder)
             .HasColumnName("default_presentation_order")
             .IsRequired();
@@ -58,6 +59,10 @@ internal sealed class ExperimentInterfaceConfiguration : EntityConfiguration<Exp
         builder.HasIndex(entity => new { entity.ExperimentId, entity.Name })
             .IsUnique()
             .HasDatabaseName("ux_interfaces_experiment_name");
+        builder.HasIndex(entity => new { entity.ExperimentId, entity.ConditionCode })
+            .IsUnique()
+            .HasFilter("condition_code IS NOT NULL")
+            .HasDatabaseName("ux_interfaces_experiment_condition");
 
         builder.HasMany(entity => entity.Tasks)
             .WithOne()

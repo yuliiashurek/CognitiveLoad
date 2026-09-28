@@ -30,8 +30,11 @@
     startExecution(credential, executionId) {
       return this.sessionRequest(credential, `/interfaces/${executionId}/start`, { method: "POST" });
     }
-    transitionTask(credential, executionId, taskId, transition) {
-      return this.sessionRequest(credential, `/interfaces/${executionId}/tasks/${taskId}/${transition}`, { method: "POST" });
+    transitionTask(credential, executionId, taskId, transition, finalState) {
+      return this.sessionRequest(credential, `/interfaces/${executionId}/tasks/${taskId}/${transition}`, {
+        method: "POST",
+        ...finalState === void 0 ? {} : { body: JSON.stringify({ finalState }) }
+      });
     }
     async requestStop(credential, executionId) {
       await this.sessionRequest(credential, `/interfaces/${executionId}/telemetry-stop`, { method: "POST" });
@@ -632,10 +635,21 @@
       const target = event.composedPath().find((item) => item instanceof Element);
       if (!target) return;
       const rect = target.getBoundingClientRect();
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
       this.publish("click", {
         ...pagePayload(this.currentPage),
         clientX: event.clientX,
         clientY: event.clientY,
+        pageX: event.pageX,
+        pageY: event.pageY,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        viewportWidth,
+        viewportHeight,
+        devicePixelRatio: window.devicePixelRatio,
+        normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
+        normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0,
         element: sanitizeElementDescriptor({
           elementInstanceId: this.elementIdentity.get(target),
           tag: target.tagName,
@@ -665,12 +679,21 @@
     };
     onPointerMove = (event) => {
       if (!this.pointerSampler.shouldSample(performance.now())) return;
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
       this.publish("pointer", {
         ...pagePayload(this.currentPage),
         clientX: event.clientX,
         clientY: event.clientY,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight
+        pageX: event.pageX,
+        pageY: event.pageY,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        viewportWidth,
+        viewportHeight,
+        devicePixelRatio: window.devicePixelRatio,
+        normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
+        normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0
       });
     };
     onViewportChange = () => {
@@ -801,6 +824,8 @@
     pumpPromise;
     pumpTimer;
     retryTimer;
+    lastDocumentInstanceId;
+    lastPageContext;
     get currentState() {
       return this.state;
     }
@@ -843,10 +868,28 @@
     capture(captured) {
       return this.executor.run(async () => {
         if (!this.state || this.state.stopping || this.state.sealed) return;
-        this.state = await this.outbox.enqueue(captured);
-        this.callbacks.onBrowserEvent?.(captured, this.state.nextSequenceNumber - 1);
+        this.lastDocumentInstanceId = captured.documentInstanceId;
+        if (typeof captured.payload.origin === "string" && typeof captured.payload.pageKey === "string")
+          this.lastPageContext = { origin: captured.payload.origin, pageKey: captured.payload.pageKey };
+        const logicalStateId = typeof this.interactionRoot.getAttribute === "function" ? this.interactionRoot.getAttribute("data-logical-state-id") : null;
+        const scoped = logicalStateId ? { ...captured, payload: { ...captured.payload, logicalStateId } } : captured;
+        this.state = await this.outbox.enqueue(scoped);
+        this.callbacks.onBrowserEvent?.(scoped, this.state.nextSequenceNumber - 1);
         this.notify("capturing");
         void this.pump();
+      });
+    }
+    captureSemantic(eventType, payload = {}) {
+      if (!this.lastDocumentInstanceId || !this.lastPageContext) return Promise.resolve();
+      return this.capture({
+        eventType,
+        documentInstanceId: this.lastDocumentInstanceId,
+        clientTimestamp: {
+          unixTimeMs: Date.now(),
+          timeOriginMs: performance.timeOrigin,
+          monotonicOffsetMs: performance.now()
+        },
+        payload: { ...this.lastPageContext, ...payload }
       });
     }
     captureSnapshot(captured) {
@@ -1009,8 +1052,9 @@
   var SNAPSHOTS = "snapshots";
   var encoder = new TextEncoder();
   var HostedIndexedDbOutbox = class {
-    constructor(executionId) {
+    constructor(executionId, sessionTaskExecutionId) {
       this.executionId = executionId;
+      this.sessionTaskExecutionId = sessionTaskExecutionId;
     }
     databasePromise;
     async initialize(sessionId, executionId) {
@@ -1206,7 +1250,8 @@
           clientMonotonicMicroseconds: Math.round(captured.clientTimestamp.monotonicOffsetMs * 1e3),
           eventType: captured.eventType,
           schemaVersion: 1,
-          payload: captured.payload
+          payload: captured.payload,
+          sessionTaskExecutionId: this.sessionTaskExecutionId
         };
         const storageBytes = encoder.encode(JSON.stringify(item)).byteLength;
         const nextSequenceNumber = metadata.nextSequenceNumber + 1;
@@ -12608,13 +12653,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
 
   // src/gaze-adapter.ts
   var HostedGazeAdapter = class {
-    constructor(credential, execution, transport, runtime, calibration, callbacks = {}) {
+    constructor(credential, execution, transport, runtime, calibration, callbacks = {}, measuredRoot) {
       this.credential = credential;
       this.execution = execution;
       this.transport = transport;
       this.runtime = runtime;
       this.calibration = calibration;
       this.callbacks = callbacks;
+      this.measuredRoot = measuredRoot;
     }
     connection;
     streamId = crypto.randomUUID();
@@ -12664,8 +12710,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.runtime.start(async (sample) => {
         if (this.sealed) return;
         const calibrated = sample.valid ? predict(this.calibration.model, sample.yawRadians, sample.pitchRadians) : null;
+        const viewportWidth = globalThis.innerWidth, viewportHeight = globalThis.innerHeight;
+        const rect = this.measuredRoot?.getBoundingClientRect();
+        const clientX = calibrated ? calibrated.x * viewportWidth : null, clientY = calibrated ? calibrated.y * viewportHeight : null;
+        const inside = !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
+        const measuredX = inside ? (clientX - rect.left) / rect.width : null, measuredY = inside ? (clientY - rect.top) / rect.height : null;
+        const quadrant = inside ? `${measuredX >= 0.5 ? 1 : 0}:${measuredY >= 0.5 ? 1 : 0}` : null;
         const sequence = this.sequence++;
-        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: (/* @__PURE__ */ new Date()).toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: calibrated?.zone2x2 ?? null, zone3x3: calibrated?.zone3x3 ?? null });
+        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: (/* @__PURE__ */ new Date()).toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: globalThis.scrollX, scrollY: globalThis.scrollY });
         if (this.queue.length > 500) this.queue.shift();
         onSample?.(sample);
         this.callbacks.onSample?.(sample, calibrated, sequence);
@@ -12840,6 +12892,10 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   function humanizeHostedError(value) {
     const detail = value instanceof Error ? value.message : String(value);
+    if (/already active in another tab or window/i.test(detail))
+      return "\u0426\u0435 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0436\u0435 \u0432\u0456\u0434\u043A\u0440\u0438\u0442\u0435 \u0432 \u0456\u043D\u0448\u0456\u0439 \u0432\u043A\u043B\u0430\u0434\u0446\u0456. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0456\u043D\u0448\u0443 \u0432\u043A\u043B\u0430\u0434\u043A\u0443 \u0456\u0437 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F\u043C \u0442\u0430 \u043E\u043D\u043E\u0432\u0456\u0442\u044C \u0446\u044E \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0443.";
+    if (/does not support the Web Locks API/i.test(detail))
+      return "\u0426\u0435\u0439 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u043F\u0456\u0434\u0442\u0440\u0438\u043C\u0443\u0454 \u0431\u0435\u0437\u043F\u0435\u0447\u043D\u0438\u0439 \u0437\u0430\u043F\u0443\u0441\u043A \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F. \u0412\u0456\u0434\u043A\u0440\u0438\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u0432 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u0456\u0439 \u0432\u0435\u0440\u0441\u0456\u0457 Chrome \u0430\u0431\u043E Edge.";
     if (/camera|notallowed|notreadable|security/i.test(detail))
       return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0438 \u043A\u0430\u043C\u0435\u0440\u0443. \u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0434\u043E\u0437\u0432\u0456\u043B \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437.";
     if (/network|fetch|http|telemetry|flush|seal/i.test(detail))
@@ -12851,9 +12907,270 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
   }
 
+  // src/metric-verification.ts
+  var STATE_SELECTORS = {
+    RequestList: "#request-list",
+    RequestEdit: "#request-edit",
+    TaskCompleted: "#request-completed"
+  };
+  function initializeMetricVerificationInterface(root) {
+    if (!root.classList.contains("metric-interface")) return;
+    const emit = (eventType, detail = {}) => {
+      window.dispatchEvent(new CustomEvent("cognitive-load:metric-event", {
+        detail: { eventType, logicalStateId: root.dataset.logicalStateId, ...detail }
+      }));
+    };
+    const find = (selector) => {
+      const element = root.querySelector(selector);
+      if (!element) throw new Error(`Metric verification element is missing: ${selector}.`);
+      return element;
+    };
+    const showState = (name) => {
+      root.dataset.logicalStateId = name;
+      root.querySelectorAll(".metric-state").forEach((element) => {
+        element.hidden = true;
+      });
+      find(STATE_SELECTORS[name]).hidden = false;
+      emit("state-changed", { logicalStateId: name });
+      if (name === "RequestEdit" && root.dataset.variant === "B") showTab("Priority");
+    };
+    const showTab = (tab) => {
+      root.querySelectorAll("[data-tab-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.tabPanel !== tab;
+      });
+      root.dataset.logicalStateId = `Request${tab}Tab`;
+      emit("state-changed", { logicalStateId: root.dataset.logicalStateId });
+    };
+    root.querySelectorAll("[data-request-tab]").forEach((button) => button.addEventListener("click", () => {
+      const tab = button.dataset.requestTab;
+      if (!tab) return;
+      emit("meaningful-interaction", {
+        actionType: "navigate-tab",
+        valueCategory: tab,
+        relatedElement: "request-tab"
+      });
+      showTab(tab);
+    }));
+    root.querySelectorAll(".request-button").forEach((button) => button.addEventListener("click", () => {
+      const isTarget = button.dataset.request === "A-104";
+      emit("meaningful-interaction", {
+        actionType: "select-request",
+        valueCategory: isTarget ? "target" : "non-target",
+        relatedElement: "request-list-item"
+      });
+      if (!isTarget) {
+        find("#request-message").textContent = "\u0426\u0435 \u043D\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0430 \u0437\u0430\u044F\u0432\u043A\u0430. \u041E\u0431\u0435\u0440\u0456\u0442\u044C A-104.";
+        emit("error", {
+          errorType: "wrong-request",
+          severity: "Minor",
+          weight: 1,
+          relatedElement: "request-list-item",
+          description: "\u041E\u0431\u0440\u0430\u043D\u043E \u043D\u0435\u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u0443 \u0437\u0430\u044F\u0432\u043A\u0443."
+        });
+        return;
+      }
+      find("#request-message").textContent = "";
+      showState("RequestEdit");
+    }));
+    const controls = [
+      ["#request-priority", "set-priority"],
+      ["#request-category", "set-category"],
+      ["#request-review", "set-requires-review"],
+      ["#request-comment", "set-comment"]
+    ];
+    controls.forEach(([selector, actionType]) => find(selector).addEventListener("change", (event) => {
+      const target = event.currentTarget;
+      const valueCategory = selector === "#request-comment" ? "committed-text" : target instanceof HTMLInputElement && target.type === "checkbox" ? String(target.checked) : target.value;
+      emit("meaningful-interaction", { actionType, valueCategory, relatedElement: selector.slice(1) });
+    }));
+    find("#request-back").addEventListener("click", () => {
+      emit("meaningful-interaction", { actionType: "back", relatedElement: "request-back" });
+      showState("RequestList");
+    });
+    find("#request-save").addEventListener("click", () => {
+      emit("meaningful-interaction", { actionType: "save", relatedElement: "request-save" });
+      const valid = find("#request-priority").value === "High" && find("#request-category").value === "Technical" && find("#request-review").checked && find("#request-comment").value === "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0435\u043D\u043E";
+      if (!valid) {
+        find("#save-message").textContent = "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u043F\u0440\u0456\u043E\u0440\u0438\u0442\u0435\u0442, \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0456\u044E, \u043F\u043E\u0437\u043D\u0430\u0447\u043A\u0443 \u0442\u0430 \u043A\u043E\u043C\u0435\u043D\u0442\u0430\u0440.";
+        emit("error", {
+          errorType: "invalid-request-values",
+          severity: "Major",
+          weight: 2,
+          relatedElement: "request-save",
+          description: "\u0421\u043F\u0440\u043E\u0431\u0430 \u0437\u0431\u0435\u0440\u0435\u0433\u0442\u0438 \u043D\u0435\u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u0456 \u0437\u043D\u0430\u0447\u0435\u043D\u043D\u044F."
+        });
+        return;
+      }
+      showState("TaskCompleted");
+      emit("task-completed", { taskSuccess: true });
+    });
+  }
+
+  // src/survey-builder.ts
+  var expectedSurveyState = {
+    title: "\u041E\u0446\u0456\u043D\u043A\u0430 \u0441\u0435\u0440\u0432\u0456\u0441\u0443",
+    priority: "High",
+    durationDays: 7,
+    anonymous: true,
+    status: "Active",
+    questions: [
+      { text: "\u041D\u0430\u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u0432\u0438 \u0437\u0430\u0434\u043E\u0432\u043E\u043B\u0435\u043D\u0456 \u0441\u0435\u0440\u0432\u0456\u0441\u043E\u043C?", type: "Rating", min: 1, max: 5, required: true },
+      { text: "\u0429\u043E \u0432\u0430\u0440\u0442\u043E \u043F\u043E\u043A\u0440\u0430\u0449\u0438\u0442\u0438?", type: "Text", required: false }
+    ]
+  };
+  function classifyRecoveredFinalState(failedSaveActionIndex, successfulSaveActionIndex) {
+    const recoveryActions = Math.max(0, successfulSaveActionIndex - failedSaveActionIndex - 1);
+    return recoveryActions <= 1 ? "Minor" : "Major";
+  }
+  function initializeSurveyBuilder(root) {
+    let significantActionIndex = 0;
+    let failedSaveActionIndex = null;
+    const incorrectSince = /* @__PURE__ */ new Map();
+    const emit = (eventType, detail = {}) => {
+      if (eventType === "meaningful-interaction") significantActionIndex++;
+      window.dispatchEvent(new CustomEvent("cognitive-load:metric-event", {
+        detail: { eventType, logicalStateId: root.dataset.logicalStateId, ...detail }
+      }));
+    };
+    const field = (name) => {
+      const element = root.querySelector(`[data-survey-field="${name}"]`);
+      if (!element) throw new Error(`Missing survey field: ${name}`);
+      return element;
+    };
+    const questions = root.querySelector("[data-questions]");
+    const rows = [];
+    const read = () => ({
+      title: field("title").value.trim(),
+      priority: field("priority").value,
+      durationDays: Number(field("durationDays").value),
+      anonymous: field("anonymous").checked,
+      status: field("status").value,
+      questions: rows.map((row) => {
+        const text = row.querySelector("[data-question-text]").value.trim();
+        const type = row.querySelector("[data-question-type]").value;
+        const required = row.querySelector("[data-question-required]").checked;
+        return type === "Rating" ? {
+          text,
+          type,
+          min: Number(row.querySelector("[data-rating-min]").value),
+          max: Number(row.querySelector("[data-rating-max]").value),
+          required
+        } : { text, type, required };
+      })
+    });
+    const setState = (state) => {
+      if (root.dataset.logicalStateId === state) return;
+      root.dataset.logicalStateId = state;
+      root.querySelectorAll("[data-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.panel !== state;
+      });
+      emit("state-changed", { logicalStateId: state });
+    };
+    const correction = (key, correct) => {
+      if (!correct && !incorrectSince.has(key)) incorrectSince.set(key, significantActionIndex);
+      if (correct && incorrectSince.has(key)) {
+        const gap = significantActionIndex - incorrectSince.get(key);
+        incorrectSince.delete(key);
+        emit("error", {
+          errorType: "corrected-value",
+          severity: gap > 1 ? "Major" : "Minor",
+          description: gap > 1 ? "A prior incorrect setting required later correction." : "An incorrect setting was immediately corrected."
+        });
+      }
+    };
+    root.querySelectorAll("[data-section]").forEach((button) => button.addEventListener("click", () => {
+      if (root.dataset.logicalStateId === button.dataset.section) return;
+      emit("meaningful-interaction", { actionType: "navigate-section", valueCategory: button.dataset.section });
+      setState(button.dataset.section);
+    }));
+    const actionNames = {
+      title: "set-title",
+      priority: "set-priority",
+      durationDays: "set-duration",
+      anonymous: "set-anonymous",
+      status: "set-status"
+    };
+    root.querySelectorAll("[data-survey-field]").forEach((input) => input.addEventListener("change", () => {
+      emit("meaningful-interaction", {
+        actionType: actionNames[input.dataset.surveyField],
+        valueCategory: input instanceof HTMLInputElement && input.type === "checkbox" ? String(input.checked) : "changed"
+      });
+      const name = input.dataset.surveyField;
+      const actual = input instanceof HTMLInputElement && input.type === "checkbox" ? input.checked : name === "durationDays" ? Number(input.value) : input.value.trim();
+      correction(name, actual === expectedSurveyState[name]);
+    }));
+    root.querySelector("[data-add-question]").addEventListener("click", () => {
+      const index = rows.length + 1;
+      const row = document.createElement("div");
+      row.className = "survey-question";
+      row.innerHTML = `<h4>\u041F\u0438\u0442\u0430\u043D\u043D\u044F ${index}</h4><label>\u0422\u0435\u043A\u0441\u0442 \u043F\u0438\u0442\u0430\u043D\u043D\u044F <input data-question-text type="text"></label>
+            <label>\u0422\u0438\u043F <select data-question-type><option value="Text">\u0422\u0435\u043A\u0441\u0442</option><option value="Rating">\u0428\u043A\u0430\u043B\u0430</option></select></label>
+            <div data-rating-options hidden><label>\u041C\u0456\u043D\u0456\u043C\u0443\u043C <input data-rating-min type="number" value="1"></label>
+            <label>\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C <input data-rating-max type="number" value="5"></label></div>
+            <label><input data-question-required type="checkbox"> \u041E\u0431\u043E\u0432\u2019\u044F\u0437\u043A\u043E\u0432\u0435 \u043F\u0438\u0442\u0430\u043D\u043D\u044F</label>
+            <button type="button" data-remove-question class="button button-secondary">\u0412\u0438\u0434\u0430\u043B\u0438\u0442\u0438</button>`;
+      questions.append(row);
+      rows.push(row);
+      emit("meaningful-interaction", { actionType: "add-question", valueCategory: "question" });
+      setState(root.dataset.variant === "B" ? "QuestionsList" : "QuestionEditor");
+      const bind = (selector, actionType) => row.querySelector(selector).addEventListener("change", () => {
+        if (actionType === "set-question-type")
+          row.querySelector("[data-rating-options]").hidden = row.querySelector("[data-question-type]").value !== "Rating";
+        emit("meaningful-interaction", { actionType, valueCategory: "changed" });
+        const expected = expectedSurveyState.questions[rows.indexOf(row)];
+        if (!expected) return;
+        const input = row.querySelector(selector);
+        const actual = input instanceof HTMLInputElement && input.type === "checkbox" ? input.checked : input instanceof HTMLInputElement && input.type === "number" ? Number(input.value) : input.value.trim();
+        const key = actionType === "set-question-text" ? "text" : actionType === "set-question-type" ? "type" : actionType === "set-question-required" ? "required" : actionType === "set-rating-min" ? "min" : "max";
+        correction(`question-${rows.indexOf(row)}-${key}`, actual === expected[key]);
+      });
+      bind("[data-question-text]", "set-question-text");
+      bind("[data-question-type]", "set-question-type");
+      bind("[data-rating-min]", "set-rating-min");
+      bind("[data-rating-max]", "set-rating-max");
+      bind("[data-question-required]", "set-question-required");
+      row.querySelector("[data-remove-question]").addEventListener("click", () => {
+        rows.splice(rows.indexOf(row), 1);
+        row.remove();
+        emit("meaningful-interaction", { actionType: "remove-question", valueCategory: "question" });
+        setState("QuestionsList");
+      });
+    });
+    root.querySelector("[data-survey-save]").addEventListener("click", () => {
+      const state = read();
+      const success = JSON.stringify(state) === JSON.stringify(expectedSurveyState);
+      emit("meaningful-interaction", { actionType: "save", valueCategory: "survey" });
+      if (!success && failedSaveActionIndex === null) failedSaveActionIndex = significantActionIndex;
+      if (success && failedSaveActionIndex !== null) {
+        const severity = classifyRecoveredFinalState(failedSaveActionIndex, significantActionIndex);
+        emit("error", {
+          severity,
+          errorType: "recovered-final-state",
+          description: severity === "Minor" ? "An incorrect save was corrected immediately." : "An incorrect save required multiple recovery actions."
+        });
+        failedSaveActionIndex = null;
+      }
+      root.querySelector("[data-survey-message]").textContent = success ? "\u0410\u043D\u043A\u0435\u0442\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E. \u0417\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E." : "\u0410\u043D\u043A\u0435\u0442\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E, \u0430\u043B\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043D\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0454 \u0443\u043C\u043E\u0432\u0430\u043C \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F.";
+      emit("task-completed", { taskSuccess: success, finalState: state });
+    });
+    return read;
+  }
+
+  // src/semantic-event.ts
+  function splitSemanticEvent(detail) {
+    const { eventType, finalState, ...telemetryPayload } = detail;
+    return { eventType: String(eventType), finalState, telemetryPayload };
+  }
+
   // src/hosted-runner.ts
   var host = document.querySelector("#hosted-runner");
-  if (host) void run(host);
+  if (host) {
+    const metricRoot = document.querySelector("#interface-root.metric-interface");
+    if (metricRoot) initializeMetricVerificationInterface(metricRoot);
+    const surveyRoot = document.querySelector("#interface-root.survey-builder");
+    if (surveyRoot) initializeSurveyBuilder(surveyRoot);
+    void run(host);
+  }
   async function run(container) {
     const apiBaseUrl = requiredData(container, "apiBaseUrl").replace(/\/$/, "");
     const executionId = requiredData(container, "executionId");
@@ -12884,12 +13201,15 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       if (execution.deliveryMode !== "Hosted" || !execution.hostedTemplateKey)
         throw new Error("This execution is not a Hosted interface.");
       const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics);
+      await waitForMeasuredTaskStart();
+      const activeTask = execution.tasks.find((task) => task.status === 2) ?? execution.tasks.find((task) => task.status === 1);
+      if (!activeTask) throw new Error("No task is available for this interface execution.");
       const adapter = new HostedTelemetryAdapter(
         credential,
         execution,
         interactionRoot,
         interactionRoot,
-        new HostedIndexedDbOutbox(executionId),
+        new HostedIndexedDbOutbox(executionId, activeTask.executionId),
         transport,
         {
           onStatus: (value) => {
@@ -12909,17 +13229,52 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         onStatus: (state, streamId) => diagnostics.gazeStream(state, streamId),
         onSample: (sample, calibrated, sequence) => diagnostics.gazeSample(sample, calibrated, sequence, gazeSetup.runtime.stats),
         onBatch: (accepted, duplicates) => diagnostics.batch("gaze", accepted, duplicates)
-      }) : null;
+      }, interactionRoot) : null;
       if (gazeAdapter) await gazeAdapter.prepare();
       await adapter.start();
+      if (activeTask.status === 1) {
+        await transport.transitionTask(credential, execution.executionId, activeTask.executionId, "start");
+        activeTask.status = 2;
+      }
       gazeAdapter?.start();
+      await adapter.captureSemantic("task-started", { logicalStateId: interactionRoot.getAttribute("data-logical-state-id") ?? void 0 });
       container.hidden = false;
-      finishButton.disabled = false;
+      const requiresSuccess = interactionRoot.getAttribute("data-requires-success") === "true";
+      let taskSucceeded = !requiresSuccess;
+      let savedFinalState;
+      finishButton.disabled = requiresSuccess;
       replayButton.disabled = false;
       message.textContent = "Hosted capture is active. Complete the task, then finish this interface.";
       message.textContent = "\u0412\u0438\u043A\u043E\u043D\u0430\u0439\u0442\u0435 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432 \u0442\u0435\u0441\u0442\u043E\u0432\u043E\u043C\u0443 \u0456\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0456. \u041F\u0456\u0441\u043B\u044F \u0446\u044C\u043E\u0433\u043E \u043D\u0430\u0442\u0438\u0441\u043D\u0456\u0442\u044C \xAB\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F\xBB.";
       diagnostics.lifecycle("capturing");
       diagnostics.log("Browser tracker started");
+      const semanticHandler = (raw) => {
+        const detail = raw.detail;
+        if (!detail || typeof detail.eventType !== "string") return;
+        const { eventType, finalState, telemetryPayload } = splitSemanticEvent(detail);
+        if (eventType === "task-completed") {
+          taskSucceeded = detail.taskSuccess !== false;
+          savedFinalState = finalState;
+          finishButton.disabled = false;
+          message.textContent = taskSucceeded ? "\u0417\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E \u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u043E. \u041D\u0430\u0442\u0438\u0441\u043D\u0456\u0442\u044C \xAB\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F\xBB." : "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E, \u0430\u043B\u0435 \u0432\u0456\u043D \u043D\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0454 \u0443\u043C\u043E\u0432\u0430\u043C. \u041C\u043E\u0436\u043D\u0430 \u0432\u0438\u043F\u0440\u0430\u0432\u0438\u0442\u0438 \u0430\u043D\u043A\u0435\u0442\u0443 \u0430\u0431\u043E \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F.";
+        }
+        void adapter.captureSemantic(eventType, telemetryPayload);
+      };
+      const focusLost = () => void adapter.captureSemantic("focus-lost", { focusState: "out-of-app" });
+      const focusRestored = () => void adapter.captureSemantic("focus-restored", { focusState: "in-app" });
+      const visibilityChanged = () => void adapter.captureSemantic("visibility-changed", { visibilityState: document.visibilityState });
+      window.addEventListener("cognitive-load:metric-event", semanticHandler);
+      window.addEventListener("blur", focusLost);
+      window.addEventListener("focus", focusRestored);
+      document.addEventListener("visibilitychange", visibilityChanged);
+      const initialState = interactionRoot.getAttribute("data-logical-state-id");
+      if (initialState) await adapter.captureSemantic("state-changed", { logicalStateId: initialState });
+      const removeMetricListeners = () => {
+        window.removeEventListener("cognitive-load:metric-event", semanticHandler);
+        window.removeEventListener("blur", focusLost);
+        window.removeEventListener("focus", focusRestored);
+        document.removeEventListener("visibilitychange", visibilityChanged);
+      };
       replayButton.addEventListener("click", async () => {
         replayButton.disabled = true;
         try {
@@ -12940,9 +13295,22 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         message.textContent = "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0438\u2026 \u041D\u0435 \u0437\u0430\u043A\u0440\u0438\u0432\u0430\u0439\u0442\u0435 \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0443.";
         diagnostics.lifecycle("stopping");
         try {
-          await finishTasks(transport, credential, execution);
+          if (requiresSuccess && !taskSucceeded && !savedFinalState) {
+            message.textContent = "\u0421\u043F\u043E\u0447\u0430\u0442\u043A\u0443 \u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u043E \u0432\u0438\u043A\u043E\u043D\u0430\u0439\u0442\u0435 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0435 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F.";
+            setButtonLoading(finishButton, false, "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F", "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E\u2026");
+            return;
+          }
+          removeMetricListeners();
           await adapter.stopFlushSeal();
           if (gazeAdapter) await gazeAdapter.stopFlushSeal();
+          await finishTasks(transport, credential, execution, taskSucceeded || savedFinalState !== void 0, savedFinalState);
+          if (plan.requiresPostTaskAssessment && (taskSucceeded || savedFinalState !== void 0)) {
+            lease?.release();
+            lease = null;
+            message.textContent = "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0438 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E. \u0412\u0456\u0434\u043A\u0440\u0438\u0432\u0430\u0454\u043C\u043E \u043A\u043E\u0440\u043E\u0442\u043A\u0443 \u0430\u043D\u043A\u0435\u0442\u0443 \u043F\u0456\u0441\u043B\u044F \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F\u2026";
+            location.assign(`/assessment/${activeTask.executionId}`);
+            return;
+          }
           const completedPlan = await adapter.completeExecution();
           if (completedPlan.interfaces.every((item) => item.status >= 3)) await transport.completeSession(credential);
           lease?.release();
@@ -12961,6 +13329,13 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       diagnostics.log(`Runner error: ${error instanceof Error ? error.message : error}`);
       showError(message, error);
     }
+  }
+  async function waitForMeasuredTaskStart() {
+    const intro = requiredElement("#task-intro");
+    const start = requiredElement("#start-measured-task");
+    intro.hidden = false;
+    await new Promise((resolve) => start.addEventListener("click", () => resolve(), { once: true }));
+    intro.hidden = true;
   }
   async function setupGaze(container, policy, diagnostics) {
     const decision = gazePolicyDecision(policy);
@@ -13066,15 +13441,15 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     const value = await response.json();
     return { sessionId: value.sessionId, token: value.sessionAccessToken, expiresAt: value.expiresAt };
   }
-  async function finishTasks(transport, credential, execution) {
+  async function finishTasks(transport, credential, execution, succeeded = true, finalState) {
     for (const task of execution.tasks) {
       if (task.status === 1) {
         await transport.transitionTask(credential, execution.executionId, task.executionId, "start");
         task.status = 2;
       }
       if (task.status === 2) {
-        await transport.transitionTask(credential, execution.executionId, task.executionId, "complete");
-        task.status = 3;
+        await transport.transitionTask(credential, execution.executionId, task.executionId, succeeded ? "complete" : "fail", finalState);
+        task.status = succeeded ? 3 : 4;
       }
     }
   }

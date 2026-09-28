@@ -17,6 +17,7 @@ export interface SessionCredential {
 export interface SessionTask {
     executionId: string;
     title: string;
+    instructions?: string;
     status: number;
 }
 
@@ -36,6 +37,7 @@ export interface SessionPlan {
     gazeTrackingPolicy: "Disabled" | "Optional" | "Required";
     status: number;
     interfaces: SessionInterface[];
+    requiresPostTaskAssessment?: boolean;
 }
 
 export interface TelemetryStreamView {
@@ -67,6 +69,7 @@ export interface HostedBrowserItem {
     eventType: string;
     schemaVersion: 1;
     payload: Record<string, unknown>;
+    sessionTaskExecutionId?: string;
 }
 
 export interface HostedEpoch {

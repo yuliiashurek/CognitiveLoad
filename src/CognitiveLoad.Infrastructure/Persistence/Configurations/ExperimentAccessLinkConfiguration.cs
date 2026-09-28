@@ -31,6 +31,8 @@ internal sealed class ExperimentAccessLinkConfiguration
         builder.Property(entity => entity.ExperimentId)
             .HasColumnName("experiment_id")
             .IsRequired();
+        builder.Property(entity => entity.IsVerification).HasColumnName("is_verification")
+            .HasDefaultValue(false).IsRequired();
         builder.Property(entity => entity.TokenHash)
             .HasColumnName("token_hash")
             .HasColumnType("bytea")

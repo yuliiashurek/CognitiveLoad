@@ -161,6 +161,7 @@ public sealed class BrowserTelemetryEvent
 {
     public Guid Id { get; init; }
     public Guid TelemetryStreamId { get; init; }
+    public Guid? SessionTaskExecutionId { get; init; }
     public ProducerType ProducerType { get; init; } = ProducerType.Browser;
     public long SequenceNumber { get; init; }
     public Guid ClockEpochId { get; init; }
@@ -201,6 +202,7 @@ public sealed class GazeSample
     public Guid Id { get; init; }
     public Guid TelemetryStreamId { get; init; }
     public Guid SessionId { get; init; }
+    public Guid? SessionTaskExecutionId { get; init; }
     public ProducerType ProducerType { get; init; } = ProducerType.EyeTracking;
     public long SequenceNumber { get; init; }
     public Guid ClockEpochId { get; init; }
@@ -220,5 +222,12 @@ public sealed class GazeSample
     public bool? CalibratedIsValid { get; init; }
     public string? Zone2x2 { get; init; }
     public string? Zone3x3 { get; init; }
+    public double? MeasuredXNormalized { get; init; }
+    public double? MeasuredYNormalized { get; init; }
+    public bool? IsInsideMeasuredArea { get; init; }
+    public int? ViewportWidth { get; init; }
+    public int? ViewportHeight { get; init; }
+    public double? ScrollX { get; init; }
+    public double? ScrollY { get; init; }
     public string ContentHash { get; init; } = "";
 }

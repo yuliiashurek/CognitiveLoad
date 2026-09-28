@@ -8,6 +8,8 @@ interface GazeItem {
     gazePitchRadians: number|null; faceConfidence: number|null; rawIsValid: boolean; invalidReason: string|null;
     inferenceLatencyMs: number; calibrationRunId: string|null; screenXNormalized: number|null; screenYNormalized: number|null;
     calibratedIsValid: boolean|null; zone2x2: string|null; zone3x3: string|null;
+    sessionTaskExecutionId?: string; measuredXNormalized:number|null; measuredYNormalized:number|null;
+    isInsideMeasuredArea:boolean|null; viewportWidth:number; viewportHeight:number; scrollX:number; scrollY:number;
 }
 
 export interface BrowserCalibration {
@@ -42,7 +44,8 @@ export class HostedGazeAdapter {
 
     public constructor(private readonly credential:SessionCredential, private readonly execution:SessionInterface,
         private readonly transport:GazeTransport, private readonly runtime:GazeRuntime,
-        private readonly calibration:BrowserCalibration, private readonly callbacks:GazeAdapterCallbacks={}) {}
+        private readonly calibration:BrowserCalibration, private readonly callbacks:GazeAdapterCallbacks={},
+        private readonly measuredRoot?:Element) {}
 
     public async prepare():Promise<void>{
         this.callbacks.onStatus?.("preparing");
@@ -65,8 +68,14 @@ export class HostedGazeAdapter {
 
     public start(onSample?:(sample:RawGazeObservation)=>void):void{
         this.runtime.start(async sample=>{ if(this.sealed)return; const calibrated=sample.valid?predict(this.calibration.model,sample.yawRadians!,sample.pitchRadians!):null;
+            const viewportWidth=globalThis.innerWidth,viewportHeight=globalThis.innerHeight;
+            const rect=this.measuredRoot?.getBoundingClientRect();
+            const clientX=calibrated?calibrated.x*viewportWidth:null,clientY=calibrated?calibrated.y*viewportHeight:null;
+            const inside=!!(rect&&clientX!==null&&clientY!==null&&rect.width>0&&rect.height>0&&clientX>=rect.left&&clientX<=rect.right&&clientY>=rect.top&&clientY<=rect.bottom);
+            const measuredX=inside?(clientX!-rect!.left)/rect!.width:null,measuredY=inside?(clientY!-rect!.top)/rect!.height:null;
+            const quadrant=inside?`${measuredX!>=.5?1:0}:${measuredY!>=.5?1:0}`:null;
             const sequence=this.sequence++;
-            this.queue.push({id:crypto.randomUUID(),sequenceNumber:sequence,clockEpochId:this.epochId,clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:Math.round(performance.now()*1000),frameSequenceNumber:this.frameSequence++,gazeYawRadians:sample.yawRadians,gazePitchRadians:sample.pitchRadians,faceConfidence:sample.faceConfidence,rawIsValid:sample.valid,invalidReason:sample.invalidReason??null,inferenceLatencyMs:sample.inferenceLatencyMs,calibrationRunId:sample.valid?this.calibration.id:null,screenXNormalized:calibrated?.x??null,screenYNormalized:calibrated?.y??null,calibratedIsValid:sample.valid?true:null,zone2x2:calibrated?.zone2x2??null,zone3x3:calibrated?.zone3x3??null});
+            this.queue.push({id:crypto.randomUUID(),sequenceNumber:sequence,clockEpochId:this.epochId,clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:Math.round(performance.now()*1000),frameSequenceNumber:this.frameSequence++,gazeYawRadians:sample.yawRadians,gazePitchRadians:sample.pitchRadians,faceConfidence:sample.faceConfidence,rawIsValid:sample.valid,invalidReason:sample.invalidReason??null,inferenceLatencyMs:sample.inferenceLatencyMs,calibrationRunId:sample.valid?this.calibration.id:null,screenXNormalized:calibrated?.x??null,screenYNormalized:calibrated?.y??null,calibratedIsValid:sample.valid?true:null,zone2x2:quadrant,zone3x3:null,sessionTaskExecutionId:this.execution.tasks.find(task=>task.status===2)?.executionId??this.execution.tasks[0]?.executionId,measuredXNormalized:measuredX,measuredYNormalized:measuredY,isInsideMeasuredArea:sample.valid?inside:null,viewportWidth,viewportHeight,scrollX:globalThis.scrollX,scrollY:globalThis.scrollY});
             if(this.queue.length>500)this.queue.shift(); onSample?.(sample); this.callbacks.onSample?.(sample,calibrated,sequence); if(this.queue.length>=25)await this.flush(); });
         this.callbacks.onStatus?.("capturing",this.connection?.producerStreamId);
         this.timer=globalThis.setInterval(()=>void this.flush(),1000);

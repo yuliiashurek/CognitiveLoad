@@ -1,0 +1,22 @@
+@page "/assessment/{taskExecutionId:guid}"
+@model CognitiveLoad.ParticipantWeb.Pages.AssessmentModel
+@{ ViewData["Title"] = "Оцінка після завдання"; }
+<section class="flow-card journey-card">
+    <div class="step-label">Після завдання</div>
+    <h1>Оцініть виконане завдання</h1>
+    <p>@Model.TaskTitle</p>
+    <p>Оберіть число від 0 до 100 для кожної шкали. Це ваша суб’єктивна оцінка; правильних відповідей немає. Вона не є автоматичною метрикою.</p>
+    <p><strong>0</strong> = низька вимога/зусилля/розчарування; <strong>100</strong> = висока. Для результативності окремо: <strong>0</strong> = дуже добре, <strong>100</strong> = дуже погано. Значення не перевертаються під час розрахунку.</p>
+    @if (Model.Error is not null) { <div class="notice notice-error">@Model.Error</div> }
+    <form method="post" class="assessment-form">
+        <input type="hidden" asp-for="TaskExecutionId" />
+        <div asp-validation-summary="All" class="notice notice-error"></div>
+        <label>Розумове навантаження — Mental Demand <input asp-for="Answers.MentalDemand" type="number" min="0" max="100" required /></label>
+        <label>Фізичне навантаження — Physical Demand <input asp-for="Answers.PhysicalDemand" type="number" min="0" max="100" required /></label>
+        <label>Часовий тиск — Temporal Demand <input asp-for="Answers.TemporalDemand" type="number" min="0" max="100" required /></label>
+        <label>Результативність — Performance (0 = дуже добре, 100 = дуже погано) <input asp-for="Answers.Performance" type="number" min="0" max="100" required /></label>
+        <label>Зусилля — Effort <input asp-for="Answers.Effort" type="number" min="0" max="100" required /></label>
+        <label>Розчарування — Frustration <input asp-for="Answers.Frustration" type="number" min="0" max="100" required /></label>
+        <button class="button button-primary" type="submit">Зберегти оцінку й продовжити</button>
+    </form>
+</section>

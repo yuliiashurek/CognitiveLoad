@@ -79,6 +79,8 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.MapAdminExperimentEndpoints();
 app.MapParticipantSessionEndpoints();
 app.MapTelemetryEndpoints();
+app.MapMetricsEndpoints();
+app.MapExperimentDatasetEndpoints();
 
 app.Run();
 
