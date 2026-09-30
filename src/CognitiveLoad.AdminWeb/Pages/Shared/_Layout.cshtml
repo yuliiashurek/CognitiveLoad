@@ -1,52 +1,31 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="uk">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - CognitiveLoad.AdminWeb</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · CognitiveLoad Admin</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/CognitiveLoad.AdminWeb.styles.css" asp-append-version="true" />
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container">
-                <a class="navbar-brand" asp-area="" asp-page="/Index">CognitiveLoad.AdminWeb</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
+<body class="admin-shell">
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Основна навігація">
+        <a class="admin-brand" asp-page="/Index" aria-label="CognitiveLoad Admin"><span class="brand-symbol">CL</span><span><strong>CognitiveLoad</strong><small>Research Admin</small></span></a>
+        <nav class="admin-navigation">
+            <a asp-page="/Index" asp-fragment="experiments"><span aria-hidden="true">⌂</span> Експерименти</a>
+            <a asp-page="/Index" asp-fragment="create-pilot"><span aria-hidden="true">＋</span> Новий пілот</a>
+            <a asp-page="/Index" asp-fragment="recent-results"><span aria-hidden="true">▤</span> Останні результати</a>
         </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+        <div class="sidebar-note"><strong>Локальне середовище</strong><span>Дані зберігаються у PostgreSQL</span></div>
+    </aside>
+    <div id="admin-scrim" class="admin-scrim" hidden></div>
+    <div class="admin-workspace">
+        <header class="admin-topbar">
+            <button id="admin-menu-toggle" class="menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Відкрити меню"><span></span><span></span><span></span></button>
+            <div><strong>@ViewData["Title"]</strong><small>Керування дослідженням</small></div>
+            <a class="topbar-action" asp-page="/Index" asp-fragment="create-pilot">Створити експеримент</a>
+        </header>
+        <main class="admin-content" role="main">@RenderBody()</main>
     </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - CognitiveLoad.AdminWeb - <a asp-area="" asp-page="/Privacy">Privacy</a>
-        </div>
-    </footer>
-
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

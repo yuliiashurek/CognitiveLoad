@@ -22,6 +22,9 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
     [BindProperty]
     public DemoExperimentInput Demo { get; set; } = new();
 
+    [BindProperty]
+    public SurveyPilotExperimentInput SurveyPilot { get; set; } = new();
+
     public async Task OnGetAsync(CancellationToken cancellationToken) =>
         await LoadTemplatesAsync(cancellationToken);
 
@@ -29,6 +32,7 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
     {
         await LoadTemplatesAsync(cancellationToken);
         RemoveModelState(nameof(Demo));
+        RemoveModelState(nameof(SurveyPilot));
         if (!ModelState.IsValid) return Page();
 
         var body = new
@@ -207,16 +211,22 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
     {
         await LoadTemplatesAsync(ct);
         ModelState.Clear();
+        if (string.IsNullOrWhiteSpace(SurveyPilot.Title))
+            ModelState.AddModelError("SurveyPilot.Title", "Вкажіть назву експерименту.");
+        if (string.IsNullOrWhiteSpace(SurveyPilot.Instructions))
+            ModelState.AddModelError("SurveyPilot.Instructions", "Вкажіть текст завдання для учасника.");
+        if (!new[] { "Disabled", "Optional", "Required" }.Contains(SurveyPilot.GazePolicy, StringComparer.Ordinal))
+            ModelState.AddModelError("SurveyPilot.GazePolicy", "Оберіть коректну політику відстеження погляду.");
+        if (!ModelState.IsValid) return Page();
         var client = clients.CreateClient("CognitiveLoadApi");
-        const string instructions = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді — анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
         const string expected = "{\"title\":\"Оцінка сервісу\",\"priority\":\"High\",\"durationDays\":7,\"anonymous\":true,\"status\":\"Active\",\"questions\":[{\"text\":\"Наскільки ви задоволені сервісом?\",\"type\":\"Rating\",\"min\":1,\"max\":5,\"required\":true},{\"text\":\"Що варто покращити?\",\"type\":\"Text\",\"required\":false}]}";
         try
         {
             var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new {
-                Title = "Пілот A/B — Конструктор анкет", Description = "Два варіанти одного завдання з окремими еталонними проходженнями.",
+                SurveyPilot.Title, Description = "Два варіанти одного завдання з окремими еталонними проходженнями.",
                 IsPilot = true, RequiresPostTaskAssessment = true
             }, ct);
-            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = "Required" }, ct);
+            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = SurveyPilot.GazePolicy }, ct);
             foreach (var variant in new[] { (Code: "A", Key: "survey-builder-a-v1", Order: 1), (Code: "B", Key: "survey-builder-b-v1", Order: 2) })
             {
                 var updated = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces", new {
@@ -227,7 +237,7 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
                 var interfaceId = updated.Interfaces.Single(item => !experiment.Interfaces.Any(previous => previous.Id == item.Id)).Id;
                 experiment = updated;
                 await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new {
-                    Title = "Створіть анкету «Оцінка сервісу»", Instructions = instructions,
+                    Title = "Створіть анкету «Оцінка сервісу»", SurveyPilot.Instructions,
                     TaskKey = "survey-service-rating-v1", DefaultPresentationOrder = 1, CompletionMode = 1,
                     InactivityThresholdMs = 2000, ReferenceStateRouteJson = "[\"GeneralSettings\",\"QuestionsList\",\"QuestionEditor\",\"AdvancedSettings\",\"Preview\"]",
                     ExpectedResultJson = expected, MetricAlgorithmVersion = "1.0"
@@ -270,6 +280,15 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
         RecentMetrics = await client.GetFromJsonAsync<MetricsReviewSummaryView[]>("api/admin/metrics/recent?limit=20", cancellationToken) ?? [];
         Experiments = await client.GetFromJsonAsync<ExperimentListItem[]>("api/admin/experiments", cancellationToken) ?? [];
     }
+
+    public string StatusName(int status) => status switch
+    {
+        1 => "Чернетка",
+        2 => "Опублікований",
+        3 => "Закритий",
+        4 => "Архівний",
+        _ => "Невідомий"
+    };
 }
 
 public sealed class AddInterfaceInput
@@ -307,6 +326,12 @@ public sealed class DemoExperimentInput
 {
     [Required, StringLength(300)] public string Title { get; set; } = "Дослідження взаємодії з вебінтерфейсом";
     [StringLength(4000)] public string? Description { get; set; } = "Виконайте коротке завдання, поки система фіксує privacy-safe взаємодії та приблизний напрямок погляду.";
+    [Required] public string GazePolicy { get; set; } = "Required";
+}
+public sealed class SurveyPilotExperimentInput
+{
+    [Required, StringLength(300)] public string Title { get; set; } = "Пілот A/B — Конструктор анкет";
+    [Required, StringLength(4000)] public string Instructions { get; set; } = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді — анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
     [Required] public string GazePolicy { get; set; } = "Required";
 }
 public sealed record ExperimentSetupView(Guid Id, IReadOnlyList<InterfaceSetupView> Interfaces);

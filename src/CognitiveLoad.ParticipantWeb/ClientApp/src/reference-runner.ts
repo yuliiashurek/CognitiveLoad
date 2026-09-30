@@ -11,6 +11,7 @@ async function startReference(container: HTMLElement): Promise<void> {
     const summary = document.querySelector<HTMLElement>("#reference-summary")!;
     const record = document.querySelector<HTMLButtonElement>("#record-reference")!;
     const confirm = document.querySelector<HTMLButtonElement>("#confirm-reference")!;
+    const next = document.querySelector<HTMLAnchorElement>("#reference-next")!;
     const actions: string[] = [];
     const navigation: string[] = [root.dataset.logicalStateId ?? "GeneralSettings"];
     const trajectory: Array<{ x: number; y: number; normalizedX: number; normalizedY: number;
@@ -78,8 +79,9 @@ async function startReference(container: HTMLElement): Promise<void> {
         if (!referenceId) return;
         confirm.disabled = true;
         const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST" });
-        status.textContent = response.ok ? "Еталон підтверджено. Варіант готовий до pilot run."
+        status.textContent = response.ok ? "Еталон підтверджено. Можна переходити до наступного кроку."
             : `Не вдалося підтвердити еталон: HTTP ${response.status}`;
-        if (!response.ok) confirm.disabled = false;
+        if (response.ok) next.hidden = false;
+        else confirm.disabled = false;
     });
 }

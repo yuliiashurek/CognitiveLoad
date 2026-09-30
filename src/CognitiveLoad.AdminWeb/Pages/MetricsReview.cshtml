@@ -1,7 +1,7 @@
 @page
 @model CognitiveLoad.AdminWeb.Pages.MetricsReviewModel
 @{ ViewData["Title"] = "Metrics Review"; var r = Model.Review; }
-<main class="admin-page"><header class="page-heading"><p class="eyebrow">Developer verification</p><h1>Metrics Review</h1><p><a href="/">← До Admin</a></p></header>
+<main class="admin-page"><div class="breadcrumbs"><a href="/">Експерименти</a><span>›</span><span>Деталі метрик</span></div><header class="page-heading"><div><p class="eyebrow">Перевірка розрахунків</p><h1>Деталі метрик</h1><p>Raw inputs, формули та отримані значення для одного виконання.</p></div><a class="btn btn-secondary" href="/">До експериментів</a></header>
 @if (Model.Error is not null) { <div class="notice error">@Model.Error</div> }
 @if (r is not null) {
 <section class="admin-card"><h2>1. Execution</h2><dl class="review-grid"><dt>Session</dt><dd>@r.Execution.SessionId</dd><dt>Participant</dt><dd>@r.Execution.ParticipantCode</dd><dt>Experiment</dt><dd>@r.Execution.Experiment</dd><dt>Task</dt><dd>@r.Execution.Task</dd><dt>Started / Finished</dt><dd>@r.Execution.StartedAt → @r.Execution.FinishedAt</dd><dt>Task success</dt><dd>@r.Execution.TaskSuccess</dd><dt>Technical status</dt><dd>@r.Execution.TechnicalStatus</dd></dl></section>

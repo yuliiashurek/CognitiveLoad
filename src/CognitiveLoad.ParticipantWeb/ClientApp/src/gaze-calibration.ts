@@ -39,7 +39,8 @@ export class CalibrationController {
             for(const [x,y] of VALIDATION_POINTS){ this.place(x,y); await wait(500); this.samples=[]; await wait(1600); const captured=this.samples; this.samples=null; if(evaluatePoint(captured).validCount>=5)validation.push(aggregatePoint(x,y,captured)); }
             const metrics=validationError(model,validation);
             if(validation.length<3||metrics.p95>.65)throw new CalibrationQualityError(`validation: ${validation.length}/5 points; p95=${Number.isFinite(metrics.p95)?metrics.p95.toFixed(3):"n/a"}`);
-            return {id:crypto.randomUUID(),model,viewportWidth:innerWidth,viewportHeight:innerHeight,fullscreen:document.fullscreenElement===this.overlay,
+            return {id:crypto.randomUUID(),clientCreatedAt:new Date().toISOString(),devicePixelRatio:globalThis.devicePixelRatio??1,
+                model,viewportWidth:innerWidth,viewportHeight:innerHeight,fullscreen:document.fullscreenElement===this.overlay,
                 quality:{schemaVersion:1,calibrationPoints:9,validationPoints:validation.length,rejectedMeasurements:rejected,repeatedMeasurements:repeats,
                     meanNormalizedError:metrics.mean,medianNormalizedError:metrics.median,p95NormalizedError:metrics.p95}};
         }finally{

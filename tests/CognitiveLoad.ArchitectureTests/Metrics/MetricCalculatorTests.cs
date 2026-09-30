@@ -44,14 +44,29 @@ public sealed class MetricCalculatorTests
             [true, true, true, true, true, true, true, true, false, false]));
 
     [Fact]
-    public void Inactivity_uses_only_gaps_strictly_above_threshold()
+    public void Inactivity_uses_only_the_part_of_each_gap_strictly_above_threshold()
     {
         var exactly = CalculateWithActions(40, 3);
-        Assert.DoesNotContain(exactly.InactivityIntervals, x => x.DurationMs == 3000);
+        Assert.DoesNotContain(exactly.InactivityIntervals, x => x.FinishedAt == Start.AddSeconds(3));
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(40), true, false,
             new(1, 1, 3000, false),
             [new(Start.AddSeconds(5), "meaningful-interaction"), new(Start.AddSeconds(8.5), "meaningful-interaction")], [], []));
-        Assert.Contains(result.InactivityIntervals, x => x.DurationMs == 3500);
+        Assert.Contains(result.InactivityIntervals, x => x.StartedAt == Start.AddSeconds(8)
+            && x.FinishedAt == Start.AddSeconds(8.5) && x.DurationMs == 500);
+    }
+
+    [Theory]
+    [InlineData(1500, 0)]
+    [InlineData(2000, 0)]
+    [InlineData(2200, 200)]
+    [InlineData(5000, 3000)]
+    public void Inactivity_gap_boundary_cases_count_only_threshold_excess(int gapMs, int expectedMs)
+    {
+        var result = _calculator.Calculate(new(Start, Start.AddMilliseconds(gapMs), true, false,
+            new(1, 1, 2000, false), [], [], []));
+
+        Assert.Equal(expectedMs, result.InactivityIntervals.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs));
+        Assert.Equal(gapMs == 0 ? null : (double)expectedMs / gapMs, result.InactivityRatio);
     }
 
     [Fact]
@@ -115,15 +130,15 @@ public sealed class MetricCalculatorTests
     }
 
     [Fact]
-    public void Inactivity_ratio_uses_eight_idle_seconds_over_forty_elapsed_seconds()
+    public void Inactivity_ratio_sums_threshold_excess_across_multiple_gaps()
     {
-        var actionSeconds = new[] { 4d, 8d, 11d, 14d, 17d, 20d, 23d, 26d, 29d, 32d, 35d, 38d, 40d };
+        var actionSeconds = new[] { 2.2d, 7.2d };
         var timeline = actionSeconds.Select(x => new MetricTimelineEvent(Start.AddSeconds(x), "meaningful-interaction")).ToArray();
-        var result = _calculator.Calculate(new(Start, Start.AddSeconds(40), true, false,
-            new(1, 1, 3000, false), timeline, [], []));
+        var result = _calculator.Calculate(new(Start, Start.AddSeconds(10), true, false,
+            new(1, 1, 2000, false), timeline, [], []));
 
-        Assert.Equal(8000, result.InactivityIntervals.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs));
-        Assert.Equal(0.2, result.InactivityRatio!.Value, 10);
+        Assert.Equal(4000, result.InactivityIntervals.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs), 6);
+        Assert.Equal(0.4, result.InactivityRatio!.Value, 10);
     }
 
     [Fact]
@@ -139,9 +154,27 @@ public sealed class MetricCalculatorTests
             new(1, 1, 3000, false), timeline, [], []));
 
         var technical = Assert.Single(result.InactivityIntervals, x => x.InactivityType == InactivityIntervalType.TechnicalDelay);
-        Assert.Equal(4000, technical.DurationMs);
+        Assert.Equal(3000, technical.DurationMs);
         Assert.False(technical.IncludedInMetric);
-        Assert.Equal(6000, result.InactivityIntervals.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs));
+        Assert.Equal(4000, result.InactivityIntervals.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs));
+    }
+
+    [Theory]
+    [InlineData(false, 3000)]
+    [InlineData(true, 7000)]
+    public void Focus_loss_keeps_existing_inclusion_rule_after_threshold_is_removed(
+        bool includeOutOfApp, int expectedIncludedMs)
+    {
+        var timeline = new[]
+        {
+            new MetricTimelineEvent(Start.AddSeconds(4), "focus-lost"),
+            new MetricTimelineEvent(Start.AddSeconds(8), "focus-restored")
+        };
+        var result = _calculator.Calculate(new(Start, Start.AddSeconds(10), true, false,
+            new(1, 1, 3000, includeOutOfApp), timeline, [], []));
+
+        Assert.Equal(expectedIncludedMs,
+            result.InactivityIntervals.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs));
     }
 
     [Fact]
@@ -172,6 +205,20 @@ public sealed class MetricCalculatorTests
         Assert.Null(invalid.TaskCompletionTimeMs);
         Assert.True(invalid.QualityFlags.HasFlag(MetricQualityFlag.InvalidDuration));
         Assert.Equal(TimeSpan.FromDays(30).TotalMilliseconds, longTask.TaskCompletionTimeMs);
+    }
+
+    [Fact]
+    public void Zero_or_invalid_task_duration_never_produces_an_inactivity_ratio()
+    {
+        var zero = _calculator.Calculate(new(Start, Start, true, false,
+            new(1, 1, 2000, false), [], [], []));
+        var invalid = _calculator.Calculate(new(Start, Start.AddTicks(-1), true, false,
+            new(1, 1, 2000, false), [], [], []));
+
+        Assert.Null(zero.InactivityRatio);
+        Assert.Empty(zero.InactivityIntervals);
+        Assert.Null(invalid.InactivityRatio);
+        Assert.True(invalid.QualityFlags.HasFlag(MetricQualityFlag.InvalidDuration));
     }
 
     [Fact]
@@ -344,14 +391,14 @@ public sealed class MetricCalculatorTests
     }
 
     [Fact]
-    public void Multiple_inactivity_intervals_are_preserved_individually()
+    public void Multiple_inactivity_excess_intervals_are_preserved_individually()
     {
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(12), true, false,
             new(1, 1, 3000, false),
             [new(Start.AddSeconds(4), "meaningful-interaction"), new(Start.AddSeconds(8), "meaningful-interaction")], [], []));
 
         Assert.Equal(3, result.InactivityIntervals.Count);
-        Assert.All(result.InactivityIntervals, interval => Assert.Equal(4000, interval.DurationMs));
+        Assert.All(result.InactivityIntervals, interval => Assert.Equal(1000, interval.DurationMs));
     }
 
     [Fact]

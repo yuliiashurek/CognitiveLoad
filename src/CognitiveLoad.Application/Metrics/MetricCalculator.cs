@@ -200,10 +200,11 @@ public sealed class MetricCalculator : IMetricCalculator
         {
             var from = points[index]; var to = points[index + 1];
             if ((to - from).TotalMilliseconds <= input.Protocol.InactivityThresholdMs) continue;
-            var boundaries = new[] { from, to }
+            var inactivityStart = from.AddMilliseconds(input.Protocol.InactivityThresholdMs);
+            var boundaries = new[] { inactivityStart, to }
                 .Concat(focus.SelectMany(x => new[] { x.StartedAt, x.FinishedAt }))
                 .Concat(technicalDelays.SelectMany(x => new[] { x.StartedAt, x.FinishedAt }))
-                .Where(x => x >= from && x <= to).Distinct().Order().ToArray();
+                .Where(x => x >= inactivityStart && x <= to).Distinct().Order().ToArray();
             for (var part = 0; part < boundaries.Length - 1; part++)
             {
                 var partFrom = boundaries[part]; var partTo = boundaries[part + 1];

@@ -9,8 +9,14 @@ namespace CognitiveLoad.ParticipantWeb.Pages;
 public sealed class ReferenceModel(IHttpClientFactory clients, IConfiguration configuration) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid TaskId { get; set; }
+    [BindProperty(SupportsGet = true)] public Guid? NextTaskId { get; set; }
     public ReferenceSetupView? Setup { get; private set; }
     public string ApiBaseUrl => configuration["Api:BaseUrl"]?.TrimEnd('/') ?? "";
+    public string AdminBaseUrl => configuration["AdminWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7073";
+    public string CompletionUrl => NextTaskId.HasValue
+        ? $"/reference/{NextTaskId.Value:D}"
+        : $"{AdminBaseUrl}/PilotSetup?experimentId={Setup?.ExperimentId:D}";
+    public string CompletionLabel => NextTaskId.HasValue ? "Перейти до еталону B" : "Повернутися до підготовки";
     public string? Error { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)

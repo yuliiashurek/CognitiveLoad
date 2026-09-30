@@ -52,6 +52,9 @@ public sealed class SurveyPilotApiTests(ApiFixture fixture)
                     new { x = 101, y = 1, normalizedX = .101, normalizedY = .001, viewportWidth = 1000, viewportHeight = 1000, devicePixelRatio = 1, offsetMs = 100 }
                 }
             }));
+            Assert.Equal(SurveyReferenceProtocol.Version,
+                reference.GetProperty("referenceProtocolVersion").GetString());
+            Assert.Equal("1.0.0", reference.GetProperty("interfaceVersion").GetString());
             Assert.Equal("NormalizedViewport", reference.GetProperty("mouseCoordinateSystem").GetString());
             Assert.Equal(.1, reference.GetProperty("referenceMousePathLength").GetDouble(), 10);
             Assert.Equal(100, reference.GetProperty("rawMousePathLength").GetDouble(), 10);

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const run=await readFile(path.join(root,"..","Pages","Run.cshtml"),"utf8");
 const join=await readFile(path.join(root,"..","Pages","Join.cshtml"),"utf8");
+const reference=await readFile(path.join(root,"..","Pages","Reference.cshtml"),"utf8");
 
 test("diagnostics and gaze overlays stay outside the tracked interface root",()=>{
     assert.ok(run.indexOf('id="hosted-diagnostics"')>run.indexOf('</main>'));
@@ -58,7 +59,11 @@ test("post-task assessment asks all six raw NASA-TLX scales with explicit Perfor
     const page=await readFile(path.join(root,"..","Pages","Assessment.cshtml"),"utf8");
     for(const name of ["MentalDemand","PhysicalDemand","TemporalDemand","Performance","Effort","Frustration"])
         assert.ok(page.includes(`Answers.${name}`),`missing ${name}`);
-    assert.match(page,/0 = дуже добре, 100 = дуже погано/);
+    assert.match(page,/менше значення означає кращий результат/);
+    assert.equal((page.match(/class="assessment-item"/g)??[]).length,6);
+    assert.equal((page.match(/<strong>10<\/strong>/g)??[]).length,6);
+    assert.equal((page.match(/<strong>50<\/strong>/g)??[]).length,6);
+    assert.equal((page.match(/<strong>90<\/strong>/g)??[]).length,6);
     assert.ok(!page.includes("GroundTruth"));
 });
 
@@ -68,4 +73,10 @@ test("Hosted runner activates the parent interface before starting its task",asy
     const taskStart=source.indexOf('await transport.transitionTask(credential, execution.executionId, activeTask.executionId, "start");');
     assert.ok(interfaceStart>=0,"Hosted adapter start must be present");
     assert.ok(taskStart>interfaceStart,"task start must follow activation of its parent interface execution");
+});
+
+test("reference flow uses the task instruction and exposes an explicit next step",()=>{
+    assert.ok(reference.includes("@Model.Setup?.TaskInstructions"));
+    assert.ok(reference.includes('id="reference-next"'));
+    assert.ok(reference.includes("ReferenceProtocolVersion"));
 });

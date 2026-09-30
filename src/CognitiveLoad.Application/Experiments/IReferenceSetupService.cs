@@ -6,8 +6,9 @@ public sealed record RecordReferenceCommand(string ActualFinalStateJson,
     IReadOnlyList<string> SignificantActions, IReadOnlyList<string> NavigationStates,
     IReadOnlyList<ReferenceMousePoint> MouseTrajectory);
 
-public sealed record ReferenceSetupView(Guid ExperimentTaskId, Guid ExperimentInterfaceId,
-    string? HostedTemplateKey, string InterfaceVersion, string ExpectedFinalStateJson,
+public sealed record ReferenceSetupView(Guid ExperimentId, Guid ExperimentTaskId, Guid ExperimentInterfaceId,
+    string TaskTitle, string TaskInstructions, string? HostedTemplateKey, string InterfaceVersion,
+    string ReferenceProtocolVersion, string ExpectedFinalStateJson,
     bool ExpectedFinalStateConfigured, bool SignificantActionsConfigured,
     bool ErrorRulesConfigured, bool NavigationStatesConfigured, int InactivityThresholdMs,
     bool Ready, string Status, Guid? ReferenceExecutionId, int? ReferenceActionCount,

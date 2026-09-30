@@ -197,6 +197,8 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
 
 public static class ExperimentDatasetCsv
 {
+    // Semicolon is the spreadsheet delimiter expected by Excel in Ukrainian/European locales.
+    private const char Delimiter = ';';
     private static readonly string[] Columns =
     [
         nameof(ExperimentDatasetRow.ParticipantId), nameof(ExperimentDatasetRow.AnonymousCode), nameof(ExperimentDatasetRow.SessionId),
@@ -235,10 +237,11 @@ public static class ExperimentDatasetCsv
         var properties = Columns.Select(name => typeof(ExperimentDatasetRow).GetProperty(name)
             ?? throw new InvalidOperationException($"CSV property {name} was not found.")).ToArray();
         var builder = new StringBuilder();
-        builder.AppendLine(string.Join(',', Columns));
+        builder.AppendLine(string.Join(Delimiter, Columns));
         foreach (var row in rows)
-            builder.AppendLine(string.Join(',', properties.Select(property => Cell(property.GetValue(row)))));
-        return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(builder.ToString());
+            builder.AppendLine(string.Join(Delimiter, properties.Select(property => Cell(property.GetValue(row)))));
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        return [.. encoding.GetPreamble(), .. encoding.GetBytes(builder.ToString())];
     }
 
     private static string Cell(object? value)
@@ -251,7 +254,7 @@ public static class ExperimentDatasetCsv
             IFormattable formatted => formatted.ToString(null, CultureInfo.InvariantCulture),
             _ => value.ToString() ?? ""
         };
-        return text.IndexOfAny([',', '"', '\r', '\n']) >= 0
+        return text.IndexOfAny([Delimiter, ',', '"', '\r', '\n']) >= 0
             ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
     }
 }

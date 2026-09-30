@@ -14,6 +14,8 @@ interface GazeItem {
 
 export interface BrowserCalibration {
     id: string;
+    clientCreatedAt: string;
+    devicePixelRatio: number;
     model: CalibrationModel;
     quality: Record<string, unknown>;
     viewportWidth: number;
@@ -60,8 +62,8 @@ export class HostedGazeAdapter {
             gazeModelSha256:GAZE_MODEL.sha256, preprocessingVersion:GAZE_MODEL.preprocessingVersion,
             xCoefficients:this.calibration.model.xCoefficients,yCoefficients:this.calibration.model.yCoefficients,
             featureOrder:this.calibration.model.featureOrder,screenWidth:this.calibration.viewportWidth,screenHeight:this.calibration.viewportHeight,
-            screenX:0,screenY:0,mirrored:true,clientCreatedAt:now.toISOString(),qualityMetadata:{...this.calibration.quality,
-                coordinateSpace:"fullscreen-css-viewport-normalized",devicePixelRatio:globalThis.devicePixelRatio??1,fullscreen:this.calibration.fullscreen}
+            screenX:0,screenY:0,mirrored:true,clientCreatedAt:this.calibration.clientCreatedAt,qualityMetadata:{...this.calibration.quality,
+                coordinateSpace:"fullscreen-css-viewport-normalized",devicePixelRatio:this.calibration.devicePixelRatio,fullscreen:this.calibration.fullscreen}
         });
         this.callbacks.onStatus?.("preparing",this.connection.producerStreamId);
     }

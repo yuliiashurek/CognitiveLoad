@@ -824,6 +824,7 @@
     const summary = document.querySelector("#reference-summary");
     const record = document.querySelector("#record-reference");
     const confirm = document.querySelector("#confirm-reference");
+    const next = document.querySelector("#reference-next");
     const actions = [];
     const navigation = [root.dataset.logicalStateId ?? "GeneralSettings"];
     const trajectory = [];
@@ -913,8 +914,9 @@
       if (!referenceId) return;
       confirm.disabled = true;
       const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST" });
-      status.textContent = response.ok ? "\u0415\u0442\u0430\u043B\u043E\u043D \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u0412\u0430\u0440\u0456\u0430\u043D\u0442 \u0433\u043E\u0442\u043E\u0432\u0438\u0439 \u0434\u043E pilot run." : `\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0438 \u0435\u0442\u0430\u043B\u043E\u043D: HTTP ${response.status}`;
-      if (!response.ok) confirm.disabled = false;
+      status.textContent = response.ok ? "\u0415\u0442\u0430\u043B\u043E\u043D \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u041C\u043E\u0436\u043D\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0438\u0442\u0438 \u0434\u043E \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u043A\u0440\u043E\u043A\u0443." : `\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0438 \u0435\u0442\u0430\u043B\u043E\u043D: HTTP ${response.status}`;
+      if (response.ok) next.hidden = false;
+      else confirm.disabled = false;
     });
   }
 })();

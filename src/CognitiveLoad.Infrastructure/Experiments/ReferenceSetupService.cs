@@ -60,7 +60,8 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             || !double.IsFinite(normalizedDistance) || normalizedDistance <= 0)
             throw new DomainRuleViolationException("Move the pointer while recording the reference execution.");
         var firstPoint = command.MouseTrajectory[0];
-        var reference = ReferenceExecution.Record(task.Id, definition.HostedTemplateKey!, definition.VersionLabel,
+        var reference = ReferenceExecution.Record(task.Id, definition.HostedTemplateKey!,
+            SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel),
             task.ExpectedResultJson, command.ActualFinalStateJson,
             JsonSerializer.Serialize(command.SignificantActions), JsonSerializer.Serialize(command.NavigationStates),
             JsonSerializer.Serialize(command.MouseTrajectory), command.SignificantActions.Count,
@@ -122,7 +123,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
 
     private static bool MatchesDefinition(ExperimentTask task, ExperimentInterface definition, ReferenceExecution reference) =>
         reference.HostedTemplateKey == definition.HostedTemplateKey
-        && reference.InterfaceVersion == definition.VersionLabel
+        && reference.InterfaceVersion == SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel)
         && SurveyReferenceProtocol.MatchesExpected(task.ExpectedResultJson, reference.ExpectedResultJson)
         && reference.MouseCoordinateSystem == MouseCoordinateSystem.NormalizedViewport;
 
@@ -138,7 +139,8 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             && navigationConfigured;
         var status = ready ? "Ready" : reference is null ? "Missing" : !current ? "Stale"
             : reference.ConfirmedAt is null ? "Recorded — awaiting confirmation" : "Incomplete";
-        return new(task.Id, definition.Id, definition.HostedTemplateKey, definition.VersionLabel,
+        return new(definition.ExperimentId, task.Id, definition.Id, task.Title, task.Instructions,
+            definition.HostedTemplateKey, definition.VersionLabel, SurveyReferenceProtocol.Version,
             task.ExpectedResultJson, expected, survey, survey, navigationConfigured, task.InactivityThresholdMs,
             ready, status, reference?.Id, reference?.ActionCount, reference?.MousePathLength,
             reference?.MouseCoordinateSystem.ToString(), reference?.RawMousePathLength,

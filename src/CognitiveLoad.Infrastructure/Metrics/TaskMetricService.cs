@@ -62,7 +62,8 @@ public sealed class TaskMetricService(
         var reference = survey ? await db.ReferenceExecutions.AsNoTracking()
             .Where(x => x.ExperimentTaskId == context.Task.Id && x.ConfirmedAt != null
                 && x.ConfirmedAt <= context.Session.StartedAt
-                && x.HostedTemplateKey == definition.HostedTemplateKey && x.InterfaceVersion == definition.VersionLabel)
+                && x.HostedTemplateKey == definition.HostedTemplateKey
+                && x.InterfaceVersion == SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel))
             .OrderByDescending(x => x.ConfirmedAt).FirstOrDefaultAsync(ct) : null;
         var referenceActions = survey ? reference?.ActionCount : context.Task.ReferenceMeaningfulActionCount;
         var referenceMouse = survey ? reference?.MousePathLength : context.Task.ReferenceMousePathLength;
@@ -271,7 +272,7 @@ public sealed class TaskMetricService(
         Metric("Task success", r.TaskSuccess ? 1 : 0, "S_i ∈ {0,1}", r.TaskSuccess ? "1" : "0", new(){{"success",r.TaskSuccess?1:0}}, Names(flags, MetricQualityFlag.TechnicalFailure)),
         Metric("Revisit rate", r.RevisitRate, "R = (V - U) / V", $"({r.StateVisitCount} - {r.UniqueStateCount}) / {r.StateVisitCount}", new(){{"V",r.StateVisitCount},{"U",r.UniqueStateCount}}, Names(flags, MetricQualityFlag.NoLogicalStateVisits)),
         Metric("Interaction overhead", r.InteractionOverhead, "IO = (N_actual - N_ref) / N_ref", $"({r.MeaningfulActionCount} - {referenceActions}) / {referenceActions}", new(){{"actual",r.MeaningfulActionCount},{"reference",referenceActions}}, Names(flags, MetricQualityFlag.MissingOrInvalidReferenceActionCount, MetricQualityFlag.ActualActionsBelowReference)),
-        Metric("Inactivity ratio", r.InactivityRatio, "IR = T_idle / T", $"{r.TotalInactivityMs} / {r.TaskCompletionTimeMs}", new(){{"idleMs",r.TotalInactivityMs},{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),
+        Metric("Inactivity ratio", r.InactivityRatio, "T_inactive = Σ max(0, gap_j - θ); IR = T_inactive / T", $"{r.TotalInactivityMs} / {r.TaskCompletionTimeMs}", new(){{"thresholdMs",task.InactivityThresholdMs},{"excessInactivityMs",r.TotalInactivityMs},{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),
         Metric("Relative mouse path length", r.RelativeMousePathLength, "L_rel = (L_norm - L_ref_norm) / L_ref_norm", $"({r.ActualMousePathLengthNormalized} - {referenceMouse}) / {referenceMouse}", new(){{"sampleCount",r.MouseSampleCount},{"actualNormalized",r.ActualMousePathLengthNormalized},{"referenceNormalized",referenceMouse},{"actualRawCssPx",r.ActualMousePathLength}}, Names(flags, MetricQualityFlag.MissingOrInvalidReferenceMousePathLength, MetricQualityFlag.InvalidMouseCoordinates, MetricQualityFlag.InsufficientMouseData, MetricQualityFlag.MissingMouseViewportMetadata)),
         Metric("Quadrant gaze dwell duration", r.QuadrantGazeDwellMeanMs, "D_mean = Σd_j / n", $"{dwell.Sum(x=>x.DurationMs)} / {dwell.Count}", new(){{"dwellSumMs",dwell.Sum(x=>x.DurationMs)},{"dwellCount",dwell.Count},{"validSamples",r.ValidGazeSampleCount},{"invalidSamples",r.InvalidGazeSampleCount},{"outsideSamples",r.OutsideMeasuredAreaGazeSampleCount}}, Names(flags, MetricQualityFlag.InsufficientGazeData, MetricQualityFlag.InvalidGazeData))
     ];

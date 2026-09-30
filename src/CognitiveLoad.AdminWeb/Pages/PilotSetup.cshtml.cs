@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using CognitiveLoad.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -8,10 +9,18 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
 {
     [BindProperty(SupportsGet = true)] public Guid ExperimentId { get; set; }
     public PilotExperiment? Experiment { get; private set; }
+    public ExperimentDatasetPreview? Dataset { get; private set; }
     public List<PilotReference> References { get; } = [];
     public string? Link { get; private set; }
     public string? Error { get; private set; }
     public string ParticipantBase => configuration["ParticipantWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7016";
+    public string GazePolicyName => Experiment?.GazeTrackingPolicy switch
+    {
+        1 => "Вимкнене",
+        2 => "Необов’язкове",
+        3 => "Обов’язкове",
+        _ => "—"
+    };
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -25,6 +34,8 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
                 var setup = await client.GetFromJsonAsync<PilotReference>($"api/admin/tasks/{task.Id:D}/reference", ct);
                 if (setup is not null) References.Add(setup with { ConditionCode = definition.ConditionCode });
             }
+        Dataset = await client.GetFromJsonAsync<ExperimentDatasetPreview>(
+            $"api/admin/experiments/{ExperimentId:D}/dataset?population=All", ct);
         return Page();
     }
 
@@ -47,10 +58,14 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
     }
 }
 
-public sealed record PilotExperiment(Guid Id, string Title, IReadOnlyList<PilotInterface> Interfaces);
-public sealed record PilotInterface(Guid Id, string? ConditionCode, string? HostedTemplateKey, IReadOnlyList<PilotTask> Tasks);
-public sealed record PilotTask(Guid Id, string Title);
+public sealed record PilotExperiment(Guid Id, string Title, string? Description, int Status,
+    int GazeTrackingPolicy, IReadOnlyList<PilotInterface> Interfaces, bool IsPilot,
+    bool RequiresPostTaskAssessment);
+public sealed record PilotInterface(Guid Id, string Name, string? ConditionCode,
+    string? HostedTemplateKey, string VersionLabel, IReadOnlyList<PilotTask> Tasks);
+public sealed record PilotTask(Guid Id, string Title, string Instructions, string? TaskKey);
 public sealed record PilotReference(Guid ExperimentTaskId, string? ConditionCode, string Status, bool Ready,
+    string InterfaceVersion, string ReferenceProtocolVersion,
     bool ExpectedFinalStateConfigured, bool SignificantActionsConfigured, bool ErrorRulesConfigured,
     bool NavigationStatesConfigured, int InactivityThresholdMs, Guid? ReferenceExecutionId,
     int? ReferenceActionCount, double? ReferenceMousePathLength, string? MouseCoordinateSystem,

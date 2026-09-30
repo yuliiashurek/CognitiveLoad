@@ -12620,6 +12620,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         if (validation.length < 3 || metrics.p95 > 0.65) throw new CalibrationQualityError(`validation: ${validation.length}/5 points; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}`);
         return {
           id: crypto.randomUUID(),
+          clientCreatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          devicePixelRatio: globalThis.devicePixelRatio ?? 1,
           model,
           viewportWidth: innerWidth,
           viewportHeight: innerHeight,
@@ -12696,11 +12698,11 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         screenX: 0,
         screenY: 0,
         mirrored: true,
-        clientCreatedAt: now.toISOString(),
+        clientCreatedAt: this.calibration.clientCreatedAt,
         qualityMetadata: {
           ...this.calibration.quality,
           coordinateSpace: "fullscreen-css-viewport-normalized",
-          devicePixelRatio: globalThis.devicePixelRatio ?? 1,
+          devicePixelRatio: this.calibration.devicePixelRatio,
           fullscreen: this.calibration.fullscreen
         }
       });
@@ -13162,6 +13164,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return { eventType: String(eventType), finalState, telemetryPayload };
   }
 
+  // src/session-calibration.ts
+  var STORAGE_KEY = "cognitive-load.session-calibration.v1";
+  function canReuseCalibration(stored, sessionId, viewport) {
+    if (!stored || stored.sessionId !== sessionId) return false;
+    const calibration = stored.calibration;
+    const widthChange = Math.abs(calibration.viewportWidth - viewport.width) / Math.max(1, calibration.viewportWidth);
+    const heightChange = Math.abs(calibration.viewportHeight - viewport.height) / Math.max(1, calibration.viewportHeight);
+    return typeof calibration.id === "string" && typeof calibration.clientCreatedAt === "string" && widthChange <= 0.1 && heightChange <= 0.3 && calibration.devicePixelRatio === viewport.devicePixelRatio && Array.isArray(calibration.model?.xCoefficients) && Array.isArray(calibration.model?.yCoefficients);
+  }
+  function loadSessionCalibration(sessionId, storage = sessionStorage) {
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      const stored = raw ? JSON.parse(raw) : null;
+      const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio: globalThis.devicePixelRatio ?? 1 };
+      return canReuseCalibration(stored, sessionId, viewport) ? stored.calibration : null;
+    } catch {
+      return null;
+    }
+  }
+  function saveSessionCalibration(sessionId, calibration, storage = sessionStorage) {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ sessionId, calibration }));
+  }
+
   // src/hosted-runner.ts
   var host = document.querySelector("#hosted-runner");
   if (host) {
@@ -13200,7 +13225,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       if (!execution) throw new Error("This interface execution does not belong to the active Session.");
       if (execution.deliveryMode !== "Hosted" || !execution.hostedTemplateKey)
         throw new Error("This execution is not a Hosted interface.");
-      const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics);
+      const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics, credential.sessionId);
       await waitForMeasuredTaskStart();
       const activeTask = execution.tasks.find((task) => task.status === 2) ?? execution.tasks.find((task) => task.status === 1);
       if (!activeTask) throw new Error("No task is available for this interface execution.");
@@ -13337,7 +13362,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     await new Promise((resolve) => start.addEventListener("click", () => resolve(), { once: true }));
     intro.hidden = true;
   }
-  async function setupGaze(container, policy, diagnostics) {
+  async function setupGaze(container, policy, diagnostics, sessionId) {
     const decision = gazePolicyDecision(policy);
     if (!decision.requestCamera) return null;
     const setup = requiredElement("#gaze-setup"), preview = requiredElement("#gaze-preview");
@@ -13346,7 +13371,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     setup.hidden = false;
     if (decision.allowContinueWithoutGaze) skip.hidden = false;
     return new Promise((resolve) => {
-      let runtime, calibrationResult, previewTimer;
+      let runtime;
+      let calibrationResult = loadSessionCalibration(sessionId) ?? void 0;
+      let previewTimer;
       const finishWithout = () => {
         if (previewTimer !== void 0) globalThis.clearInterval(previewTimer);
         runtime?.stop();
@@ -13366,7 +13393,11 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           await runtime.initialize();
           start.disabled = false;
           allow.hidden = true;
-          message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041F\u0435\u0440\u0435\u043A\u043E\u043D\u0430\u0439\u0442\u0435\u0441\u044F, \u0449\u043E \u043E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E, \u0456 \u043F\u043E\u0447\u0438\u043D\u0430\u0439\u0442\u0435 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F.";
+          if (calibrationResult) {
+            start.textContent = "\u041F\u0440\u043E\u0434\u043E\u0432\u0436\u0438\u0442\u0438 \u0437 \u043D\u0430\u044F\u0432\u043D\u0438\u043C \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F\u043C";
+            message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0446\u0456\u0454\u0457 \u0441\u0435\u0441\u0456\u0457 \u0432\u0436\u0435 \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E \u2014 \u043F\u043E\u0432\u0442\u043E\u0440\u044E\u0432\u0430\u0442\u0438 9 \u0442\u043E\u0447\u043E\u043A \u043D\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u043E.";
+            diagnostics.calibration("reused for current session");
+          } else message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041F\u0435\u0440\u0435\u043A\u043E\u043D\u0430\u0439\u0442\u0435\u0441\u044F, \u0449\u043E \u043E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E, \u0456 \u043F\u043E\u0447\u0438\u043D\u0430\u0439\u0442\u0435 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F.";
           diagnostics.camera("connected");
           const faceIndicator = requiredElement("#face-indicator"), cameraState = requiredElement("#camera-state");
           const checkFace = async () => {
@@ -13410,8 +13441,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         try {
           const controller = new CalibrationController(runtime, requiredElement("#calibration-overlay"), requiredElement("#calibration-dot"), requiredElement("#calibration-prompt"), (value) => diagnostics.calibration(value));
           calibrationResult = await controller.run();
+          saveSessionCalibration(sessionId, calibrationResult);
           diagnostics.calibration(`completed; p95=${Number(calibrationResult.quality.p95NormalizedError).toFixed(3)}`);
-          message.textContent = "\u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E. \u0412\u0441\u0435 \u0433\u043E\u0442\u043E\u0432\u043E \u0434\u043E \u043F\u043E\u0447\u0430\u0442\u043A\u0443 \u0435\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442\u0443.";
+          message.textContent = "\u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E. \u0412\u043E\u043D\u043E \u0431\u0443\u0434\u0435 \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u0430\u043D\u0435 \u0434\u043B\u044F \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u0438\u0445 \u0437\u0430\u0432\u0434\u0430\u043D\u044C \u0446\u0456\u0454\u0457 \u0441\u0435\u0441\u0456\u0457.";
           start.textContent = "\u041F\u043E\u0447\u0430\u0442\u0438 \u0435\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442";
           start.disabled = false;
         } catch (error) {

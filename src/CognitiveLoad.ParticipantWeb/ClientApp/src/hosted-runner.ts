@@ -12,6 +12,7 @@ import { confirmWithDialog, humanizeHostedError, setButtonLoading } from "./part
 import { initializeMetricVerificationInterface } from "./metric-verification";
 import { initializeSurveyBuilder } from "./survey-builder";
 import { splitSemanticEvent } from "./semantic-event";
+import { loadSessionCalibration, saveSessionCalibration } from "./session-calibration";
 
 const host = document.querySelector<HTMLElement>("#hosted-runner");
 if (host) {
@@ -53,7 +54,7 @@ async function run(container: HTMLElement): Promise<void> {
         if (execution.deliveryMode !== "Hosted" || !execution.hostedTemplateKey)
             throw new Error("This execution is not a Hosted interface.");
 
-        const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics);
+        const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics, credential.sessionId);
         await waitForMeasuredTaskStart();
         const activeTask = execution.tasks.find(task => task.status === 2)
             ?? execution.tasks.find(task => task.status === 1);
@@ -199,7 +200,7 @@ async function waitForMeasuredTaskStart():Promise<void>{
     intro.hidden=true;
 }
 
-async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:HostedDiagnostics):
+async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:HostedDiagnostics,sessionId:string):
     Promise<{runtime:BrowserGazeRuntime;calibration:BrowserCalibration}|null>{
     const decision=gazePolicyDecision(policy); if(!decision.requestCamera)return null;
     const setup=requiredElement<HTMLElement>("#gaze-setup"),preview=requiredElement<HTMLVideoElement>("#gaze-preview");
@@ -207,14 +208,22 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
     const skip=requiredElement<HTMLButtonElement>("#continue-without-gaze"),message=requiredElement("#gaze-message");
     setup.hidden=false; if(decision.allowContinueWithoutGaze)skip.hidden=false;
     return new Promise(resolve=>{
-        let runtime:BrowserGazeRuntime|undefined, calibrationResult:BrowserCalibration|undefined, previewTimer:ReturnType<typeof globalThis.setInterval>|undefined;
+        let runtime:BrowserGazeRuntime|undefined;
+        let calibrationResult=loadSessionCalibration(sessionId)??undefined;
+        let previewTimer:ReturnType<typeof globalThis.setInterval>|undefined;
         const finishWithout=()=>{if(previewTimer!==undefined)globalThis.clearInterval(previewTimer);runtime?.stop();diagnostics.camera("skipped");setup.hidden=true;container.hidden=false;resolve(null);};
         skip.addEventListener("click",finishWithout,{once:true});
         allow.addEventListener("click",async()=>{
             allow.disabled=true; allow.textContent="Підключення камери…"; message.textContent="Завантажуємо моделі та підключаємо камеру…"; diagnostics.camera("connecting");
             try{
                 runtime=new BrowserGazeRuntime(preview,{faceModelUrl:requiredData(container,"faceModelUrl"),gazeModelUrl:requiredData(container,"gazeModelUrl"),wasmPaths:"/js/ort/",samplesPerSecond:8});
-                await runtime.initialize(); start.disabled=false; allow.hidden=true; message.textContent="Камера готова. Переконайтеся, що обличчя видно, і починайте калібрування."; diagnostics.camera("connected");
+                await runtime.initialize(); start.disabled=false; allow.hidden=true;
+                if(calibrationResult){
+                    start.textContent="Продовжити з наявним калібруванням";
+                    message.textContent="Камера готова. Калібрування цієї сесії вже виконано — повторювати 9 точок не потрібно.";
+                    diagnostics.calibration("reused for current session");
+                }else message.textContent="Камера готова. Переконайтеся, що обличчя видно, і починайте калібрування.";
+                diagnostics.camera("connected");
                 const faceIndicator=requiredElement("#face-indicator"),cameraState=requiredElement("#camera-state");
                 const checkFace=async()=>{try{const sample=await runtime!.sampleOnce();const detected=sample.valid;faceIndicator.textContent=detected?"Обличчя видно":"Розташуйте обличчя перед камерою";faceIndicator.classList.toggle("detected",detected);cameraState.textContent=detected?"✓ Обличчя видно — можна продовжувати":"○ Обличчя поки не визначено";cameraState.classList.toggle("ready",detected);diagnostics.camera(detected?"face-detected":"face-not-detected");}catch{/* next probe retries */}};
                 await checkFace(); previewTimer=globalThis.setInterval(()=>void checkFace(),1000);
@@ -234,7 +243,9 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
             if(!runtime)return; if(previewTimer!==undefined)globalThis.clearInterval(previewTimer); start.disabled=true; message.textContent="Починаємо калібрування…"; diagnostics.calibration("starting");
             try{
                 const controller=new CalibrationController(runtime,requiredElement("#calibration-overlay"),requiredElement("#calibration-dot"),requiredElement("#calibration-prompt"),(value)=>diagnostics.calibration(value));
-                calibrationResult=await controller.run(); diagnostics.calibration(`completed; p95=${Number(calibrationResult.quality.p95NormalizedError).toFixed(3)}`); message.textContent="Калібрування завершено. Все готово до початку експерименту."; start.textContent="Почати експеримент"; start.disabled=false;
+                calibrationResult=await controller.run();
+                saveSessionCalibration(sessionId,calibrationResult);
+                diagnostics.calibration(`completed; p95=${Number(calibrationResult.quality.p95NormalizedError).toFixed(3)}`); message.textContent="Калібрування завершено. Воно буде використане для наступних завдань цієї сесії."; start.textContent="Почати експеримент"; start.disabled=false;
             }catch(error){
                 console.error("Browser gaze calibration failed.",error);
                 const detail=error instanceof CalibrationQualityError?error.detail:String(error);

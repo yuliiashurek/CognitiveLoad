@@ -80,14 +80,21 @@ public sealed class ExperimentalCollectionTests
         var row = new ExperimentDatasetRow
         {
             InterfaceCondition = "A,\"pilot\"", TaskKey = "request-a104",
-            TaskCompletionTime = 1234.5, RawNasaTlxScore = 50
+            TaskCompletionTime = 1234.5, InactivityRatio = 0.3, RawNasaTlxScore = 50
         };
-        var csv = Encoding.UTF8.GetString(ExperimentDatasetCsv.Write([row]));
+        var bytes = ExperimentDatasetCsv.Write([row]);
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
+        var csv = Encoding.UTF8.GetString(bytes);
+        Assert.Contains("ParticipantId;AnonymousCode;SessionId", csv);
         Assert.Contains("\"A,\"\"pilot\"\"\"", csv);
         Assert.Contains("1234.5", csv);
         Assert.DoesNotContain("1234,5", csv);
         Assert.Contains("NasaPhysicalDemand", csv.Split('\n')[0]);
-        Assert.Equal(2, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var header = lines[0].TrimStart('\uFEFF').Split(';');
+        var data = lines[1].Split(';');
+        Assert.Equal("0.3", data[Array.IndexOf(header, nameof(ExperimentDatasetRow.InactivityRatio))]);
+        Assert.Equal(2, lines.Length);
     }
 
     private static Experiment Pilot()
