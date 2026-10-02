@@ -35,7 +35,7 @@ public sealed class ModelMappingTests
             .OrderBy(table => table)
             .ToArray();
 
-        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples", "task_metric_results", "task_inactivity_intervals", "task_focus_intervals", "gaze_dwell_intervals", "experiment_assignment_counters", "post_task_workload_assessments", "reference_executions" }).OrderBy(x => x), tables);
+        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples", "task_metric_results", "task_inactivity_intervals", "task_focus_intervals", "gaze_dwell_intervals", "experiment_assignment_counters", "post_task_workload_assessments", "reference_executions", "experiment_task_steps", "reference_step_paths", "reference_checkpoints", "task_step_completion_signatures", "session_task_step_results" }).OrderBy(x => x), tables);
     }
 
     [Fact]
@@ -94,8 +94,28 @@ public sealed class ModelMappingTests
         Assert.False(entity.FindProperty(nameof(ExperimentInterface.DeliveryMode))!.IsNullable);
         Assert.True(entity.FindProperty(nameof(ExperimentInterface.StartUrl))!.IsNullable);
         Assert.True(entity.FindProperty(nameof(ExperimentInterface.HostedTemplateKey))!.IsNullable);
+        Assert.True(entity.FindProperty(nameof(ExperimentInterface.AllowedOrigin))!.IsNullable);
+        Assert.False(entity.FindProperty(nameof(ExperimentInterface.TrackingEnabled))!.IsNullable);
         Assert.Contains(entity.GetCheckConstraints(), constraint =>
             constraint.Name == "ck_interfaces_delivery");
+    }
+
+    [Fact]
+    public void External_task_rules_and_assessment_policy_are_mapped()
+    {
+        using var context = CreateContext();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var task = model.FindEntityType(typeof(ExperimentTask))!;
+        var experiment = model.FindEntityType(typeof(Experiment))!;
+
+        Assert.False(task.FindProperty(nameof(ExperimentTask.CompletionRuleType))!.IsNullable);
+        Assert.Equal("jsonb", task.FindProperty(nameof(ExperimentTask.CompletionRuleJson))!.GetColumnType());
+        Assert.Equal("jsonb", task.FindProperty(nameof(ExperimentTask.SignificantActionsJson))!.GetColumnType());
+        Assert.Equal("jsonb", task.FindProperty(nameof(ExperimentTask.ErrorDefinitionsJson))!.GetColumnType());
+        Assert.False(experiment.FindProperty(nameof(Experiment.PostTaskAssessmentPolicy))!.IsNullable);
+        Assert.False(task.FindProperty(nameof(ExperimentTask.InstructionMode))!.IsNullable);
+        AssertUniqueIndex<ExperimentTaskStep>(context, nameof(ExperimentTaskStep.ExperimentTaskId), nameof(ExperimentTaskStep.Order));
+        AssertUniqueIndex<ReferenceStepPath>(context, nameof(ReferenceStepPath.ReferenceExecutionId), nameof(ReferenceStepPath.ExperimentTaskStepId), nameof(ReferenceStepPath.PathIndex));
     }
 
     [Fact]

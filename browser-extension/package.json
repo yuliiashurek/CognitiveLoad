@@ -1,6 +1,6 @@
 {
   "name": "cognitive-load-browser-extension",
-  "version": "0.4.0",
+  "version": "0.4.5",
   "private": true,
   "description": "Chrome/Edge Manifest V3 telemetry extension skeleton.",
   "dependencies": {
@@ -10,7 +10,7 @@
     "build": "node scripts/build.mjs",
     "measure:dom": "node scripts/measure-dom-features.mjs",
     "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project ../browser-tracking-core/tsconfig.json",
-    "test": "tsx --test tests/protocol.test.ts tests/state.test.ts tests/outbox.test.ts ../browser-tracking-core/tests/privacy.test.ts ../browser-tracking-core/tests/sampling.test.ts ../browser-tracking-core/tests/identity.test.ts ../browser-tracking-core/tests/snapshot-scheduler.test.ts ../browser-tracking-core/tests/dom-features.test.ts && node --test tests/content-characterization.test.mjs",
+    "test": "tsx --test tests/protocol.test.ts tests/state.test.ts tests/outbox.test.ts tests/completion-rules.test.ts tests/external-step-tracking.test.ts tests/tab-navigation.test.ts ../browser-tracking-core/tests/privacy.test.ts ../browser-tracking-core/tests/sampling.test.ts ../browser-tracking-core/tests/identity.test.ts ../browser-tracking-core/tests/snapshot-scheduler.test.ts ../browser-tracking-core/tests/dom-features.test.ts && node --test tests/content-characterization.test.mjs",
     "test:e2e": "node scripts/run-external-e2e.mjs"
   },
   "devDependencies": {

@@ -98,7 +98,7 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
                 SessionTaskExecutionId = taskExecution.Id,
                 ExperimentId = experiment.Id,
                 ExperimentInterfaceId = interfaceExecution.ExperimentInterfaceId,
-                InterfaceCondition = interfaceDefinition.ConditionCode ?? interfaceDefinition.Id.ToString("D"),
+                InterfaceCondition = interfaceDefinition.ConditionCode ?? interfaceDefinition.Name,
                 ExperimentTaskId = definition.Id,
                 TaskKey = definition.TaskKey ?? definition.Id.ToString("D"),
                 ExecutionOrder = interfaceExecution.PresentationOrder,

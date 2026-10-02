@@ -54,10 +54,14 @@ public sealed class MigrationUpgradeTests
 
         Assert.Equal(InterfaceDeliveryMode.External, upgraded.DeliveryMode);
         Assert.Equal("https://example.test/original", upgraded.StartUrl);
+        Assert.Equal("https://example.test", upgraded.AllowedOrigin);
+        Assert.True(upgraded.TrackingEnabled);
         Assert.Null(upgraded.HostedTemplateKey);
         Assert.Contains("20260908203203_HostedInterfaceDelivery",
             await context.Database.GetAppliedMigrationsAsync());
         Assert.Contains("20260909064320_PersistDomFeatureSnapshots",
+            await context.Database.GetAppliedMigrationsAsync());
+        Assert.Contains("20260930191659_ExternalWebsiteResearchFlow",
             await context.Database.GetAppliedMigrationsAsync());
         Assert.Equal(1, await context.Set<BrowserTelemetryEvent>()
             .CountAsync(item => item.Id == telemetryEventId));
@@ -94,6 +98,8 @@ public sealed class MigrationUpgradeTests
             .Count(name => name.EndsWith("HostedInterfaceDelivery", StringComparison.Ordinal)));
         Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
             .Count(name => name.EndsWith("PersistDomFeatureSnapshots", StringComparison.Ordinal)));
+        Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
+            .Count(name => name.EndsWith("ExternalWebsiteResearchFlow", StringComparison.Ordinal)));
         Assert.Equal("dom_feature_snapshots", await RelationNameAsync(context, "dom_feature_snapshots"));
 
         var migrator = context.Database.GetService<IMigrator>();

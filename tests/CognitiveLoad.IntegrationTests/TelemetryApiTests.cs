@@ -16,6 +16,41 @@ public sealed partial class ExperimentLifecycleApiTests
 {
 
     [Fact]
+    public async Task Deleting_experiment_removes_sessions_results_and_raw_telemetry()
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", new BrowserBatch([Browser(epoch)])));
+
+        Guid experimentId;
+        Guid participantId;
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+            var session = await db.Sessions.SingleAsync(item => item.Id == setup.Session);
+            participantId = session.ParticipantId;
+            experimentId = await db.ExperimentAccessLinks
+                .Where(item => item.Id == session.ExperimentAccessLinkId)
+                .Select(item => item.ExperimentId)
+                .SingleAsync();
+        }
+
+        var deleted = await _client.DeleteAsync($"/api/admin/experiments/{experimentId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        await using var verificationScope = fixture.Services.CreateAsyncScope();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
+        Assert.False(await verificationDb.Experiments.AnyAsync(item => item.Id == experimentId));
+        Assert.False(await verificationDb.Sessions.AnyAsync(item => item.Id == setup.Session));
+        Assert.False(await verificationDb.Participants.AnyAsync(item => item.Id == participantId));
+        Assert.False(await verificationDb.Set<TelemetryStream>().AnyAsync(item => item.Id == browser.ProducerStreamId));
+        Assert.False(await verificationDb.Set<BrowserTelemetryEvent>().AnyAsync(item => item.TelemetryStreamId == browser.ProducerStreamId));
+    }
+
+    [Fact]
     public async Task Concurrent_retries_serialize_without_duplicates_and_expired_credentials_fail()
     {
         var setup = await TelemetrySetupAsync();

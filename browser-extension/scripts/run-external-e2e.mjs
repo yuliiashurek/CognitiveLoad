@@ -10,7 +10,7 @@ import { WebSocket } from "ws";
 const extensionRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const api = "https://localhost:7234";
 const participantOrigin = "https://localhost:7016";
-const targetUrl = "https://127.0.0.1:7016/join";
+const targetUrl = "https://localhost:7016/external-demo.html";
 
 async function main() {
     const experiment = await request("POST", "/api/admin/experiments", {
@@ -23,10 +23,13 @@ async function main() {
     const definition = definitionView.interfaces.find(item => item.name === "External extension target");
     await request("POST", `/api/admin/experiments/${experiment.id}/interfaces/${definition.id}/tasks`, {
         title: "External telemetry", instructions: "Interact with the instrumented page.",
-        defaultPresentationOrder: 1, completionMode: 1
+        defaultPresentationOrder: 1, completionMode: 2, completionRuleType: "ElementClick",
+        completionRuleJson: JSON.stringify({ selector: "#complete-task" }),
+        significantActionsJson: JSON.stringify([{ selector: "#complete-task", action: "complete-order", logicalStateId: "completed" }]),
+        errorDefinitionsJson: JSON.stringify([{ selector: "#error-option", severity: "Minor", description: "unavailable-option" }])
     });
     await request("POST", `/api/admin/experiments/${experiment.id}/publish`);
-    const link = await request("POST", `/api/admin/experiments/${experiment.id}/access-links`, { expiresAt: null });
+    const link = await request("POST", `/api/admin/experiments/${experiment.id}/access-links`, { expiresAt: null, isVerification: true });
     const started = await request("POST", "/api/public/sessions", { interfacePresentationOrder: null }, {
         "X-Experiment-Access-Token": link.rawToken
     });
@@ -66,7 +69,16 @@ async function main() {
         const context = {
             sessionId: started.sessionId,
             sessionInterfaceExecutionId: execution.executionId,
+            sessionTaskExecutionId: execution.tasks[0].executionId,
+            experimentId: plan.experimentId,
             experimentInterfaceId: execution.experimentInterfaceId,
+            experimentTaskId: execution.tasks[0].experimentTaskId,
+            conditionVariant: execution.interfaceCondition ?? null,
+            trackingMode: "verification",
+            completionRule: { type: execution.tasks[0].completionRuleType ?? "Manual",
+                configuration: JSON.parse(execution.tasks[0].completionRuleJson || "{}") },
+            significantActions: JSON.parse(execution.tasks[0].significantActionsJson || "[]"),
+            errorDefinitions: JSON.parse(execution.tasks[0].errorDefinitionsJson || "[]"),
             targetUrl,
             targetOrigin: new URL(targetUrl).origin
         };
@@ -100,30 +112,38 @@ async function main() {
         if (!grantedState.permissionGranted) throw new Error("Runtime target permission was not granted.");
 
         await request("POST", `/api/public/sessions/${started.sessionId}/interfaces/${execution.executionId}/start`, undefined, sessionHeaders);
+        const task = execution.tasks[0];
+        await request("POST", `/api/public/sessions/${started.sessionId}/interfaces/${execution.executionId}/tasks/${task.executionId}/start`, undefined, sessionHeaders);
         await send({ type: "ACTIVATE_AND_OPEN", requestId: crypto.randomUUID(), protocolVersion: 2 });
         const targetDescriptor = await waitForTarget(port, item => item.url.startsWith(targetUrl));
         target = await connect(targetDescriptor);
         await waitFor(target, "document.readyState === 'complete'", 15000);
+        await waitFor(target, "document.querySelector('[data-cognitive-load-overlay]') !== null", 15000);
         await waitForState(send, state => state.highestCommittedDomFeatureSnapshotSequence >= 1, 20000);
 
         await move(target, 200, 250); await delay(120); await move(target, 500, 400);
-        await click(target, "body");
+        await click(target, "#error-option");
         await evaluate(target, `(() => { const node=document.createElement('section'); node.style.minHeight='2000px'; node.innerHTML='<button type="button">Safe dynamic control</button>'; document.body.append(node); })()`);
         await evaluate(target, "scrollTo(0, 600)");
         await waitForRecentEvent(send, "scroll", 15000);
+        await evaluate(target, "scrollTo(0, 0)");
+        await click(target, "#complete-task");
+        const completionState = await waitForState(send, state => state.completionSignal?.rule === "ElementClick", 15000);
         await waitForState(send, state => state.highestCommittedDomFeatureSnapshotSequence >= 2, 20000);
         await evaluate(target, "history.pushState({}, '', '/join/external-e2e-spa')");
         await waitForState(send, state => state.highestCommittedDomFeatureSnapshotSequence >= 3, 20000);
         const beforeStop = await send({ type: "GET_STATE", requestId: crypto.randomUUID(), protocolVersion: 2 });
         const replay = await send({ type: "REPLAY_LAST_DOM_FEATURE_BATCH", requestId: crypto.randomUUID(), protocolVersion: 2 });
 
-        const task = execution.tasks[0];
-        await request("POST", `/api/public/sessions/${started.sessionId}/interfaces/${execution.executionId}/tasks/${task.executionId}/start`, undefined, sessionHeaders);
         await request("POST", `/api/public/sessions/${started.sessionId}/interfaces/${execution.executionId}/tasks/${task.executionId}/complete`, undefined, sessionHeaders);
         await request("POST", `/api/public/sessions/${started.sessionId}/interfaces/${execution.executionId}/telemetry-stop`, undefined, sessionHeaders);
         await send({ type: "STOP_TELEMETRY", requestId: crypto.randomUUID(), protocolVersion: 2 });
         const sealed = await waitForState(send, state => state.sealed === true, 30000);
         await request("POST", `/api/public/sessions/${started.sessionId}/interfaces/${execution.executionId}/complete`, undefined, sessionHeaders);
+        const recordedReference = await request("POST",
+            `/api/admin/tasks/${task.experimentTaskId}/reference/from-execution/${task.executionId}`);
+        const confirmedReference = await request("POST",
+            `/api/admin/tasks/${task.experimentTaskId}/reference/${recordedReference.referenceExecutionId}/confirm`);
 
         process.stdout.write(JSON.stringify({
             experimentId: experiment.id,
@@ -133,6 +153,9 @@ async function main() {
             extensionId,
             chromeRuntime,
             runtimeOriginPermission: grantedState.permissionGranted,
+            taskCompletionRule: completionState.completionSignal.rule,
+            researcherOverlay: true,
+            externalReferenceReady: confirmedReference.ready,
             highestAcceptedSequence: sealed.highestCommitted,
             highestAcceptedDomSnapshotSequence: sealed.highestCommittedDomFeatureSnapshotSequence,
             snapshotSequenceIndependent: beforeStop.nextDomFeatureSnapshotSequence !== beforeStop.nextSequenceNumber,

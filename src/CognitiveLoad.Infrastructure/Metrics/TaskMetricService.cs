@@ -59,16 +59,17 @@ public sealed class TaskMetricService(
         var definition = await db.ExperimentInterfaces.AsNoTracking()
             .SingleAsync(x => x.Id == context.Task.ExperimentInterfaceId, ct);
         var survey = SurveyReferenceProtocol.IsSurvey(definition.HostedTemplateKey);
-        var reference = survey ? await db.ReferenceExecutions.AsNoTracking()
+        var artifactKey = definition.HostedTemplateKey ?? $"external:{definition.AllowedOrigin}";
+        var artifactVersion = survey ? SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel) : definition.VersionLabel;
+        var reference = await db.ReferenceExecutions.AsNoTracking()
             .Where(x => x.ExperimentTaskId == context.Task.Id && x.ConfirmedAt != null
                 && x.ConfirmedAt <= context.Session.StartedAt
-                && x.HostedTemplateKey == definition.HostedTemplateKey
-                && x.InterfaceVersion == SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel))
-            .OrderByDescending(x => x.ConfirmedAt).FirstOrDefaultAsync(ct) : null;
-        var referenceActions = survey ? reference?.ActionCount : context.Task.ReferenceMeaningfulActionCount;
-        var referenceMouse = survey ? reference?.MousePathLength : context.Task.ReferenceMousePathLength;
-        var referenceCoordinateSystem = survey ? reference?.MouseCoordinateSystem ?? MouseCoordinateSystem.LegacyPixels
-            : MouseCoordinateSystem.NormalizedViewport;
+                && x.HostedTemplateKey == artifactKey
+                && x.InterfaceVersion == artifactVersion)
+            .OrderByDescending(x => x.ConfirmedAt).FirstOrDefaultAsync(ct);
+        var referenceActions = reference?.ActionCount ?? context.Task.ReferenceMeaningfulActionCount;
+        var referenceMouse = reference?.MousePathLength ?? context.Task.ReferenceMousePathLength;
+        var referenceCoordinateSystem = reference?.MouseCoordinateSystem ?? MouseCoordinateSystem.NormalizedViewport;
 
         var protocol = new MetricProtocol(
             referenceActions,
@@ -86,7 +87,8 @@ public sealed class TaskMetricService(
             context.Execution.StartedAt!.Value,
             context.Execution.FinishedAt,
             context.Execution.Status == TaskExecutionStatus.Completed
-                && (!survey || context.Execution.ResultValidity == TaskResultValidity.Success),
+                && (survey ? context.Execution.ResultValidity == TaskResultValidity.Success
+                    : context.Execution.ResultValidity != TaskResultValidity.IncorrectResult),
             timeline.Any(x => x.EventType == "technical-failure"),
             protocol,
             timeline.Select(ToMetricEvent).ToArray(),
@@ -185,7 +187,8 @@ public sealed class TaskMetricService(
         return new MetricsReviewView(
             new(context.Session.Id, context.Participant.AnonymousCode, context.Experiment.Title, context.Task.Title,
                 taskExecutionId, context.Execution.StartedAt, context.Execution.FinishedAt, result.TaskSuccess,
-                flags.HasFlag(MetricQualityFlag.TechnicalFailure) ? "TechnicalFailure" : context.Execution.Status.ToString()),
+                flags.HasFlag(MetricQualityFlag.TechnicalFailure) ? "TechnicalFailure" : context.Execution.Status.ToString(),
+                context.Task.Id),
             new(context.Task.Instructions, ReferenceInt(result.InputsJson, "ReferenceMeaningfulActions"), ReferenceDouble(result.InputsJson, "ReferenceMousePath"),
                 ReferenceString(result.InputsJson, "ReferenceMouseCoordinateSystem"),
                 context.Task.InactivityThresholdMs, context.Task.IncludeOutOfAppInInactivity,

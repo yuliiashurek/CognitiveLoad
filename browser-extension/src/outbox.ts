@@ -15,6 +15,7 @@ export interface BrowserItem {
     id: string; sequenceNumber: number; clockEpochId: string; documentInstanceId: string;
     clientWallClockAt: string; clientMonotonicMicroseconds: number;
     eventType: string; schemaVersion: number; payload: Record<string, unknown>;
+    sessionTaskExecutionId: string;
 }
 export interface Epoch {
     id: string; kind: string; clientWallClockAt: string;
@@ -47,7 +48,8 @@ export function enqueue(box: Outbox, event: BrowserEventEnvelope): Outbox {
         documentInstanceId: event.documentInstanceId,
         clientWallClockAt: new Date(event.clientTimestamp.unixTimeMs).toISOString(),
         clientMonotonicMicroseconds: Math.round(event.clientTimestamp.monotonicOffsetMs * 1000),
-        eventType: event.eventType, schemaVersion: event.schemaVersion, payload: event.payload
+        eventType: event.eventType, schemaVersion: event.schemaVersion, payload: event.payload,
+        sessionTaskExecutionId: event.sessionTaskExecutionId
     };
     if (box.items.length >= MAX_QUEUE_EVENTS || (!box.epochs[item.clockEpochId] && Object.keys(box.epochs).length >= 1000) ||
         new TextEncoder().encode(JSON.stringify(box.items)).byteLength + new TextEncoder().encode(JSON.stringify(item)).byteLength > MAX_QUEUE_BYTES)

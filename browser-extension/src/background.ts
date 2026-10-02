@@ -31,6 +31,7 @@ import {
 import type { BrowserEventType, CapturedBrowserEvent, ClientTimestamp } from "./telemetry-model";
 import { createDomFeatureFingerprint } from "@cognitive-load/browser-tracking-core";
 import { isCapturedDomFeatureSnapshot } from "./dom-feature-model";
+import { sameOriginActiveSuccessorTabId } from "./tab-navigation";
 
 const allowedParticipantOrigins = new Set([
     "http://localhost:5297",
@@ -45,7 +46,10 @@ setInterval(() => void pump(), 1000);
 void pump();
 const browserEventTypes = new Set<BrowserEventType>([
     "document-start", "document-ready", "document-stop", "page-navigation",
-    "viewport-change", "click", "scroll", "pointer"
+    "viewport-change", "click", "scroll", "pointer", "meaningful-interaction",
+    "state-changed", "error", "focus-lost", "focus-restored", "visibility-changed",
+    "task-started", "task-completed", "task-failed", "technical-delay-start",
+    "technical-delay-end", "technical-failure"
 ]);
 
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
@@ -82,6 +86,17 @@ chrome.tabs.onRemoved.addListener(tabId => {
             currentDocumentInstanceId: undefined
         });
         await unregisterDynamicContentScript();
+    });
+});
+
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+    void stateExecutor.run(async () => {
+        const state = await readState();
+        if (!state?.activated || state.outbox.stopping || state.outbox.sealed || state.targetTabId === tabId) {
+            return;
+        }
+
+        void chrome.tabs.sendMessage(tabId, { type: "ACTIVATE_CAPTURE" }).catch(() => undefined);
     });
 });
 
@@ -183,7 +198,11 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                 if (existing?.context.sessionInterfaceExecutionId === request.context.sessionInterfaceExecutionId) {
                     if (existing.context.sessionId !== request.context.sessionId || existing.context.targetOrigin !== request.context.targetOrigin)
                         throw new Error("execution-context-conflict");
-                    return stateResponse(request.requestId, existing);
+                    const updated = existing.context.sessionTaskExecutionId === request.context.sessionTaskExecutionId
+                        ? existing
+                        : { ...existing, context: request.context, completionSignal: undefined, taskStepProgress: undefined };
+                    await writeState(updated);
+                    return stateResponse(request.requestId, updated);
                 }
                 if (existing?.connection && !existing.outbox.sealed && existing.context.sessionInterfaceExecutionId !== request.context.sessionInterfaceExecutionId)
                     throw new Error("seal-current-stream-first");
@@ -200,6 +219,16 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                 await writeState(prepared);
                 return stateResponse(request.requestId, prepared);
             });
+
+        case "UPDATE_GAZE_POINT": {
+            const state = await readRequiredState();
+            if (state.context.trackingMode === "participant" || state.targetTabId === undefined)
+                return { ok: true, visible: false };
+            void chrome.tabs.sendMessage(state.targetTabId, {
+                type: "UPDATE_GAZE_POINT", x: request.x, y: request.y, visible: request.visible
+            }).catch(() => undefined);
+            return { ok: true, visible: request.visible };
+        }
 
         case "OPEN_PERMISSION_UI":
             await readRequiredState();
@@ -315,19 +344,101 @@ async function handleInternalMessage(
         case "CONTENT_ATTACH":
             return stateExecutor.run(async () => {
                 const state = await readRequiredState();
-                if (!isAuthorizedContentSender(state, sender) || !isUuid(message.documentInstanceId)) {
+                const adoptedTabId = sameOriginActiveSuccessorTabId({
+                    activated: state.activated,
+                    stopping: state.outbox.stopping,
+                    sealed: state.outbox.sealed,
+                    targetTabId: state.targetTabId,
+                    targetOrigin: state.context.targetOrigin
+                }, {
+                    id: sender.tab?.id,
+                    openerTabId: sender.tab?.openerTabId,
+                    active: sender.tab?.active,
+                    url: sender.url
+                });
+                if ((!isAuthorizedContentSender(state, sender) && adoptedTabId === null)
+                    || !isUuid(message.documentInstanceId)) {
                     return { ok: false, accepted: false };
                 }
 
+                const attachedState = adoptedTabId === null ? state : { ...state, targetTabId: adoptedTabId };
                 const initialDomFeatureTrigger = state.nextDomFeatureSnapshotSequence === 1
                     ? "execution-start"
                     : "document-ready";
                 await writeState({
-                    ...state,
+                    ...attachedState,
                     observing: true,
                     currentDocumentInstanceId: message.documentInstanceId
                 });
-                return { ok: true, accepted: true, initialDomFeatureTrigger };
+                if (adoptedTabId !== null && state.targetTabId !== undefined)
+                    void chrome.tabs.sendMessage(state.targetTabId, { type: "STOP_CAPTURE" }).catch(() => undefined);
+                return {
+                    ok: true,
+                    accepted: true,
+                    initialDomFeatureTrigger,
+                    trackingMode: state.context.trackingMode,
+                    sessionId: state.context.sessionId,
+                    sessionTaskExecutionId: state.context.sessionTaskExecutionId,
+                    experimentId: state.context.experimentId,
+                    experimentTaskId: state.context.experimentTaskId,
+                    conditionVariant: state.context.conditionVariant,
+                    completionRule: state.context.completionRule
+                    , significantActions: state.context.significantActions
+                    , errorDefinitions: state.context.errorDefinitions
+                    , instructionMode: state.context.instructionMode
+                    , taskTitle: state.context.taskTitle
+                    , taskInstruction: state.context.taskInstruction
+                    , taskSteps: state.context.taskSteps ?? []
+                    , taskStepProgress: state.taskStepProgress?.sessionTaskExecutionId === state.context.sessionTaskExecutionId
+                        ? state.taskStepProgress
+                        : null
+                };
+            });
+        case "UPDATE_TASK_STEP_PROGRESS":
+            return stateExecutor.run(async () => {
+                const state = await readRequiredState();
+                const stepCount = state.context.taskSteps?.length ?? 0;
+                const currentStepIndex = message.currentStepIndex;
+                const currentPathIndex = message.currentPathIndex;
+                if (!isAuthorizedContentSender(state, sender)
+                    || message.sessionTaskExecutionId !== state.context.sessionTaskExecutionId
+                    || typeof currentStepIndex !== "number"
+                    || !Number.isInteger(currentStepIndex)
+                    || currentStepIndex < 0
+                    || currentStepIndex > stepCount
+                    || typeof currentPathIndex !== "number"
+                    || !Number.isInteger(currentPathIndex)
+                    || currentPathIndex < 1) {
+                    return { ok: false, accepted: false };
+                }
+
+                await writeState({
+                    ...state,
+                    taskStepProgress: {
+                        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
+                        currentStepIndex,
+                        currentPathIndex
+                    }
+                });
+                return { ok: true, accepted: true };
+            });
+        case "COMPLETION_SIGNAL":
+            return stateExecutor.run(async () => {
+                const state = await readRequiredState();
+                if (!isAuthorizedContentSender(state, sender)
+                    || message.sessionTaskExecutionId !== state.context.sessionTaskExecutionId
+                    || typeof message.rule !== "string" || typeof message.url !== "string")
+                    return { ok: false, accepted: false };
+                if (state.completionSignal) return { ok: true, accepted: true };
+                const completionSignal = {
+                    rule: message.rule,
+                    url: message.url.slice(0, 2048),
+                    clientTimestamp: new Date().toISOString(),
+                    completedStepIds: Array.isArray(message.completedStepIds)
+                        ? message.completedStepIds.filter(isUuid).slice(0, 100) : []
+                };
+                await writeState({ ...state, completionSignal });
+                return { ok: true, accepted: true };
             });
         case "DOM_FEATURE_SNAPSHOT":
             return stateExecutor.run(async () => {
@@ -463,6 +574,8 @@ function stateResponse(requestId: string, state: ExtensionSessionState): unknown
         targetOrigin: state.context.targetOrigin,
         targetTabId: state.targetTabId ?? null,
         currentDocumentInstanceId: state.currentDocumentInstanceId ?? null,
+        context: state.context,
+        completionSignal: state.completionSignal ?? null,
         nextSequenceNumber: state.nextSequenceNumber,
         domFeatureSnapshotCount: state.domFeatureSnapshots.length,
         nextDomFeatureSnapshotSequence: state.nextDomFeatureSnapshotSequence,

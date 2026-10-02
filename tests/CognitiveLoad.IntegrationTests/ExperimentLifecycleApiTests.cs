@@ -59,6 +59,35 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Step_based_external_definition_preserves_order_and_gates_participant_link_until_reference()
+    {
+        var experiment = await CreateExperimentAsync();
+        var interfaceId = await AddInterfaceAsync(experiment.Id, 1, "Step UI");
+        var taskResponse = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces/{interfaceId}/tasks",
+            new { title = "Create report", instructions = "Complete every point", defaultPresentationOrder = 1,
+                completionMode = 2, instructionMode = "StepByStep" }));
+        var taskId = taskResponse.GetProperty("interfaces")[0].GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/tasks/{taskId}/steps",
+            new { order = 2, instruction = "Save report", isRequired = true }));
+        var configured = await ReadJsonAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/tasks/{taskId}/steps",
+            new { order = 1, instruction = "Create report", isRequired = true }));
+
+        var steps = configured.GetProperty("interfaces")[0].GetProperty("tasks")[0].GetProperty("steps").EnumerateArray().ToArray();
+        Assert.Equal([1, 2], steps.Select(x => x.GetProperty("order").GetInt32()));
+        Assert.Equal(2, configured.GetProperty("interfaces")[0].GetProperty("tasks")[0].GetProperty("instructionMode").GetInt32());
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+
+        var participant = await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/access-links",
+            new { expiresAt = (DateTimeOffset?)null, isVerification = false });
+        var verification = await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/access-links",
+            new { expiresAt = (DateTimeOffset?)null, isVerification = true });
+
+        Assert.Equal(HttpStatusCode.Conflict, participant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, verification.StatusCode);
+    }
+
+    [Fact]
     public async Task Published_experiment_cannot_be_changed()
     {
         var setup = await CreatePublishedExperimentAsync();
@@ -77,6 +106,43 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, update.StatusCode);
+    }
+
+    [Fact]
+    public async Task Draft_experiment_metadata_can_be_updated_but_type_is_not_part_of_the_contract()
+    {
+        var experiment = await CreateExperimentAsync();
+
+        var response = await _client.PutAsJsonAsync($"/api/admin/experiments/{experiment.Id}", new
+        {
+            title = "Updated experiment",
+            description = "Updated description",
+            gazeTrackingPolicy = "Optional",
+            postTaskAssessmentPolicy = "AfterEachTask"
+        });
+        var updated = await ReadJsonAsync(response);
+
+        Assert.Equal("Updated experiment", updated.GetProperty("title").GetString());
+        Assert.Equal("Updated description", updated.GetProperty("description").GetString());
+        Assert.Equal(2, updated.GetProperty("gazeTrackingPolicy").GetInt32());
+        Assert.Equal(2, updated.GetProperty("postTaskAssessmentPolicy").GetInt32());
+        Assert.False(updated.GetProperty("isPilot").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Published_experiment_metadata_remains_immutable()
+    {
+        var experiment = await CreatePublishedExperimentAsync();
+
+        var response = await _client.PutAsJsonAsync($"/api/admin/experiments/{experiment.ExperimentId}", new
+        {
+            title = "Should not change",
+            description = "Should not change",
+            gazeTrackingPolicy = "Disabled",
+            postTaskAssessmentPolicy = "Disabled"
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     [Fact]
@@ -282,6 +348,49 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
 
         Assert.Equal(HttpStatusCode.Conflict, invalidPair.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, unknownTemplate.StatusCode);
+
+        var originMismatch = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{invalidExperiment.Id}/interfaces",
+            new { name = "Wrong origin", deliveryMode = "External", startUrl = "https://example.test/path",
+                allowedOrigin = "https://different.test", hostedTemplateKey = (string?)null,
+                versionLabel = "v1", defaultPresentationOrder = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, originMismatch.StatusCode);
+    }
+
+    [Fact]
+    public async Task External_configuration_and_optional_assessment_are_exposed_in_session_plan()
+    {
+        var experiment = await CreateExperimentAsync();
+        await EnsureSuccessAsync(await _client.PutAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/assessment-policy", new { policy = "Disabled" }));
+        var definitionResponse = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces",
+            new { name = "External", deliveryMode = "External", startUrl = "https://example.test/catalog?ignored=1",
+                allowedOrigin = "https://example.test", hostedTemplateKey = (string?)null, trackingEnabled = true,
+                versionLabel = "external-v1", defaultPresentationOrder = 1 }));
+        var definitionId = definitionResponse.GetProperty("interfaces")[0].GetProperty("id").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces/{definitionId}/tasks",
+            new { title = "Choose product", instructions = "Choose and confirm", defaultPresentationOrder = 1,
+                completionMode = 2, completionRuleType = "ElementClick",
+                completionRuleJson = "{\"selector\":\"[data-testid='finish']\"}",
+                significantActionsJson = "[{\"selector\":\"[data-testid='finish']\",\"action\":\"finish\"}]",
+                errorDefinitionsJson = "[]" }));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+        var token = await CreateAccessLinkAsync(experiment.Id);
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var plan = await ReadJsonAsync(await _client.GetAsync(
+            $"/api/public/sessions/{started.GetProperty("sessionId").GetGuid()}"));
+        var external = plan.GetProperty("interfaces")[0];
+        var task = external.GetProperty("tasks")[0];
+
+        Assert.False(plan.GetProperty("requiresPostTaskAssessment").GetBoolean());
+        Assert.Equal("Disabled", plan.GetProperty("postTaskAssessmentPolicy").GetString());
+        Assert.Equal("https://example.test", external.GetProperty("allowedOrigin").GetString());
+        Assert.True(external.GetProperty("trackingEnabled").GetBoolean());
+        Assert.Equal("ElementClick", task.GetProperty("completionRuleType").GetString());
+        Assert.Contains("data-testid", task.GetProperty("completionRuleJson").GetString());
+        Assert.Contains("finish", task.GetProperty("significantActionsJson").GetString());
     }
 
     [Fact]
@@ -307,6 +416,8 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
 
         Assert.Equal("External", interfaces[0].GetProperty("deliveryMode").GetString());
         Assert.Equal("https://example.test/1", interfaces[0].GetProperty("externalStartUrl").GetString());
+        Assert.Equal("https://example.test", interfaces[0].GetProperty("allowedOrigin").GetString());
+        Assert.True(interfaces[0].GetProperty("trackingEnabled").GetBoolean());
         Assert.Equal(JsonValueKind.Null, interfaces[0].GetProperty("hostedRunPath").ValueKind);
         Assert.Equal("Hosted", interfaces[1].GetProperty("deliveryMode").GetString());
         Assert.Equal(JsonValueKind.Null, interfaces[1].GetProperty("externalStartUrl").ValueKind);

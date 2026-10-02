@@ -480,6 +480,9 @@
       window.removeEventListener("popstate", this.onNavigationSignal);
       window.removeEventListener("hashchange", this.onNavigationSignal);
       window.removeEventListener("pagehide", this.onPageHide);
+      window.removeEventListener("blur", this.onFocusLost);
+      window.removeEventListener("focus", this.onFocusRestored);
+      document.removeEventListener("visibilitychange", this.onVisibilityChanged);
       if (this.navigationTimer !== void 0) window.clearInterval(this.navigationTimer);
       this.navigationTimer = void 0;
       this.mutationObserver?.disconnect();
@@ -499,6 +502,9 @@
       window.addEventListener("popstate", this.onNavigationSignal);
       window.addEventListener("hashchange", this.onNavigationSignal);
       window.addEventListener("pagehide", this.onPageHide, { once: true });
+      window.addEventListener("blur", this.onFocusLost);
+      window.addEventListener("focus", this.onFocusRestored);
+      document.addEventListener("visibilitychange", this.onVisibilityChanged);
       this.navigationTimer = window.setInterval(
         () => void this.checkNavigation(),
         this.navigationCheckIntervalMilliseconds
@@ -624,6 +630,18 @@
       if (!this.active) return;
       this.publish("document-stop", pagePayload(this.currentPage));
       this.stop();
+    };
+    onFocusLost = () => {
+      this.publish("focus-lost", { ...pagePayload(this.currentPage), focusState: "out-of-app" });
+    };
+    onFocusRestored = () => {
+      this.publish("focus-restored", { ...pagePayload(this.currentPage), focusState: "in-app" });
+    };
+    onVisibilityChanged = () => {
+      this.publish("visibility-changed", {
+        ...pagePayload(this.currentPage),
+        visibilityState: document.visibilityState
+      });
     };
     scheduleSnapshot(trigger, forced) {
       if (this.active) this.snapshotScheduler.schedule(trigger, forced);

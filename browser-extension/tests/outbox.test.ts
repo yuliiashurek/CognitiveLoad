@@ -6,7 +6,11 @@ import type { DomFeatureSnapshot } from "../src/dom-feature-model";
 import { appendCapturedEvent, createPreparedState } from "../src/state";
 
 const state = createPreparedState({ sessionId: crypto.randomUUID(), sessionInterfaceExecutionId: crypto.randomUUID(),
-    experimentInterfaceId: crypto.randomUUID(), targetUrl: "https://example.org", targetOrigin: "https://example.org" });
+    sessionTaskExecutionId: crypto.randomUUID(), experimentId: crypto.randomUUID(),
+    experimentInterfaceId: crypto.randomUUID(), experimentTaskId: crypto.randomUUID(), conditionVariant: null,
+    trackingMode: "participant", completionRule: { type: "Manual", configuration: {} },
+    significantActions: [], errorDefinitions: [],
+    targetUrl: "https://example.org", targetOrigin: "https://example.org" });
 function event(sequence: number) {
     return { ...appendCapturedEvent(state, { documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", eventType: "pointer",
         clientTimestamp: { unixTimeMs: 1700000000000 + sequence, timeOriginMs: 1700000000000, monotonicOffsetMs: sequence },
@@ -66,6 +70,7 @@ function snapshot(sequence: number): DomFeatureSnapshot {
         snapshotSequenceNumber: sequence,
         sessionId: state.context.sessionId,
         sessionInterfaceExecutionId: state.context.sessionInterfaceExecutionId,
+        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
         producerStreamId: state.producerStreamId,
         documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         clientTimestamp: { unixTimeMs: 1_700_000_000_000 + sequence, timeOriginMs: 1_700_000_000_000, monotonicOffsetMs: sequence },

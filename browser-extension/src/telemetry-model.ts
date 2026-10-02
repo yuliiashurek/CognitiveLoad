@@ -12,6 +12,7 @@ export interface BrowserEventEnvelope extends CapturedBrowserEvent {
     eventId: string;
     sessionId: string;
     sessionInterfaceExecutionId: string;
+    sessionTaskExecutionId: string;
     producerStreamId: string;
     sequenceNumber: number;
     extensionVersion: string;

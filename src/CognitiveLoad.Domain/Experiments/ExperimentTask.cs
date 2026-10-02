@@ -4,6 +4,8 @@ namespace CognitiveLoad.Domain.Experiments;
 
 public sealed class ExperimentTask : Entity
 {
+    private readonly List<ExperimentTaskStep> _steps = [];
+
     public const int TitleMaxLength = 200;
     public const int InstructionsMaxLength = 8000;
     public const int ConfigurationJsonMaxLength = 16000;
@@ -30,7 +32,12 @@ public sealed class ExperimentTask : Entity
         int gazeMinimumStableDurationMs = 150,
         string referenceStateRouteJson = "[]",
         string expectedResultJson = "{}",
-        string metricAlgorithmVersion = "1.0")
+        string metricAlgorithmVersion = "1.0",
+        TaskCompletionRuleType completionRuleType = TaskCompletionRuleType.Manual,
+        string completionRuleJson = "{}",
+        string significantActionsJson = "[]",
+        string errorDefinitionsJson = "[]",
+        TaskInstructionMode instructionMode = TaskInstructionMode.FullTask)
         : base(id)
     {
         if (!Enum.IsDefined(completionMode))
@@ -67,6 +74,15 @@ public sealed class ExperimentTask : Entity
         ReferenceStateRouteJson = Guard.Required(referenceStateRouteJson, nameof(ReferenceStateRouteJson), ConfigurationJsonMaxLength);
         ExpectedResultJson = Guard.Required(expectedResultJson, nameof(ExpectedResultJson), ConfigurationJsonMaxLength);
         MetricAlgorithmVersion = Guard.Required(metricAlgorithmVersion, nameof(MetricAlgorithmVersion), 40);
+        if (!Enum.IsDefined(completionRuleType))
+            throw new DomainRuleViolationException("Unknown task completion rule type.");
+        CompletionRuleType = completionRuleType;
+        CompletionRuleJson = Guard.Required(completionRuleJson, nameof(CompletionRuleJson), ConfigurationJsonMaxLength);
+        SignificantActionsJson = Guard.Required(significantActionsJson, nameof(SignificantActionsJson), ConfigurationJsonMaxLength);
+        ErrorDefinitionsJson = Guard.Required(errorDefinitionsJson, nameof(ErrorDefinitionsJson), ConfigurationJsonMaxLength);
+        if (!Enum.IsDefined(instructionMode))
+            throw new DomainRuleViolationException("Unknown task instruction mode.");
+        InstructionMode = instructionMode;
     }
 
     public Guid ExperimentInterfaceId { get; private set; }
@@ -92,6 +108,48 @@ public sealed class ExperimentTask : Entity
     public string ExpectedResultJson { get; private set; } = "{}";
     public string MetricAlgorithmVersion { get; private set; } = "1.0";
     public string? TaskKey { get; private set; }
+    public TaskCompletionRuleType CompletionRuleType { get; private set; } = TaskCompletionRuleType.Manual;
+    public string CompletionRuleJson { get; private set; } = "{}";
+    public string SignificantActionsJson { get; private set; } = "[]";
+    public string ErrorDefinitionsJson { get; private set; } = "[]";
+    public TaskInstructionMode InstructionMode { get; private set; } = TaskInstructionMode.FullTask;
+    public IReadOnlyCollection<ExperimentTaskStep> Steps => _steps.AsReadOnly();
+
+    internal ExperimentTaskStep AddStep(int order, string instruction, bool isRequired = true)
+    {
+        if (_steps.Any(x => x.Order == order))
+            throw new DomainRuleViolationException($"Task step order {order} is already used.");
+        var step = new ExperimentTaskStep(Id, order, instruction, isRequired);
+        _steps.Add(step);
+        return step;
+    }
+
+    internal void UpdateStep(Guid stepId, int order, string instruction, bool isRequired)
+    {
+        var step = _steps.SingleOrDefault(x => x.Id == stepId)
+            ?? throw new DomainRuleViolationException("The step does not belong to this task.");
+        if (_steps.Any(x => x.Id != stepId && x.Order == order))
+            throw new DomainRuleViolationException($"Task step order {order} is already used.");
+        step.Update(order, instruction, isRequired);
+    }
+
+    internal void RemoveStep(Guid stepId)
+    {
+        var step = _steps.SingleOrDefault(x => x.Id == stepId)
+            ?? throw new DomainRuleViolationException("The step does not belong to this task.");
+        _steps.Remove(step);
+    }
+
+    internal void RevisePresentation(string title, string instructions,
+        IReadOnlyDictionary<Guid, string> stepInstructions)
+    {
+        Title = Guard.Required(title, nameof(title), TitleMaxLength);
+        Instructions = Guard.Required(instructions, nameof(instructions), InstructionsMaxLength);
+        if (stepInstructions.Count != _steps.Count || _steps.Any(step => !stepInstructions.ContainsKey(step.Id)))
+            throw new DomainRuleViolationException("Text revision must include every existing task step.");
+        foreach (var step in _steps)
+            step.ReviseInstruction(stepInstructions[step.Id]);
+    }
 
     internal void SetTaskKey(string key)
     {
@@ -118,7 +176,12 @@ public sealed class ExperimentTask : Entity
         int gazeMinimumStableDurationMs = 150,
         string referenceStateRouteJson = "[]",
         string expectedResultJson = "{}",
-        string metricAlgorithmVersion = "1.0")
+        string metricAlgorithmVersion = "1.0",
+        TaskCompletionRuleType completionRuleType = TaskCompletionRuleType.Manual,
+        string completionRuleJson = "{}",
+        string significantActionsJson = "[]",
+        string errorDefinitionsJson = "[]",
+        TaskInstructionMode instructionMode = TaskInstructionMode.FullTask)
     {
         return new ExperimentTask(
             Guid.NewGuid(),
@@ -138,6 +201,11 @@ public sealed class ExperimentTask : Entity
             gazeMinimumStableDurationMs,
             referenceStateRouteJson,
             expectedResultJson,
-            metricAlgorithmVersion);
+            metricAlgorithmVersion,
+            completionRuleType,
+            completionRuleJson,
+            significantActionsJson,
+            errorDefinitionsJson,
+            instructionMode);
     }
 }

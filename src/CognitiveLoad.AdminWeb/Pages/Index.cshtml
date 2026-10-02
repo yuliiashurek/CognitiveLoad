@@ -1,26 +1,121 @@
 @page
 @model IndexModel
-@{ ViewData["Title"] = "Експерименти"; }
-<div class="admin-page">
-    <header class="page-heading"><div><p class="eyebrow">Панель дослідника</p><h1>Експерименти</h1><p>Створюйте дослідження, готуйте еталонні проходження та переглядайте результати в одному робочому просторі.</p></div></header>
+@{
+    ViewData["Title"] = Model.CurrentView switch
+    {
+        "create" => "Новий експеримент",
+        "edit" when Model.SelectedExperiment is not null => $"Редагування · {Model.SelectedExperiment.Title}",
+        _ => Model.FocusedView && Model.SelectedExperiment is not null ? Model.SelectedExperiment.Title : "Експерименти"
+    };
+    ViewData["SidebarExperiments"] = Model.Experiments;
+    ViewData["SelectedExperimentId"] = Model.ExperimentId;
+    var selected = Model.SelectedExperiment;
+}
+<div class="admin-page admin-page-wide @(Model.CurrentView is "create" or "edit" ? "create-page" : Model.FocusedView ? "focused-experiment-page" : "dashboard-page")"
+     data-experiment-title="@selected?.Title">
     @if (Model.ResultMessage is not null) { <div class="notice success" role="status">✓ @Model.ResultMessage</div> }
     <div asp-validation-summary="ModelOnly" class="notice error"></div>
     @if (Model.ParticipantLink is not null) { <section class="admin-card featured"><p class="eyebrow">Посилання готове</p><h2>Запросіть учасника</h2><p>Сирий access token відображається лише зараз.</p><div class="copy-row"><input id="participant-link" class="form-control" value="@Model.ParticipantLink" readonly><button class="btn btn-secondary" type="button" onclick="navigator.clipboard.writeText(document.querySelector('#participant-link').value)">Копіювати</button><a class="btn btn-primary" href="@Model.ParticipantLink" target="_blank" rel="noopener">Відкрити</a></div></section> }
 
-    <section id="create-pilot" class="admin-card featured section-anchor">
-        <p class="eyebrow">Новий A/B пілот</p><h2>Конструктор анкет</h2><p>Базовий сценарій дипломного дослідження: два варіанти одного завдання, counterbalancing, telemetry та Raw NASA‑TLX.</p>
-        <form method="post" asp-page-handler="CreateSurveyPilot" class="form-grid">
-            <label>Назва експерименту<input asp-for="SurveyPilot.Title" class="form-control"></label>
-            <label>Відстеження погляду<select asp-for="SurveyPilot.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select><small>Калібрування виконується один раз на Session і використовується для всіх послідовних завдань.</small></label>
-            <label class="full">Текст завдання<textarea asp-for="SurveyPilot.Instructions" class="form-control" rows="5"></textarea><small>Цей текст бачить учасник перед кожним варіантом.</small></label>
-            <div class="form-action"><button type="submit" class="btn btn-primary">Створити пілот і перейти до підготовки</button></div>
-        </form>
-    </section>
+    @if (Model.CurrentView == "edit" && selected is not null)
+    {
+        var experimentType = selected.IsPilot ? "Hosted A/B" : selected.Interfaces.Select(x => x.DeliveryMode).Distinct().Count() > 1 ? "Mixed" : selected.Interfaces.FirstOrDefault()?.DeliveryMode == 2 ? "Hosted" : "External";
+        var editable = selected.Status == 1;
+        <div class="breadcrumbs"><a href="/?experimentId=@selected.Id&focus=true">@selected.Title</a><span>›</span><span>Редагування</span></div>
+        <section class="admin-card create-experiment-card edit-experiment-card">
+            <div class="panel-toolbar"><div><p class="eyebrow">Налаштування</p><h2>Редагувати експеримент</h2></div><a class="icon-link" href="/?experimentId=@selected.Id&focus=true" aria-label="Закрити редагування" title="Закрити">×</a></div>
+            @if (!editable) { <div class="notice">Опублікована конфігурація незмінна. Дані доступні лише для перегляду.</div> }
+            <form method="post" asp-page-handler="UpdateExperiment" class="form-grid">
+                <input asp-for="EditExperiment.Id" type="hidden">
+                <label>Назва<input asp-for="EditExperiment.Title" class="form-control" disabled="@(!editable)"></label>
+                <label>Тип експерименту<select class="form-select" disabled><option selected>@experimentType</option></select><small>Тип експерименту змінювати не можна.</small></label>
+                <label class="full">Опис<textarea asp-for="EditExperiment.Description" class="form-control" rows="4" disabled="@(!editable)"></textarea></label>
+                <label>Відстеження погляду<select asp-for="EditExperiment.GazeTrackingPolicy" class="form-select" disabled="@(!editable)"><option value="Disabled">Вимкнене</option><option value="Optional">Необов’язкове</option><option value="Required">Обов’язкове</option></select></label>
+                <label>NASA‑TLX<select asp-for="EditExperiment.PostTaskAssessmentPolicy" class="form-select" disabled="@(!editable)"><option value="Disabled">Вимкнено</option><option value="AfterEachTask">Після кожного завдання</option></select></label>
+                <div class="form-action full"><a class="btn btn-secondary" href="/?experimentId=@selected.Id&focus=true">Скасувати</a>@if (editable) { <button class="btn btn-primary" type="submit">Зберегти зміни</button> }</div>
+            </form>
+        </section>
+    }
+    else if (Model.CurrentView == "create")
+    {
+        <div class="breadcrumbs"><a href="/">Експерименти</a><span>›</span><span>Новий експеримент</span></div>
+        <header class="page-heading compact-heading"><div><p class="eyebrow">Нове дослідження</p><h1>Додати експеримент</h1><p>Оберіть тип — форма покаже тільки потрібні для нього поля.</p></div></header>
 
-    <section id="experiments" class="admin-card section-anchor"><div class="page-heading"><div><p class="eyebrow">Усі дослідження</p><h2>Робочі експерименти</h2></div></div><div class="table-scroll"><table class="metrics-table"><thead><tr><th>Експеримент</th><th>Статус</th><th>Дії</th></tr></thead><tbody>@foreach(var item in Model.Experiments){<tr><td><strong>@item.Title</strong></td><td><span class="status-chip">@Model.StatusName(item.Status)</span></td><td><div class="experiment-row-actions"><a class="btn btn-quiet" href="/PilotSetup?experimentId=@item.Id">Підготовка</a><a class="btn btn-secondary" href="/ExperimentDataset?experimentId=@item.Id">Результати</a></div></td></tr>}</tbody></table></div></section>
+        <section class="admin-card create-experiment-card">
+            <label class="type-picker">Тип експерименту
+                <select id="experiment-type" class="form-select">
+                    <option value="external">Сторонній сайт (External)</option>
+                    <option value="pilot">Вбудований A/B пілот (Hosted)</option>
+                </select>
+            </label>
 
-    <section id="recent-results" class="admin-card section-anchor"><p class="eyebrow">Швидкий доступ</p><h2>Останні виконання</h2>@if (Model.RecentMetrics.Count == 0) { <p>Завершених завдань ще немає.</p> } else { <div class="table-scroll"><table class="metrics-table"><thead><tr><th>Учасник</th><th>Завдання</th><th>Статус</th><th></th></tr></thead><tbody>@foreach (var item in Model.RecentMetrics) { <tr><td>@item.ParticipantCode</td><td>@item.Task</td><td>@item.Status</td><td><a class="btn btn-quiet" href="/MetricsReview?taskExecutionId=@item.SessionTaskExecutionId">Переглянути</a></td></tr> }</tbody></table></div> }</section>
+            <div id="external-experiment-form" class="create-form-panel">
+                <p class="eyebrow">External Website</p><h2>Дослідження на сторонньому сайті</h2>
+                <p>Сайт відкриється напряму в новій вкладці, а browser extension збере privacy-safe telemetry.</p>
+                <form method="post" asp-page-handler="CreateExternal" asp-route-view="create" class="form-grid">
+                    <label>Назва експерименту<input asp-for="External.Title" class="form-control"></label>
+                    <label>Назва інтерфейсу<input asp-for="External.DisplayName" class="form-control"></label>
+                    <label class="full">Опис<textarea asp-for="External.Description" class="form-control"></textarea></label>
+                    <label class="full">Посилання на сайт<input asp-for="External.StartUrl" type="url" class="form-control"><small>Extension отримає доступ лише до цього origin.</small></label>
+                    <label class="full">Дозволений origin/domain<input asp-for="External.AllowedOrigin" class="form-control" placeholder="Автоматично зі Start URL"><small>Залиште порожнім для автоматичного визначення.</small></label>
+                    <label>Назва завдання<input asp-for="External.TaskTitle" class="form-control"></label>
+                    <label>Показ інструкції<select asp-for="External.InstructionMode" class="form-select"><option value="FullTask">Усі пункти одразу (рекомендовано)</option><option value="StepByStep">По одному пункту</option></select></label>
+                    <label class="full">Коротка загальна інструкція<textarea asp-for="External.Instructions" class="form-control" rows="3"></textarea></label>
+                    <fieldset class="full task-steps-editor" data-task-steps-editor><legend>Пункти завдання</legend><p class="field-hint">Не вводьте selectors або технічні правила — вони сформуються з еталонного проходження.</p><div data-task-steps-list>
+                        @for (var i = 0; i < Model.External.Steps.Count; i++) { <div class="task-step-row" data-task-step><span class="step-order">@(i + 1)</span><input class="form-control" name="External.Steps[@i]" value="@Model.External.Steps[i]" required maxlength="2000"><button type="button" class="icon-button" data-step-up title="Вище">↑</button><button type="button" class="icon-button" data-step-down title="Нижче">↓</button><button type="button" class="icon-button danger" data-step-delete title="Видалити">×</button></div> }
+                    </div><button type="button" class="btn btn-secondary btn-compact" data-step-add>＋ Додати пункт</button></fieldset>
+                    <label>Відстеження погляду<select asp-for="External.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label>
+                    <label class="checkbox-field"><input asp-for="External.ResearchDatasetMode" type="checkbox"> Збирати дані для дослідницького датасету <small>Показує Raw NASA‑TLX після завдання.</small></label>
+                    <div class="form-action full"><a href="/" class="btn btn-secondary">Скасувати</a><button type="submit" class="btn btn-primary">Створити й перейти до підготовки</button></div>
+                </form>
+            </div>
 
-    <details class="admin-card"><summary>Додаткові інструменти</summary><div class="dashboard-grid details-form"><section class="wide"><h3>Швидкий demo experiment</h3><form method="post" asp-page-handler="CreateDemo" class="form-grid"><label>Назва<input asp-for="Demo.Title" class="form-control"></label><label>Gaze policy<select asp-for="Demo.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label><label class="full">Опис<textarea asp-for="Demo.Description" class="form-control"></textarea></label><div class="form-action"><button class="btn btn-secondary">Створити demo</button></div></form></section><section class="wide"><h3>Додати або змінити interface у Draft</h3><form method="post" class="form-grid"><label>Experiment ID<input asp-for="Input.ExperimentId" class="form-control"></label><label>Interface ID <small>порожнє — створити</small><input asp-for="Input.InterfaceId" class="form-control"></label><label>Назва<input asp-for="Input.Name" class="form-control"></label><label>Режим<select asp-for="Input.DeliveryMode" id="delivery-mode" class="form-select"><option value="External">External</option><option value="Hosted">Hosted</option></select></label><label class="full">Опис<textarea asp-for="Input.Description" class="form-control"></textarea></label><label id="external-url-field">URL<input asp-for="Input.StartUrl" type="url" class="form-control"></label><label id="hosted-template-field" hidden>Hosted template<select asp-for="Input.HostedTemplateKey" class="form-select"><option value="">Оберіть шаблон</option>@foreach (var template in Model.HostedTemplates) { <option value="@template.Key">@template.DisplayName (@template.Version)</option> }</select></label><label>Версія<input asp-for="Input.VersionLabel" class="form-control"></label><label>Порядок<input asp-for="Input.DefaultPresentationOrder" type="number" min="1" class="form-control"></label><div class="form-action"><button type="submit" class="btn btn-secondary">Зберегти interface</button></div></form></section></div></details>
+            <div id="pilot-experiment-form" class="create-form-panel" hidden>
+                <p class="eyebrow">Hosted A/B</p><h2>Пілот «Конструктор анкет»</h2>
+                <p>Два варіанти одного завдання, counterbalancing, telemetry та Raw NASA‑TLX.</p>
+                <form method="post" asp-page-handler="CreateSurveyPilot" asp-route-view="create" class="form-grid">
+                    <label>Назва експерименту<input asp-for="SurveyPilot.Title" class="form-control"></label>
+                    <label>Відстеження погляду<select asp-for="SurveyPilot.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label>
+                    <label class="full">Текст завдання<textarea asp-for="SurveyPilot.Instructions" class="form-control" rows="5"></textarea><small>Цей текст учасник бачить перед кожним варіантом.</small></label>
+                    <div class="form-action full"><a href="/" class="btn btn-secondary">Скасувати</a><button type="submit" class="btn btn-primary">Створити й перейти до підготовки</button></div>
+                </form>
+            </div>
+        </section>
+    }
+    else if (Model.FocusedView && selected is not null)
+    {
+        <div class="focused-panels" data-panel-layout>
+            <partial name="_ExperimentOverview" model="Model" />
+            <partial name="_ExperimentResults" model="Model" />
+        </div>
+    }
+    else
+    {
+        <section class="admin-card dashboard-panel experiments-panel" data-expandable-panel="experiments">
+            <div class="panel-toolbar panel-titlebar"><div><h2>Усі експерименти</h2><p>@Model.ExperimentRows.Count у системі</p></div><div class="toolbar-actions"><label class="table-search"><span class="visually-hidden">Пошук</span><input id="experiment-search" class="form-control" type="search" placeholder="Пошук за назвою"></label><a class="icon-button" href="/?view=create" aria-label="Додати експеримент" title="Додати експеримент">＋</a><button class="icon-button panel-expand" type="button" data-expand-panel="experiments" aria-label="Розгорнути список експериментів" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button></div></div>
+            <div class="panel-scroll-content table-scroll"><table id="experiments-table" class="metrics-table selectable-table"><thead><tr><th><button type="button" data-sort="title">Назва ↕</button></th><th><button type="button" data-sort="type">Тип ↕</button></th><th><button type="button" data-sort="status">Статус ↕</button></th><th><button type="button" data-sort="mode">Режим ↕</button></th><th>Інтерфейси</th><th>Завдання</th><th aria-label="Дії"></th></tr></thead><tbody>
+            @foreach (var item in Model.ExperimentRows)
+            {
+                <tr class="@(item.Id == Model.ExperimentId ? "selected" : null)" data-row-link="/?experimentId=@item.Id" data-title="@item.Title.ToLowerInvariant()" data-type="@item.Type" data-status="@item.Status" data-mode="@item.DeliveryMode">
+                    <td><a class="row-title" href="/?experimentId=@item.Id">@item.Title</a><small>@item.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</small></td>
+                    <td>@item.Type</td><td><span class="status-chip">@Model.StatusName(item.Status)</span></td><td>@item.DeliveryMode</td><td>@item.InterfaceCount</td><td>@item.TaskCount</td>
+                    <td><div class="experiment-row-actions"><a class="icon-link" href="/?view=edit&experimentId=@item.Id" aria-label="Редагувати експеримент" title="Редагувати">✎</a><form method="post" asp-page-handler="DeleteExperiment" asp-route-experimentId="@item.Id" onsubmit="return confirm('Видалити експеримент «@item.Title» разом з усіма проходженнями, результатами й telemetry? Цю дію неможливо скасувати.');"><button class="icon-link danger-icon" type="submit" aria-label="Видалити експеримент" title="Видалити">⌫</button></form></div></td>
+                </tr>
+            }
+            </tbody></table></div>
+        </section>
+
+        @if (selected is null)
+        {
+            <section class="admin-card empty-dashboard"><h2>Експериментів ще немає</h2><p>Створіть перший експеримент, щоб налаштувати еталонне та звичайне проходження.</p><a class="btn btn-primary" href="/?view=create">Додати експеримент</a></section>
+        }
+        else
+        {
+            <div class="experiment-workspace" data-panel-layout>
+                <partial name="_ExperimentOverview" model="Model" />
+                <partial name="_ExperimentResults" model="Model" />
+            </div>
+        }
+    }
 </div>
-@section Scripts { <script src="~/js/admin-interface.js" asp-append-version="true"></script> }
+@section Scripts { <script src="~/js/admin-dashboard.js" asp-append-version="true"></script> }

@@ -7,6 +7,12 @@ export const SESSION_STATE_KEY = "activeBrowserTelemetrySession";
 export const MAX_PREVIEW_EVENTS = 200;
 export const MAX_DOM_FEATURE_SNAPSHOTS = 100;
 
+export interface TaskStepProgress {
+    sessionTaskExecutionId: string;
+    currentStepIndex: number;
+    currentPathIndex: number;
+}
+
 export interface ExtensionSessionState {
     connection?: ProducerConnection;
     outbox: Outbox;
@@ -22,13 +28,21 @@ export interface ExtensionSessionState {
     recentEvents: BrowserEventEnvelope[];
     domFeatureSnapshots: DomFeatureSnapshot[];
     domFeatureSnapshotsDropped: number;
+    taskStepProgress?: TaskStepProgress;
+    completionSignal?: { rule: string; clientTimestamp: string; url: string; completedStepIds?: string[] };
 }
 
 export function createPreparedState(
     context: BrowserSessionContext,
     existing?: ExtensionSessionState): ExtensionSessionState {
     if (existing?.context.sessionInterfaceExecutionId === context.sessionInterfaceExecutionId) {
-        return { ...existing, context };
+        return {
+            ...existing,
+            context,
+            taskStepProgress: existing.context.sessionTaskExecutionId === context.sessionTaskExecutionId
+                ? existing.taskStepProgress
+                : undefined
+        };
     }
 
     return {
@@ -55,6 +69,7 @@ export function appendDomFeatureSnapshot(
         snapshotSequenceNumber: state.nextDomFeatureSnapshotSequence,
         sessionId: state.context.sessionId,
         sessionInterfaceExecutionId: state.context.sessionInterfaceExecutionId,
+        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
         producerStreamId: state.producerStreamId
     };
     return {
@@ -91,6 +106,7 @@ export function appendCapturedEvent(
         eventId: crypto.randomUUID(),
         sessionId: state.context.sessionId,
         sessionInterfaceExecutionId: state.context.sessionInterfaceExecutionId,
+        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
         producerStreamId: state.producerStreamId,
         documentInstanceId: captured.documentInstanceId,
         sequenceNumber: state.nextSequenceNumber,

@@ -1,5 +1,6 @@
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
+using CognitiveLoad.Application.Experiments;
 using System.Text.Json.Serialization;
 
 namespace CognitiveLoad.Application.Sessions;
@@ -28,7 +29,13 @@ public sealed record SessionTaskExecutionView(
     DateTimeOffset? FinishedAt,
     bool AssessmentCompleted = false,
     string? TaskKey = null,
-    TaskResultValidity? ResultValidity = null);
+    TaskResultValidity? ResultValidity = null,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] TaskCompletionRuleType CompletionRuleType = TaskCompletionRuleType.Manual,
+    string CompletionRuleJson = "{}",
+    string SignificantActionsJson = "[]",
+    string ErrorDefinitionsJson = "[]",
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] TaskInstructionMode InstructionMode = TaskInstructionMode.FullTask,
+    IReadOnlyList<ExternalTaskStepRuntimeView>? Steps = null);
 
 public sealed record SessionInterfaceExecutionView(
     Guid ExecutionId,
@@ -44,7 +51,9 @@ public sealed record SessionInterfaceExecutionView(
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
     IReadOnlyList<SessionTaskExecutionView> Tasks,
-    string? InterfaceCondition = null);
+    string? InterfaceCondition = null,
+    string? AllowedOrigin = null,
+    bool TrackingEnabled = true);
 
 public sealed record SessionPlanView(
     Guid SessionId,
@@ -57,7 +66,9 @@ public sealed record SessionPlanView(
     IReadOnlyList<SessionInterfaceExecutionView> Interfaces,
     bool RequiresPostTaskAssessment = false,
     bool IsPilot = false,
-    bool IsVerification = false);
+    bool IsVerification = false,
+    Guid ExperimentId = default,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PostTaskAssessmentPolicy PostTaskAssessmentPolicy = PostTaskAssessmentPolicy.Disabled);
 
 public enum TaskExecutionTransition
 {

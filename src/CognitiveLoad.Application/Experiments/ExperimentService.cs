@@ -23,6 +23,25 @@ public sealed class ExperimentService(
         return experiment.ToView();
     }
 
+    public async Task<ExperimentView> UpdateAsync(
+        Guid id,
+        UpdateExperimentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(id, cancellationToken);
+        experiment.UpdateDetails(command.Title, command.Description);
+        experiment.SetGazeTrackingPolicy(command.GazeTrackingPolicy);
+        experiment.SetPostTaskAssessmentPolicy(command.PostTaskAssessmentPolicy);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        _ = await GetRequiredAsync(id, cancellationToken);
+        await experiments.DeleteGraphAsync(id, cancellationToken);
+    }
+
     public async Task<ExperimentView> GetAsync(Guid id, CancellationToken cancellationToken) =>
         (await GetRequiredAsync(id, cancellationToken)).ToView();
 
@@ -53,7 +72,9 @@ public sealed class ExperimentService(
             command.HostedTemplateKey,
             command.VersionLabel,
             command.DefaultPresentationOrder,
-            command.ConditionCode);
+            command.ConditionCode,
+            command.AllowedOrigin,
+            command.TrackingEnabled);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -83,7 +104,48 @@ public sealed class ExperimentService(
             command.ReferenceStateRouteJson,
             command.ExpectedResultJson,
             command.MetricAlgorithmVersion,
-            command.TaskKey);
+            command.TaskKey,
+            command.CompletionRuleType,
+            command.CompletionRuleJson,
+            command.SignificantActionsJson,
+            command.ErrorDefinitionsJson,
+            command.InstructionMode);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> AddTaskStepAsync(Guid experimentId, Guid taskId,
+        UpsertExperimentTaskStepCommand command, CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.AddTaskStep(taskId, command.Order, command.Instruction, command.IsRequired);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> UpdateTaskStepAsync(Guid experimentId, Guid taskId, Guid stepId,
+        UpsertExperimentTaskStepCommand command, CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.UpdateTaskStep(taskId, stepId, command.Order, command.Instruction, command.IsRequired);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> DeleteTaskStepAsync(Guid experimentId, Guid taskId, Guid stepId,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.RemoveTaskStep(taskId, stepId);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> ReviseTaskPresentationAsync(Guid experimentId, Guid taskId,
+        ReviseExperimentTaskPresentationCommand command, CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.ReviseTaskPresentation(taskId, command.Title, command.Instructions, command.StepInstructions);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -104,7 +166,9 @@ public sealed class ExperimentService(
             command.StartUrl,
             command.HostedTemplateKey,
             command.VersionLabel,
-            command.DefaultPresentationOrder);
+            command.DefaultPresentationOrder,
+            command.AllowedOrigin,
+            command.TrackingEnabled);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -116,6 +180,17 @@ public sealed class ExperimentService(
     {
         var experiment = await GetRequiredAsync(experimentId, cancellationToken);
         experiment.SetGazeTrackingPolicy(command.Policy);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return experiment.ToView();
+    }
+
+    public async Task<ExperimentView> SetPostTaskAssessmentPolicyAsync(
+        Guid experimentId,
+        SetPostTaskAssessmentPolicyCommand command,
+        CancellationToken cancellationToken)
+    {
+        var experiment = await GetRequiredAsync(experimentId, cancellationToken);
+        experiment.SetPostTaskAssessmentPolicy(command.Policy);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
     }
@@ -136,7 +211,8 @@ public sealed class ExperimentService(
         CancellationToken cancellationToken)
     {
         var experiment = await GetRequiredAsync(experimentId, cancellationToken);
-        await referenceSetup.EnsureExperimentReadyAsync(experimentId, cancellationToken);
+        if (!command.IsVerification || experiment.Interfaces.Any(x => x.DeliveryMode == InterfaceDeliveryMode.Hosted))
+            await referenceSetup.EnsureExperimentReadyAsync(experimentId, cancellationToken);
         var rawToken = accessTokens.Generate();
         var link = experiment.IssueAccessLink(
             accessTokens.Hash(rawToken),

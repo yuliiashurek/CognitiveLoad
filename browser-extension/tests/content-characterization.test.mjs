@@ -29,6 +29,10 @@ const fixtureHtml = `<!doctype html>
 
 const chromeMock = `(() => {
   globalThis.__clMessages = [];
+  globalThis.__clAttachAttempts = 0;
+  globalThis.__clErrors = [];
+  addEventListener("error", event => globalThis.__clErrors.push(String(event.error?.stack || event.message)));
+  addEventListener("unhandledrejection", event => globalThis.__clErrors.push(String(event.reason?.stack || event.reason)));
   globalThis.__clContentListeners = [];
   globalThis.__clRemovedListenerTypes = [];
   globalThis.__clMutationDisconnects = 0;
@@ -53,7 +57,18 @@ const chromeMock = `(() => {
       async sendMessage(message) {
         globalThis.__clMessages.push(structuredClone(message));
         if (message?.type === "CONTENT_ATTACH") {
-          return { accepted: true, initialDomFeatureTrigger: "execution-start" };
+          const path = location.pathname;
+          globalThis.__clAttachAttempts++;
+          if (path === "/activation-retry" && globalThis.__clAttachAttempts <= 3)
+            return { accepted: false };
+          const completionRule = path === "/second"
+            ? { type: "ElementClick", configuration: { selector: "#second-button" } }
+            : { type: "Manual", configuration: {} };
+          return { accepted: true, initialDomFeatureTrigger: "execution-start",
+            trackingMode: path === "/first" ? "participant" : "researcher",
+            experimentTaskId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            sessionTaskExecutionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            completionRule, significantActions: [], errorDefinitions: [] };
         }
         if (message?.type === "CLOCK_PROBE") return { ok: false };
         return { ok: true };
@@ -99,13 +114,28 @@ test("content script characterization remains stable across core extraction", as
             .then(assertResponse).then(response => response.json());
         cdp = new CdpClient(target.webSocketDebuggerUrl);
         await cdp.open();
+        await cdp.send("DOM.enable");
         await cdp.send("Page.enable");
         await cdp.send("Runtime.enable");
         await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: chromeMock });
+        await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+          if (location.pathname !== "/second") return;
+          const removeEarlyOverlay = new MutationObserver(() => {
+            const overlay = document.querySelector('[data-cognitive-load-overlay]');
+            if (!overlay) return;
+            overlay.remove();
+            removeEarlyOverlay.disconnect();
+          });
+          removeEarlyOverlay.observe(document.documentElement, { childList: true });
+        })();` });
         await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: bundle });
         await navigate(cdp, `${fixtureOrigin}/first?private=query#private-fragment`);
         await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-ready")`);
         await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "DOM_FEATURE_SNAPSHOT")`, 2500);
+
+        await t.test("participant mode does not render the researcher overlay", async () => {
+            assert.equal(await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]') === null`), true);
+        });
 
         await t.test("click payload and element identity are privacy-safe and document-local", async () => {
             await evaluate(cdp, `(() => {
@@ -212,14 +242,57 @@ test("content script characterization remains stable across core extraction", as
 
         await t.test("full-page navigation creates a new document id", async () => {
             await navigate(cdp, `${fixtureOrigin}/second?another-secret=yes#private`);
-            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-start")`);
+            try {
+                await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-start")`);
+            } catch (error) {
+                throw new Error(`${error.message}; diagnostics=${JSON.stringify(await evaluate(cdp, `({ errors: globalThis.__clErrors, messages: globalThis.__clMessages, path: location.pathname })`))}`);
+            }
             const secondStart = (await messages(cdp, "CAPTURE_EVENT", "document-start"))[0];
             assert.notEqual(secondStart.documentInstanceId, firstDocumentId);
             assert.doesNotMatch(JSON.stringify(secondStart), /another-secret|private/);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
+            assert.equal(await evaluate(cdp, `document.readyState === "complete" && document.querySelector('[data-cognitive-load-overlay]') !== null`), true);
+            await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]').remove()`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
+            await evaluate(cdp, `document.querySelector('#second-button').click()`);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "COMPLETION_SIGNAL")`);
+            const signals = await messages(cdp, "COMPLETION_SIGNAL");
+            assert.equal(signals.length, 1);
+            assert.equal(signals[0].rule, "ElementClick");
+            assert.equal(signals[0].sessionTaskExecutionId, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+            await evaluate(cdp, `globalThis.__clContentListeners.forEach(listener => listener({
+                type: "UPDATE_GAZE_POINT", x: 0.25, y: 0.75, visible: true }))`);
+            assert.equal(await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`), true);
+        });
+
+        await t.test("manual researcher overlay can signal task completion", async () => {
+            await navigate(cdp, `${fixtureOrigin}/manual-researcher`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
+            const documentNode = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+            const finishNode = findNodeByAttribute(documentNode.root, "data-complete-task");
+            assert.ok(finishNode, "manual completion button was not rendered in the researcher overlay");
+            const resolved = await cdp.send("DOM.resolveNode", { nodeId: finishNode.nodeId });
+            await cdp.send("Runtime.callFunctionOn", {
+                objectId: resolved.object.objectId,
+                functionDeclaration: "function () { this.click(); }"
+            });
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "COMPLETION_SIGNAL")`);
+            const signals = await messages(cdp, "COMPLETION_SIGNAL");
+            assert.equal(signals.length, 1);
+            assert.equal(signals[0].rule, "Manual");
+        });
+
+        await t.test("activation retries a content script rejected before its tab became active", async () => {
+            await navigate(cdp, `${fixtureOrigin}/activation-retry`);
+            await waitFor(cdp, `globalThis.__clAttachAttempts >= 3`, 3000);
+            assert.equal(await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]') === null`), true);
+            await evaluate(cdp, `globalThis.__clContentListeners.forEach(listener => listener({ type: "ACTIVATE_CAPTURE" }))`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-start")`);
         });
 
         await t.test("STOP_CAPTURE suppresses events and pending snapshots", async () => {
-            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "DOM_FEATURE_SNAPSHOT")`, 2500);
+            await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "DOM_FEATURE_SNAPSHOT")`, 4000);
             const before = await evaluate(cdp, `globalThis.__clMessages.length`);
             await evaluate(cdp, `(() => {
                 const mutation = document.createElement("button");
@@ -257,6 +330,7 @@ async function messages(cdp, type, eventType) {
 
 async function navigate(cdp, url) {
     await cdp.send("Page.navigate", { url });
+    await waitFor(cdp, `location.href === ${JSON.stringify(url)}`, 5000);
     await waitFor(cdp, `document.readyState === "complete"`);
 }
 
@@ -320,6 +394,17 @@ function assertResponse(response) {
 
 function delay(milliseconds) {
     return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+function findNodeByAttribute(node, attributeName) {
+    const attributes = node.attributes ?? [];
+    for (let index = 0; index < attributes.length; index += 2)
+        if (attributes[index] === attributeName) return node;
+    for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
+        const match = findNodeByAttribute(child, attributeName);
+        if (match) return match;
+    }
+    return undefined;
 }
 
 class CdpClient {

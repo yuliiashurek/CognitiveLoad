@@ -36,6 +36,7 @@ public sealed class Experiment : Entity, IAggregateRoot
     public GazeTrackingPolicy GazeTrackingPolicy { get; private set; } = GazeTrackingPolicy.Disabled;
     public bool IsPilot { get; private set; }
     public bool RequiresPostTaskAssessment { get; private set; }
+    public PostTaskAssessmentPolicy PostTaskAssessmentPolicy { get; private set; } = PostTaskAssessmentPolicy.Disabled;
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -57,6 +58,9 @@ public sealed class Experiment : Entity, IAggregateRoot
         var experiment = new Experiment(Guid.NewGuid(), title, description, createdAt);
         experiment.IsPilot = isPilot;
         experiment.RequiresPostTaskAssessment = requiresPostTaskAssessment;
+        experiment.PostTaskAssessmentPolicy = requiresPostTaskAssessment
+            ? PostTaskAssessmentPolicy.AfterEachTask
+            : PostTaskAssessmentPolicy.Disabled;
         return experiment;
     }
 
@@ -75,6 +79,15 @@ public sealed class Experiment : Entity, IAggregateRoot
             throw new DomainRuleViolationException("Unknown gaze tracking policy.");
         }
         GazeTrackingPolicy = policy;
+    }
+
+    public void SetPostTaskAssessmentPolicy(PostTaskAssessmentPolicy policy)
+    {
+        EnsureDraft();
+        if (!Enum.IsDefined(policy))
+            throw new DomainRuleViolationException("Unknown post-task assessment policy.");
+        PostTaskAssessmentPolicy = policy;
+        RequiresPostTaskAssessment = policy == PostTaskAssessmentPolicy.AfterEachTask;
     }
 
     public ExperimentInterface AddInterface(
@@ -102,7 +115,9 @@ public sealed class Experiment : Entity, IAggregateRoot
         string? hostedTemplateKey,
         string versionLabel,
         int defaultPresentationOrder,
-        string? conditionCode = null)
+        string? conditionCode = null,
+        string? allowedOrigin = null,
+        bool trackingEnabled = true)
     {
         EnsureDraft();
 
@@ -135,7 +150,9 @@ public sealed class Experiment : Entity, IAggregateRoot
             startUrl,
             hostedTemplateKey,
             versionLabel,
-            order);
+            order,
+            allowedOrigin,
+            trackingEnabled);
 
         if (conditionCode is not null)
         {
@@ -166,7 +183,12 @@ public sealed class Experiment : Entity, IAggregateRoot
         string referenceStateRouteJson = "[]",
         string expectedResultJson = "{}",
         string metricAlgorithmVersion = "1.0",
-        string? taskKey = null)
+        string? taskKey = null,
+        TaskCompletionRuleType completionRuleType = TaskCompletionRuleType.Manual,
+        string completionRuleJson = "{}",
+        string significantActionsJson = "[]",
+        string errorDefinitionsJson = "[]",
+        TaskInstructionMode instructionMode = TaskInstructionMode.FullTask)
     {
         EnsureDraft();
 
@@ -190,7 +212,12 @@ public sealed class Experiment : Entity, IAggregateRoot
             gazeMinimumStableDurationMs,
             referenceStateRouteJson,
             expectedResultJson,
-            metricAlgorithmVersion);
+            metricAlgorithmVersion,
+            completionRuleType,
+            completionRuleJson,
+            significantActionsJson,
+            errorDefinitionsJson,
+            instructionMode);
         if (taskKey is not null)
         {
             if (experimentInterface.Tasks.Any(item => item.Id != task.Id && string.Equals(item.TaskKey, taskKey, StringComparison.OrdinalIgnoreCase)))
@@ -200,6 +227,36 @@ public sealed class Experiment : Entity, IAggregateRoot
         return task;
     }
 
+    public ExperimentTaskStep AddTaskStep(Guid taskId, int order, string instruction, bool isRequired = true)
+    {
+        EnsureDraft();
+        return FindTask(taskId).AddStep(order, instruction, isRequired);
+    }
+
+    public void UpdateTaskStep(Guid taskId, Guid stepId, int order, string instruction, bool isRequired)
+    {
+        EnsureDraft();
+        FindTask(taskId).UpdateStep(stepId, order, instruction, isRequired);
+    }
+
+    public void RemoveTaskStep(Guid taskId, Guid stepId)
+    {
+        EnsureDraft();
+        FindTask(taskId).RemoveStep(stepId);
+    }
+
+    public void ReviseTaskPresentation(Guid taskId, string title, string instructions,
+        IReadOnlyDictionary<Guid, string> stepInstructions)
+    {
+        if (Status is ExperimentStatus.Closed or ExperimentStatus.Archived)
+            throw new DomainRuleViolationException("A closed experiment cannot be revised.");
+        FindTask(taskId).RevisePresentation(title, instructions, stepInstructions);
+    }
+
+    private ExperimentTask FindTask(Guid taskId) => _interfaces.SelectMany(x => x.Tasks)
+        .SingleOrDefault(x => x.Id == taskId)
+        ?? throw new DomainRuleViolationException("The task does not belong to this experiment.");
+
     public void UpdateInterface(
         Guid experimentInterfaceId,
         string name,
@@ -208,7 +265,9 @@ public sealed class Experiment : Entity, IAggregateRoot
         string? startUrl,
         string? hostedTemplateKey,
         string versionLabel,
-        int defaultPresentationOrder)
+        int defaultPresentationOrder,
+        string? allowedOrigin = null,
+        bool trackingEnabled = true)
     {
         EnsureDraft();
         var definition = _interfaces.SingleOrDefault(item => item.Id == experimentInterfaceId)
@@ -238,7 +297,9 @@ public sealed class Experiment : Entity, IAggregateRoot
             startUrl,
             hostedTemplateKey,
             versionLabel,
-            order);
+            order,
+            allowedOrigin,
+            trackingEnabled);
     }
 
     public void Publish(DateTimeOffset publishedAt)

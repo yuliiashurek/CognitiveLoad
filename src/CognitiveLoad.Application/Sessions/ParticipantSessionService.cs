@@ -26,7 +26,8 @@ public sealed class ParticipantSessionService(
         CancellationToken cancellationToken)
     {
         var grant = await GetUsableGrantAsync(rawToken, cancellationToken);
-        await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
+        if (!grant.AccessLink.IsVerification)
+            await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
         return new PublicExperimentView(
             grant.Experiment.Id,
             grant.Experiment.Title,
@@ -42,7 +43,8 @@ public sealed class ParticipantSessionService(
         CancellationToken cancellationToken)
     {
         var grant = await GetUsableGrantAsync(rawToken, cancellationToken);
-        await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
+        if (!grant.AccessLink.IsVerification)
+            await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
         var conditionInterfaces = grant.Experiment.Interfaces
             .OrderBy(item => item.DefaultPresentationOrder).ToArray();
         var isCounterbalanced = conditionInterfaces.Length == 2
@@ -100,6 +102,12 @@ public sealed class ParticipantSessionService(
                     .Single(x => x.Id == interfaceExecutionId).TaskExecutions
                     .Single(x => x.Id == taskExecutionId).ExperimentTaskId);
             var definition = experiment.Interfaces.Single(x => x.Id == task.ExperimentInterfaceId);
+            if (definition.DeliveryMode == InterfaceDeliveryMode.External && task.Steps.Count > 0)
+            {
+                var completedIds = ParseCompletedStepIds(finalStateJson);
+                resultValidity = task.Steps.Where(x => x.IsRequired).All(x => completedIds.Contains(x.Id))
+                    ? TaskResultValidity.Success : TaskResultValidity.IncorrectResult;
+            }
             if (SurveyReferenceProtocol.IsSurvey(definition.HostedTemplateKey))
             {
                 if (string.IsNullOrWhiteSpace(finalStateJson))
@@ -143,7 +151,14 @@ public sealed class ParticipantSessionService(
         var plan = await MutateAsync(sessionId, session => session.CompleteInterface(interfaceExecutionId, UtcNow()), cancellationToken);
         foreach (var task in plan.Interfaces.Single(item => item.ExecutionId == interfaceExecutionId).Tasks
             .Where(item => item.Status is TaskExecutionStatus.Completed or TaskExecutionStatus.Failed))
+        {
+            if (plan.IsVerification && plan.Interfaces.Single(item => item.ExecutionId == interfaceExecutionId).DeliveryMode == InterfaceDeliveryMode.External
+                && task.Status == TaskExecutionStatus.Completed)
+                await referenceSetup.RecordFromExecutionAsync(task.ExperimentTaskId, task.ExecutionId, cancellationToken);
+            if (!plan.IsVerification)
+                await referenceSetup.EvaluateParticipantExecutionAsync(task.ExecutionId, cancellationToken);
             await metrics.CalculateAsync(task.ExecutionId, cancellationToken);
+        }
         return plan;
     }
 
@@ -226,6 +241,7 @@ public sealed class ParticipantSessionService(
         var completedAssessments = experiment.RequiresPostTaskAssessment
             ? await assessments.CompletedTaskIdsAsync(session.Id, cancellationToken)
             : (IReadOnlySet<Guid>)new HashSet<Guid>();
+        var runtimeSteps = await referenceSetup.GetRuntimeStepsAsync(tasks.Keys.ToArray(), cancellationToken);
 
         return new SessionPlanView(
             session.Id,
@@ -274,16 +290,40 @@ public sealed class ParticipantSessionService(
                                     task.FinishedAt,
                                     completedAssessments.Contains(task.Id),
                                     taskDefinition.TaskKey,
-                                    task.ResultValidity);
+                                    task.ResultValidity,
+                                    taskDefinition.CompletionRuleType,
+                                    taskDefinition.CompletionRuleJson,
+                                    taskDefinition.SignificantActionsJson,
+                                    taskDefinition.ErrorDefinitionsJson,
+                                    taskDefinition.InstructionMode,
+                                    runtimeSteps.GetValueOrDefault(taskDefinition.Id, Array.Empty<ExternalTaskStepRuntimeView>()));
                             })
                             .ToArray(),
-                        definition.ConditionCode);
+                        definition.ConditionCode,
+                        definition.AllowedOrigin,
+                        definition.TrackingEnabled);
                 })
                 .ToArray(),
             experiment.RequiresPostTaskAssessment,
             experiment.IsPilot,
-            session.IsVerification);
+            session.IsVerification,
+            experiment.Id,
+            experiment.PostTaskAssessmentPolicy);
     }
 
     private DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
+
+    private static HashSet<Guid> ParseCompletedStepIds(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            if (!document.RootElement.TryGetProperty("completedStepIds", out var values)
+                || values.ValueKind != System.Text.Json.JsonValueKind.Array) return [];
+            return values.EnumerateArray().Select(x => Guid.TryParse(x.GetString(), out var id) ? id : Guid.Empty)
+                .Where(x => x != Guid.Empty).ToHashSet();
+        }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
 }

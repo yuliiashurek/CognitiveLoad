@@ -11,6 +11,8 @@ public sealed record TelemetryStreamView(
     bool IsIncomplete,
     long HighestAcceptedDomSnapshotSequence,
     bool DomSnapshotsIncomplete);
+public sealed record LatestGazeView(Guid GazeSampleId, Guid? SessionTaskExecutionId,
+    double ScreenXNormalized, double ScreenYNormalized, DateTimeOffset ClientWallClockAt);
 
 public sealed record StreamRegistration(Guid ProducerStreamId, string ProducerType, string ProducerVersion);
 public sealed record ProducerConnection(Guid SessionId, Guid SessionInterfaceExecutionId, Guid ProducerStreamId,

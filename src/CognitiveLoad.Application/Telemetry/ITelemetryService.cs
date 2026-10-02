@@ -13,6 +13,7 @@ public interface ISessionAccess
 public interface ITelemetryService
 {
     Task<IReadOnlyList<TelemetryStreamView>> ListAsync(Guid sessionId, CancellationToken ct);
+    Task<LatestGazeView?> LatestGazeAsync(Guid sessionId, Guid executionId, CancellationToken ct);
     Task<ProducerConnection> RegisterAsync(Guid sessionId, Guid executionId, StreamRegistration body, CancellationToken ct);
     Task<ProducerConnection> RotateAsync(Guid sessionId, Guid streamId, CancellationToken ct);
     Task RequestStopAsync(Guid sessionId, Guid executionId, CancellationToken ct);

@@ -19,7 +19,8 @@ public sealed record MetricExecutionView(
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
     bool TaskSuccess,
-    string TechnicalStatus);
+    string TechnicalStatus,
+    Guid ExperimentTaskId = default);
 
 public sealed record MetricTaskConfigurationView(
     string Instruction,

@@ -33,6 +33,20 @@ internal sealed class TelemetryService(
             x.IsIncomplete,
             x.HighestAcceptedDomSnapshotSequence,
             x.DomSnapshotsIncomplete)).ToArray();
+    public async Task<LatestGazeView?> LatestGazeAsync(Guid sessionId, Guid executionId, CancellationToken ct)
+    {
+        Require(await db.SessionInterfaceExecutions.AsNoTracking()
+            .AnyAsync(x => x.Id == executionId && x.SessionId == sessionId, ct), "Execution not found.", 404);
+        return await db.Set<GazeSample>().AsNoTracking()
+            .Where(x => x.SessionId == sessionId && x.CalibratedIsValid == true
+                && x.ScreenXNormalized != null && x.ScreenYNormalized != null
+                && db.Set<TelemetryStream>().Any(stream => stream.Id == x.TelemetryStreamId
+                    && stream.SessionInterfaceExecutionId == executionId))
+            .OrderByDescending(x => x.ClientWallClockAt).ThenByDescending(x => x.SequenceNumber)
+            .Select(x => new LatestGazeView(x.Id, x.SessionTaskExecutionId,
+                x.ScreenXNormalized!.Value, x.ScreenYNormalized!.Value, x.ClientWallClockAt))
+            .FirstOrDefaultAsync(ct);
+    }
     private static void Require(bool condition, string message, int status = 400)
     { if (!condition) throw new TelemetryRequestException(status, message); }
 
@@ -497,17 +511,43 @@ internal sealed class TelemetryService(
         Require(item.EventType is "document-start" or "document-ready" or "document-stop" or "page-navigation" or "viewport-change" or "click" or "scroll" or "pointer"
             or "meaningful-interaction" or "task-started" or "state-changed" or "focus-lost" or "focus-restored" or "visibility-changed" or "error" or "task-completed" or "task-failed"
             or "technical-delay-start" or "technical-delay-end" or "technical-failure", "Unknown browser event.");
-        Require(item.Payload.ValueKind == JsonValueKind.Object && Encoding.UTF8.GetByteCount(item.Payload.GetRawText()) <= 8192, "Invalid or oversized browser payload.");
+        var payloadKind = item.Payload.TryGetProperty("kind", out var kindValue) && kindValue.ValueKind == JsonValueKind.String
+            ? kindValue.GetString() : null;
+        var payloadLimit = payloadKind == "reference-step-checkpoint" ? 600_000 : 8192;
+        Require(item.Payload.ValueKind == JsonValueKind.Object && Encoding.UTF8.GetByteCount(item.Payload.GetRawText()) <= payloadLimit, "Invalid or oversized browser payload.");
         var allowed = new HashSet<string> { "origin", "pageKey", "viewportWidth", "viewportHeight", "readyState", "clientX", "clientY",
             "scrollX", "scrollY", "previousScrollX", "previousScrollY", "deltaX", "deltaY", "element", "devicePixelRatio",
-            "pageX", "pageY", "normalizedX", "normalizedY", "logicalStateId", "actionType", "valueCategory", "errorType",
-            "severity", "weight", "relatedElement", "description", "focusState", "visibilityState", "taskSuccess" };
+            "pageX", "pageY", "normalizedX", "normalizedY", "logicalStateId", "action", "actionType", "valueCategory", "errorType",
+            "severity", "weight", "relatedElement", "description", "focusState", "visibilityState", "taskSuccess",
+            "tag", "role", "inputType", "kind", "stepId", "pathIndex", "before", "after", "semanticActions",
+            "durationMs", "detectedSignature" };
         Require(item.Payload.EnumerateObject().All(p => allowed.Contains(p.Name)), "Unapproved browser payload field.");
-        var strings = new HashSet<string> { "logicalStateId", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState" };
-        foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element") && !strings.Contains(p.Name) && p.Name != "taskSuccess"))
+        var strings = new HashSet<string> { "logicalStateId", "action", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState", "tag", "kind", "stepId" };
+        var nullableStrings = new HashSet<string> { "role", "inputType" };
+        var nested = new HashSet<string> { "before", "after", "semanticActions", "detectedSignature" };
+        foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element") && !strings.Contains(p.Name) && !nullableStrings.Contains(p.Name) && !nested.Contains(p.Name) && p.Name != "taskSuccess"))
             Require(property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetDouble(out var value) && double.IsFinite(value) && Math.Abs(value) <= 10000000, "Invalid numeric browser payload.");
         foreach (var property in item.Payload.EnumerateObject().Where(p => strings.Contains(p.Name)))
             Require(property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()!.Length <= 500, "Invalid semantic browser payload.");
+        foreach (var property in item.Payload.EnumerateObject().Where(p => nullableStrings.Contains(p.Name)))
+            Require(property.Value.ValueKind == JsonValueKind.Null || (property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()!.Length <= 64), "Invalid semantic element category.");
+        if (item.Payload.TryGetProperty("stepId", out var stepId))
+            Require(stepId.ValueKind == JsonValueKind.String && Guid.TryParse(stepId.GetString(), out _), "Invalid task step identifier.");
+        if (payloadKind is not null)
+            Require(payloadKind is "reference-step-checkpoint" or "reference-recording-cancelled" or "participant-step-completed" or "failed-completion-attempt", "Unknown step event kind.");
+        if (item.Payload.TryGetProperty("semanticActions", out var actions)) ValidateSemanticActions(actions);
+        if (payloadKind == "reference-step-checkpoint") {
+            Require(item.EventType == "state-changed"
+                && item.Payload.TryGetProperty("before", out _)
+                && item.Payload.TryGetProperty("after", out _)
+                && item.Payload.TryGetProperty("detectedSignature", out _), "Incomplete reference checkpoint payload.");
+            var before = item.Payload.GetProperty("before");
+            var after = item.Payload.GetProperty("after");
+            var detected = item.Payload.GetProperty("detectedSignature");
+            ValidateSanitizedPageState(before);
+            ValidateSanitizedPageState(after);
+            ValidateDetectedSignature(detected);
+        }
         if (item.Payload.TryGetProperty("taskSuccess", out var success)) Require(success.ValueKind is JsonValueKind.True or JsonValueKind.False, "Invalid task outcome.");
         if (item.Payload.TryGetProperty("readyState", out var ready))
             Require(ready.ValueKind == JsonValueKind.String && ready.GetString() is "loading" or "interactive" or "complete", "Invalid document state.");
@@ -530,6 +570,71 @@ internal sealed class TelemetryService(
                 Require(rect.ValueKind == JsonValueKind.Object && rect.EnumerateObject().All(p => p.Name is "x" or "y" or "width" or "height"
                     && p.Value.ValueKind == JsonValueKind.Number && double.IsFinite(p.Value.GetDouble())), "Invalid element rectangle.");
         }
+    }
+
+    private static void ValidateSemanticActions(JsonElement actions)
+    {
+        Require(actions.ValueKind == JsonValueKind.Array && actions.GetArrayLength() <= 1000, "Invalid semantic action sequence.");
+        var allowed = new HashSet<string> { "action", "tag", "role", "inputType" };
+        foreach (var action in actions.EnumerateArray()) {
+            Require(action.ValueKind == JsonValueKind.Object && action.EnumerateObject().All(x => allowed.Contains(x.Name)), "Unsafe semantic action.");
+            foreach (var value in action.EnumerateObject())
+                Require(value.Value.ValueKind == JsonValueKind.Null || (value.Value.ValueKind == JsonValueKind.String && value.Value.GetString()!.Length <= 64), "Invalid semantic action value.");
+        }
+    }
+
+    private static void ValidateSanitizedPageState(JsonElement state)
+    {
+        var allowed = new HashSet<string> { "schemaVersion", "origin", "pathname", "title", "viewport", "scroll", "elements", "semantic", "truncated" };
+        Require(state.ValueKind == JsonValueKind.Object && state.EnumerateObject().All(x => allowed.Contains(x.Name)), "Unsafe checkpoint state.");
+        Require(state.TryGetProperty("schemaVersion", out var version) && version.TryGetInt32(out var schema) && schema == 1, "Unsupported checkpoint schema.");
+        Require(state.TryGetProperty("origin", out var origin) && origin.ValueKind == JsonValueKind.String
+            && Uri.TryCreate(origin.GetString(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            && uri.GetLeftPart(UriPartial.Authority) == origin.GetString(), "Unsafe checkpoint origin.");
+        Require(state.TryGetProperty("pathname", out var path) && path.ValueKind == JsonValueKind.String && path.GetString()!.Length <= 2048
+            && !path.GetString()!.Contains('?') && !path.GetString()!.Contains('#'), "Unsafe checkpoint path.");
+        Require(state.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String
+            && System.Text.RegularExpressions.Regex.IsMatch(title.GetString()!, "^$|^title-[a-f0-9]{8}$"), "Raw page title is not permitted.");
+        Require(state.TryGetProperty("elements", out var elements) && elements.ValueKind == JsonValueKind.Array && elements.GetArrayLength() <= 500, "Invalid checkpoint elements.");
+        var elementFields = new HashSet<string> { "locatorHash", "tag", "role", "type", "visible", "checked", "selected", "disabled", "expanded", "bounds" };
+        foreach (var element in elements.EnumerateArray()) {
+            Require(element.ValueKind == JsonValueKind.Object && element.EnumerateObject().All(x => elementFields.Contains(x.Name)), "Raw DOM data is not permitted.");
+            Require(element.TryGetProperty("locatorHash", out var hash) && hash.ValueKind == JsonValueKind.String
+                && System.Text.RegularExpressions.Regex.IsMatch(hash.GetString()!, "^e[a-f0-9]{8}$"), "Invalid checkpoint locator.");
+        }
+        Require(state.TryGetProperty("viewport", out var viewport) && viewport.ValueKind == JsonValueKind.Object
+            && viewport.EnumerateObject().All(x => (x.Name is "width" or "height" or "devicePixelRatio") && x.Value.ValueKind == JsonValueKind.Number), "Invalid checkpoint viewport.");
+        Require(state.TryGetProperty("scroll", out var scroll) && scroll.ValueKind == JsonValueKind.Object
+            && scroll.EnumerateObject().All(x => (x.Name is "x" or "y") && x.Value.ValueKind == JsonValueKind.Number), "Invalid checkpoint scroll.");
+        Require(state.TryGetProperty("semantic", out var semantic) && semantic.ValueKind == JsonValueKind.Object
+            && semantic.EnumerateObject().All(x => (x.Name is "dialogs" or "invalidControls" or "selectedControls") && x.Value.TryGetInt32(out _)), "Invalid checkpoint semantic state.");
+    }
+
+    private static void ValidateDetectedSignature(JsonElement detected)
+    {
+        Require(detected.ValueKind == JsonValueKind.Object && detected.EnumerateObject().All(x => x.Name is "rule" or "summary")
+            && detected.TryGetProperty("rule", out var ruleValue) && ruleValue.ValueKind == JsonValueKind.Object
+            && ruleValue.EnumerateObject().All(x => x.Name is "pathname" or "requiredElementHashes"
+                or "requiredCheckedElementHashes" or "requiredSelectedElementHashes"
+                or "requiredExpandedElementHashes" or "minSelectedControls")
+            && detected.TryGetProperty("summary", out var summaryValue) && summaryValue.ValueKind == JsonValueKind.String && summaryValue.GetString()!.Length <= 200,
+            "Invalid completion signature proposal.");
+        var rule = detected.GetProperty("rule");
+        if (rule.TryGetProperty("pathname", out var pathname))
+            Require(pathname.ValueKind == JsonValueKind.String && pathname.GetString()!.Length <= 2048
+                && !pathname.GetString()!.Contains('?') && !pathname.GetString()!.Contains('#'),
+                "Invalid completion pathname.");
+        foreach (var property in new[] { "requiredElementHashes", "requiredCheckedElementHashes",
+                     "requiredSelectedElementHashes", "requiredExpandedElementHashes" }) {
+            if (!rule.TryGetProperty(property, out var hashes)) continue;
+            Require(hashes.ValueKind == JsonValueKind.Array && hashes.GetArrayLength() <= 100
+                && hashes.EnumerateArray().All(hash => hash.ValueKind == JsonValueKind.String
+                    && System.Text.RegularExpressions.Regex.IsMatch(hash.GetString()!, "^e[a-f0-9]{8}$")),
+                "Invalid completion element hashes.");
+        }
+        if (rule.TryGetProperty("minSelectedControls", out var minimum))
+            Require(minimum.TryGetInt32(out var count) && count is >= 0 and <= 500,
+                "Invalid selected-control requirement.");
     }
 
     private static string Hash<T>(T body)

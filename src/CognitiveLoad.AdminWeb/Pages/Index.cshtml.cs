@@ -6,14 +6,30 @@ using CognitiveLoad.Contracts;
 
 namespace CognitiveLoad.AdminWeb.Pages;
 
-public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment environment) : PageModel
+public sealed class IndexModel(
+    IHttpClientFactory clients,
+    IWebHostEnvironment environment,
+    IConfiguration configuration) : PageModel
 {
+    [BindProperty(SupportsGet = true, Name = "view")]
+    public string? CurrentView { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public Guid? ExperimentId { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "focus")]
+    public bool FocusedView { get; set; }
+
     [BindProperty]
     public AddInterfaceInput Input { get; set; } = new();
 
     public IReadOnlyList<HostedTemplateOption> HostedTemplates { get; private set; } = [];
     public IReadOnlyList<MetricsReviewSummaryView> RecentMetrics { get; private set; } = [];
     public IReadOnlyList<ExperimentListItem> Experiments { get; private set; } = [];
+    public IReadOnlyList<ExperimentDashboardRow> ExperimentRows { get; private set; } = [];
+    public AdminExperimentView? SelectedExperiment { get; private set; }
+    public ExperimentDatasetPreview? SelectedDataset { get; private set; }
+    public IReadOnlyList<AdminReferenceView> SelectedReferences { get; private set; } = [];
     public bool IsDevelopment => environment.IsDevelopment();
 
     public string? ResultMessage { get; private set; }
@@ -25,14 +41,130 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
     [BindProperty]
     public SurveyPilotExperimentInput SurveyPilot { get; set; } = new();
 
-    public async Task OnGetAsync(CancellationToken cancellationToken) =>
+    [BindProperty]
+    public ExternalExperimentInput External { get; set; } = new();
+
+    [BindProperty]
+    public EditExperimentInput EditExperiment { get; set; } = new();
+
+    [BindProperty]
+    public EditTaskPresentationInput EditTask { get; set; } = new();
+
+    public string ParticipantBase => configuration["ParticipantWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7016";
+
+    public async Task OnGetAsync(CancellationToken cancellationToken)
+    {
         await LoadTemplatesAsync(cancellationToken);
+        if (CurrentView == "edit" && SelectedExperiment is not null)
+        {
+            EditExperiment = new EditExperimentInput
+            {
+                Id = SelectedExperiment.Id,
+                Title = SelectedExperiment.Title,
+                Description = SelectedExperiment.Description,
+                GazeTrackingPolicy = SelectedExperiment.GazeTrackingPolicy switch { 3 => "Required", 2 => "Optional", _ => "Disabled" },
+                PostTaskAssessmentPolicy = SelectedExperiment.PostTaskAssessmentPolicy == 2 ? "AfterEachTask" : "Disabled"
+            };
+        }
+    }
+
+    public async Task<IActionResult> OnPostUpdateExperimentAsync(CancellationToken cancellationToken)
+    {
+        RemoveModelState(nameof(Input));
+        RemoveModelState(nameof(Demo));
+        RemoveModelState(nameof(SurveyPilot));
+        RemoveModelState(nameof(External));
+        if (!ModelState.IsValid)
+        {
+            CurrentView = "edit";
+            ExperimentId = EditExperiment.Id;
+            await LoadTemplatesAsync(cancellationToken);
+            return Page();
+        }
+
+        using var response = await clients.CreateClient("CognitiveLoadApi").PutAsJsonAsync(
+            $"api/admin/experiments/{EditExperiment.Id:D}",
+            new
+            {
+                EditExperiment.Title,
+                EditExperiment.Description,
+                EditExperiment.GazeTrackingPolicy,
+                EditExperiment.PostTaskAssessmentPolicy
+            },
+            cancellationToken);
+        if (response.IsSuccessStatusCode)
+            return Redirect($"/?experimentId={EditExperiment.Id:D}&focus=true");
+
+        CurrentView = "edit";
+        ExperimentId = EditExperiment.Id;
+        await LoadTemplatesAsync(cancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemView>(cancellationToken);
+        ModelState.AddModelError(string.Empty, problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostDeleteExperimentAsync(Guid experimentId, CancellationToken cancellationToken)
+    {
+        using var response = await clients.CreateClient("CognitiveLoadApi")
+            .DeleteAsync($"api/admin/experiments/{experimentId:D}", cancellationToken);
+        if (response.IsSuccessStatusCode) return Redirect("/");
+
+        await LoadTemplatesAsync(cancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemView>(cancellationToken);
+        ModelState.AddModelError(string.Empty, problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostUpdateTaskPresentationAsync(CancellationToken cancellationToken)
+    {
+        RemoveModelState(nameof(Input));
+        RemoveModelState(nameof(Demo));
+        RemoveModelState(nameof(SurveyPilot));
+        RemoveModelState(nameof(External));
+        RemoveModelState(nameof(EditExperiment));
+        EditTask.Steps = EditTask.Steps.Where(step => step.Id != Guid.Empty).ToList();
+        if (!ModelState.IsValid)
+        {
+            ExperimentId = EditTask.ExperimentId;
+            await LoadTemplatesAsync(cancellationToken);
+            return Page();
+        }
+        using var response = await clients.CreateClient("CognitiveLoadApi").PutAsJsonAsync(
+            $"api/admin/experiments/{EditTask.ExperimentId:D}/tasks/{EditTask.TaskId:D}/presentation",
+            new { EditTask.Title, EditTask.Instructions, Steps = EditTask.Steps.Select(step => new { step.Id, step.Instruction }) },
+            cancellationToken);
+        if (response.IsSuccessStatusCode)
+            return Redirect($"/?experimentId={EditTask.ExperimentId:D}");
+        ExperimentId = EditTask.ExperimentId;
+        await LoadTemplatesAsync(cancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemView>(cancellationToken);
+        ModelState.AddModelError(string.Empty, problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostOpenRunAsync(Guid experimentId, bool verification, CancellationToken cancellationToken)
+    {
+        using var response = await clients.CreateClient("CognitiveLoadApi").PostAsJsonAsync(
+            $"api/admin/experiments/{experimentId:D}/access-links",
+            new { ExpiresAt = (DateTimeOffset?)null, IsVerification = verification }, cancellationToken);
+        if (response.IsSuccessStatusCode)
+        {
+            var access = await response.Content.ReadFromJsonAsync<AccessLinkView>(cancellationToken);
+            return Redirect($"{ParticipantBase}/join#access={access!.RawToken}");
+        }
+        ExperimentId = experimentId;
+        await LoadTemplatesAsync(cancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemView>(cancellationToken);
+        ModelState.AddModelError(string.Empty, problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
+        return Page();
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
         await LoadTemplatesAsync(cancellationToken);
         RemoveModelState(nameof(Demo));
         RemoveModelState(nameof(SurveyPilot));
+        RemoveModelState(nameof(External));
         if (!ModelState.IsValid) return Page();
 
         var body = new
@@ -42,6 +174,8 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
                 Input.DeliveryMode,
                 StartUrl = Input.DeliveryMode == "External" ? Input.StartUrl : null,
                 HostedTemplateKey = Input.DeliveryMode == "Hosted" ? Input.HostedTemplateKey : null,
+                AllowedOrigin = Input.DeliveryMode == "External" ? Input.AllowedOrigin : null,
+                Input.TrackingEnabled,
                 Input.VersionLabel,
                 Input.DefaultPresentationOrder
             };
@@ -66,6 +200,77 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
 
         var problem = await response.Content.ReadFromJsonAsync<ProblemView>(cancellationToken);
         ModelState.AddModelError(string.Empty, problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostCreateExternalAsync(CancellationToken cancellationToken)
+    {
+        await LoadTemplatesAsync(cancellationToken);
+        ModelState.Clear();
+        if (!Uri.TryCreate(External.StartUrl, UriKind.Absolute, out var startUri)
+            || startUri.Scheme is not ("http" or "https"))
+            ModelState.AddModelError("External.StartUrl", "Вкажіть абсолютний HTTP(S) URL.");
+        External.Steps = External.Steps.Where(step => !string.IsNullOrWhiteSpace(step)).Select(step => step.Trim()).ToList();
+        if (External.Steps.Count == 0) ModelState.AddModelError("External.Steps", "Додайте хоча б один пункт завдання.");
+        if (!new[] { "FullTask", "StepByStep" }.Contains(External.InstructionMode))
+            ModelState.AddModelError("External.InstructionMode", "Оберіть коректний режим інструкції.");
+        if (!ModelState.IsValid) return Page();
+
+        var client = clients.CreateClient("CognitiveLoadApi");
+        Guid? createdExperimentId = null;
+        try
+        {
+            var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new
+            {
+                External.Title,
+                External.Description,
+                IsPilot = false,
+                RequiresPostTaskAssessment = External.ResearchDatasetMode
+            }, cancellationToken);
+            createdExperimentId = experiment.Id;
+            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = External.GazePolicy }, cancellationToken);
+            await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/assessment-policy", new { Policy = External.ResearchDatasetMode ? "AfterEachTask" : "Disabled" }, cancellationToken);
+            var withInterface = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces", new
+            {
+                Name = External.DisplayName,
+                Description = "Зовнішній web-сайт без proxy або iframe.",
+                DeliveryMode = "External",
+                External.StartUrl,
+                AllowedOrigin = string.IsNullOrWhiteSpace(External.AllowedOrigin) ? startUri!.GetLeftPart(UriPartial.Authority) : External.AllowedOrigin.Trim().TrimEnd('/'),
+                HostedTemplateKey = (string?)null,
+                TrackingEnabled = true,
+                VersionLabel = "external-v1",
+                DefaultPresentationOrder = 1
+            }, cancellationToken);
+            var interfaceId = withInterface.Interfaces.Single().Id;
+            var withTask = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new
+            {
+                Title = External.TaskTitle,
+                Instructions = External.Instructions,
+                DefaultPresentationOrder = 1,
+                CompletionMode = 2,
+                CompletionRuleType = "Manual",
+                CompletionRuleJson = "{}",
+                SignificantActionsJson = "[]",
+                ErrorDefinitionsJson = "[]",
+                InstructionMode = External.InstructionMode
+            }, cancellationToken);
+            var taskId = withTask.Interfaces.Single().Tasks.Single().Id;
+            for (var index = 0; index < External.Steps.Count; index++)
+                await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/tasks/{taskId:D}/steps", new
+                    { Order = index + 1, Instruction = External.Steps[index], IsRequired = true }, cancellationToken);
+            await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/publish", new { }, cancellationToken);
+            return Redirect($"/PilotSetup?experimentId={experiment.Id:D}");
+        }
+        catch (Exception error)
+        {
+            if (createdExperimentId is { } experimentId)
+            {
+                try { _ = await client.DeleteAsync($"api/admin/experiments/{experimentId:D}", cancellationToken); }
+                catch { /* Preserve the original creation error. */ }
+            }
+            ModelState.AddModelError(string.Empty, error.Message);
+        }
         return Page();
     }
 
@@ -267,7 +472,11 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
             using var response = await client.SendAsync(request, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<T>(ct))!;
             var problem = await response.Content.ReadFromJsonAsync<ProblemView>(ct);
-            throw new InvalidOperationException(problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
+            var validation = problem?.Errors?.SelectMany(item => item.Value.Select(message => $"{item.Key}: {message}"));
+            var validationMessage = validation is null ? null : string.Join(" ", validation);
+            throw new InvalidOperationException(!string.IsNullOrWhiteSpace(validationMessage)
+                ? validationMessage
+                : problem?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.");
         }
     }
 
@@ -279,6 +488,61 @@ public sealed class IndexModel(IHttpClientFactory clients, IWebHostEnvironment e
             ?? [];
         RecentMetrics = await client.GetFromJsonAsync<MetricsReviewSummaryView[]>("api/admin/metrics/recent?limit=20", cancellationToken) ?? [];
         Experiments = await client.GetFromJsonAsync<ExperimentListItem[]>("api/admin/experiments", cancellationToken) ?? [];
+
+        var detailTasks = Experiments.Select(async summary =>
+        {
+            try
+            {
+                return await client.GetFromJsonAsync<AdminExperimentView>($"api/admin/experiments/{summary.Id:D}", cancellationToken);
+            }
+            catch (HttpRequestException)
+            {
+                return null;
+            }
+        });
+        var details = (await Task.WhenAll(detailTasks)).Where(item => item is not null).Cast<AdminExperimentView>().ToArray();
+        ExperimentRows = Experiments.Select(summary =>
+        {
+            var detail = details.FirstOrDefault(item => item.Id == summary.Id);
+            var modes = detail?.Interfaces.Select(item => item.DeliveryMode).Distinct().ToArray() ?? [];
+            var deliveryMode = modes.Length switch
+            {
+                0 => "—",
+                1 when modes[0] == 1 => "External",
+                1 when modes[0] == 2 => "Hosted",
+                _ => "Mixed"
+            };
+            return new ExperimentDashboardRow(summary.Id, summary.Title, summary.Status,
+                detail?.IsPilot == true ? "A/B пілот" : "Дослідження",
+                deliveryMode, summary.InterfaceCount,
+                detail?.Interfaces.Sum(item => item.Tasks.Count) ?? 0,
+                summary.CreatedAt);
+        }).ToArray();
+
+        if (CurrentView == "create" || Experiments.Count == 0) return;
+        ExperimentId ??= Experiments[0].Id;
+        SelectedExperiment = details.FirstOrDefault(item => item.Id == ExperimentId);
+        if (SelectedExperiment is null) return;
+
+        using var datasetResponse = await client.GetAsync(
+            $"api/admin/experiments/{SelectedExperiment.Id:D}/dataset?population=All", cancellationToken);
+        if (datasetResponse.IsSuccessStatusCode)
+            SelectedDataset = await datasetResponse.Content.ReadFromJsonAsync<ExperimentDatasetPreview>(cancellationToken);
+
+        var taskIds = SelectedExperiment.Interfaces.SelectMany(item => item.Tasks).Select(item => item.Id).ToArray();
+        var referenceTasks = taskIds.Select(async taskId =>
+        {
+            try
+            {
+                return await client.GetFromJsonAsync<AdminReferenceView>($"api/admin/tasks/{taskId:D}/reference", cancellationToken);
+            }
+            catch (HttpRequestException)
+            {
+                return null;
+            }
+        });
+        SelectedReferences = (await Task.WhenAll(referenceTasks))
+            .Where(item => item is not null).Cast<AdminReferenceView>().ToArray();
     }
 
     public string StatusName(int status) => status switch
@@ -313,6 +577,11 @@ public sealed class AddInterfaceInput
     [StringLength(100)]
     public string? HostedTemplateKey { get; set; }
 
+    [StringLength(2048)]
+    public string? AllowedOrigin { get; set; }
+
+    public bool TrackingEnabled { get; set; } = true;
+
     [Required, StringLength(100)]
     public string VersionLabel { get; set; } = "v1";
 
@@ -320,8 +589,40 @@ public sealed class AddInterfaceInput
     public int DefaultPresentationOrder { get; set; } = 1;
 }
 
+public sealed class EditExperimentInput
+{
+    [Required]
+    public Guid Id { get; set; }
+
+    [Required, StringLength(200)]
+    public string Title { get; set; } = string.Empty;
+
+    [StringLength(4000)]
+    public string? Description { get; set; }
+
+    [Required]
+    public string GazeTrackingPolicy { get; set; } = "Disabled";
+
+    [Required]
+    public string PostTaskAssessmentPolicy { get; set; } = "Disabled";
+}
+
+public sealed class EditTaskPresentationInput
+{
+    [Required] public Guid ExperimentId { get; set; }
+    [Required] public Guid TaskId { get; set; }
+    [Required, StringLength(200)] public string Title { get; set; } = string.Empty;
+    [Required, StringLength(8000)] public string Instructions { get; set; } = string.Empty;
+    public List<EditTaskStepTextInput> Steps { get; set; } = [];
+}
+public sealed class EditTaskStepTextInput
+{
+    [Required] public Guid Id { get; set; }
+    [Required, StringLength(2000)] public string Instruction { get; set; } = string.Empty;
+}
+
 public sealed record HostedTemplateOption(string Key, string DisplayName, string Version);
-public sealed record ProblemView(string? Detail);
+public sealed record ProblemView(string? Detail, IReadOnlyDictionary<string, string[]>? Errors = null);
 public sealed class DemoExperimentInput
 {
     [Required, StringLength(300)] public string Title { get; set; } = "Дослідження взаємодії з вебінтерфейсом";
@@ -334,7 +635,83 @@ public sealed class SurveyPilotExperimentInput
     [Required, StringLength(4000)] public string Instructions { get; set; } = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді — анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
     [Required] public string GazePolicy { get; set; } = "Required";
 }
+public sealed class ExternalExperimentInput
+{
+    [Required, StringLength(200)] public string Title { get; set; } = "External Website experiment";
+    [StringLength(4000)] public string? Description { get; set; }
+    [Required, StringLength(200)] public string DisplayName { get; set; } = "Тестований web-сайт";
+    [Required, StringLength(2048)] public string StartUrl { get; set; } = "https://example.org/";
+    [StringLength(2048)] public string? AllowedOrigin { get; set; }
+    [Required, StringLength(200)] public string TaskTitle { get; set; } = "Виконайте завдання на сайті";
+    [Required, StringLength(8000)] public string Instructions { get; set; } = "Виконайте вказану дію на зовнішньому сайті.";
+    [Required] public string InstructionMode { get; set; } = "FullTask";
+    public List<string> Steps { get; set; } = ["Виконайте перший пункт завдання."];
+    [Required] public string GazePolicy { get; set; } = "Optional";
+    public bool ResearchDatasetMode { get; set; } = true;
+}
 public sealed record ExperimentSetupView(Guid Id, IReadOnlyList<InterfaceSetupView> Interfaces);
-public sealed record InterfaceSetupView(Guid Id);
+public sealed record InterfaceSetupView(Guid Id, IReadOnlyList<TaskSetupView> Tasks);
+public sealed record TaskSetupView(Guid Id);
 public sealed record AccessLinkView(string RawToken);
-public sealed record ExperimentListItem(Guid Id, string Title, int Status);
+public sealed record ExperimentListItem(Guid Id, string Title, int Status, DateTimeOffset CreatedAt, int InterfaceCount);
+public sealed record ExperimentDashboardRow(Guid Id, string Title, int Status, string Type,
+    string DeliveryMode, int InterfaceCount, int TaskCount, DateTimeOffset CreatedAt);
+
+public sealed class AdminExperimentView
+{
+    public Guid Id { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public string? Description { get; init; }
+    public int Status { get; init; }
+    public int GazeTrackingPolicy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? PublishedAt { get; init; }
+    public IReadOnlyList<AdminInterfaceView> Interfaces { get; init; } = [];
+    public bool IsPilot { get; init; }
+    public int PostTaskAssessmentPolicy { get; init; }
+}
+
+public sealed class AdminInterfaceView
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public int DeliveryMode { get; init; }
+    public string? StartUrl { get; init; }
+    public string VersionLabel { get; init; } = string.Empty;
+    public string? ConditionCode { get; init; }
+    public string? Description { get; init; }
+    public string? HostedTemplateKey { get; init; }
+    public string? AllowedOrigin { get; init; }
+    public bool TrackingEnabled { get; init; }
+    public int DefaultPresentationOrder { get; init; }
+    public IReadOnlyList<AdminTaskView> Tasks { get; init; } = [];
+}
+
+public sealed class AdminTaskView
+{
+    public Guid Id { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public string Instructions { get; init; } = string.Empty;
+    public int InstructionMode { get; init; } = 1;
+    public int DefaultPresentationOrder { get; init; }
+    public int CompletionMode { get; init; }
+    public string? TaskKey { get; init; }
+    public int InactivityThresholdMs { get; init; }
+    public string MetricAlgorithmVersion { get; init; } = string.Empty;
+    public int CompletionRuleType { get; init; }
+    public IReadOnlyList<AdminTaskStepView> Steps { get; init; } = [];
+}
+public sealed record AdminTaskStepView(Guid Id, int Order, string Instruction, bool IsRequired);
+
+public sealed class AdminReferenceView
+{
+    public Guid ExperimentTaskId { get; init; }
+    public Guid? ReferenceExecutionId { get; init; }
+    public bool Ready { get; init; }
+    public string Status { get; init; } = string.Empty;
+    public int? ReferenceActionCount { get; init; }
+    public double? ReferenceMousePathLength { get; init; }
+    public IReadOnlyList<AdminReferenceStepStatusView> StepStatuses { get; init; } = [];
+}
+public sealed record AdminReferenceStepStatusView(Guid TaskStepId, int Order, string Instruction,
+    string Status, int ReadyPathCount, bool HasConfirmedSignature);

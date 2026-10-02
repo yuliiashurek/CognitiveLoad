@@ -15,6 +15,11 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
 
     public DbSet<ExperimentTask> ExperimentTasks => Set<ExperimentTask>();
     public DbSet<ReferenceExecution> ReferenceExecutions => Set<ReferenceExecution>();
+    public DbSet<ExperimentTaskStep> ExperimentTaskSteps => Set<ExperimentTaskStep>();
+    public DbSet<ReferenceStepPath> ReferenceStepPaths => Set<ReferenceStepPath>();
+    public DbSet<ReferenceCheckpoint> ReferenceCheckpoints => Set<ReferenceCheckpoint>();
+    public DbSet<TaskStepCompletionSignature> TaskStepCompletionSignatures => Set<TaskStepCompletionSignature>();
+    public DbSet<SessionTaskStepResult> SessionTaskStepResults => Set<SessionTaskStepResult>();
 
     public DbSet<ExperimentAccessLink> ExperimentAccessLinks => Set<ExperimentAccessLink>();
 

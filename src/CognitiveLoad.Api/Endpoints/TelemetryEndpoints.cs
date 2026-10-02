@@ -26,6 +26,12 @@ internal static class TelemetryEndpoints
     {
         var participant = routes.MapGroup("/api/public/sessions/{sessionId:guid}").AddEndpointFilter<SessionCredentialFilter>();
         participant.MapGet("/telemetry-streams", async (Guid sessionId, ITelemetryService service, CancellationToken ct) => Results.Ok(await service.ListAsync(sessionId, ct)));
+        participant.MapGet("/interfaces/{executionId:guid}/latest-gaze", async (Guid sessionId, Guid executionId,
+            ITelemetryService service, CancellationToken ct) =>
+        {
+            var gaze = await service.LatestGazeAsync(sessionId, executionId, ct);
+            return gaze is null ? Results.NoContent() : Results.Ok(gaze);
+        });
         participant.MapPost("/interfaces/{executionId:guid}/telemetry-streams", async (Guid sessionId, Guid executionId, StreamRegistration body, ITelemetryService service, CancellationToken ct) =>
             Results.Ok(await service.RegisterAsync(sessionId, executionId, body, ct)));
         participant.MapPost("/telemetry-streams/{streamId:guid}/credentials", async (Guid sessionId, Guid streamId, ITelemetryService service, CancellationToken ct) =>

@@ -94,7 +94,8 @@ public sealed class TelemetryAgentRunner(IEyeTrackingProvider provider, Calibrat
 
             var state = new CaptureState();
             using var captureCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var captureTask = CaptureAsync(outbox, epoch.Id, calibration.Id, model!, state, captureCancellation.Token);
+            var captureTask = CaptureAsync(outbox, epoch.Id, calibration.Id, model!, connection.SessionTaskExecutionId,
+                state, captureCancellation.Token);
             var spoolTask = Task.Run(async () => {
                 while (!captureCancellation.IsCancellationRequested) {
                     outbox.PersistPending();
@@ -124,7 +125,7 @@ public sealed class TelemetryAgentRunner(IEyeTrackingProvider provider, Calibrat
     }
 
     private async Task CaptureAsync(NumericOutbox outbox, Guid epochId, Guid calibrationId, IGazeCalibrationModel model,
-        CaptureState state, CancellationToken ct)
+        Guid? sessionTaskExecutionId, CaptureState state, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -142,7 +143,8 @@ public sealed class TelemetryAgentRunner(IEyeTrackingProvider provider, Calibrat
                 frame.Frame.MonotonicMicroseconds, raw.FrameSequenceNumber, raw.YawRadians, raw.PitchRadians,
                 raw.FaceConfidence, raw.IsValid, raw.InvalidReason, raw.InferenceLatencyMilliseconds,
                 point is null ? null : calibrationId, point?.X, point?.Y, point is null ? null : onScreen,
-                onScreen ? ZoneClassifier.Quadrant2X2(point!) : null, onScreen ? ZoneClassifier.Zone3X3(point!) : null)))
+                onScreen ? ZoneClassifier.Quadrant2X2(point!) : null, onScreen ? ZoneClassifier.Zone3X3(point!) : null,
+                sessionTaskExecutionId)))
             {
                 state.Accepting = false;
                 logger.LogWarning("Acquisition paused: numeric queue is full. Finish/reconnect this stream; the run is marked incomplete.");

@@ -100,6 +100,9 @@ export class BrowserTracker {
         window.removeEventListener("popstate", this.onNavigationSignal);
         window.removeEventListener("hashchange", this.onNavigationSignal);
         window.removeEventListener("pagehide", this.onPageHide);
+        window.removeEventListener("blur", this.onFocusLost);
+        window.removeEventListener("focus", this.onFocusRestored);
+        document.removeEventListener("visibilitychange", this.onVisibilityChanged);
         if (this.navigationTimer !== undefined) window.clearInterval(this.navigationTimer);
         this.navigationTimer = undefined;
         this.mutationObserver?.disconnect();
@@ -121,6 +124,9 @@ export class BrowserTracker {
         window.addEventListener("popstate", this.onNavigationSignal);
         window.addEventListener("hashchange", this.onNavigationSignal);
         window.addEventListener("pagehide", this.onPageHide, { once: true });
+        window.addEventListener("blur", this.onFocusLost);
+        window.addEventListener("focus", this.onFocusRestored);
+        document.addEventListener("visibilitychange", this.onVisibilityChanged);
         this.navigationTimer = window.setInterval(
             () => void this.checkNavigation(),
             this.navigationCheckIntervalMilliseconds);
@@ -257,6 +263,20 @@ export class BrowserTracker {
         if (!this.active) return;
         this.publish("document-stop", pagePayload(this.currentPage));
         this.stop();
+    };
+
+    private readonly onFocusLost = (): void => {
+        this.publish("focus-lost", { ...pagePayload(this.currentPage), focusState: "out-of-app" });
+    };
+
+    private readonly onFocusRestored = (): void => {
+        this.publish("focus-restored", { ...pagePayload(this.currentPage), focusState: "in-app" });
+    };
+
+    private readonly onVisibilityChanged = (): void => {
+        this.publish("visibility-changed", {
+            ...pagePayload(this.currentPage), visibilityState: document.visibilityState
+        });
     };
 
     private scheduleSnapshot(trigger: DomFeatureTrigger, forced: boolean): void {

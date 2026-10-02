@@ -23,6 +23,7 @@
     let domFeatureSnapshots = [];
     let domFeatureSnapshotsDropped = 0;
     let pollingTimer = null;
+    let autoCompleting = false;
 
     const byId = id => document.getElementById(id);
     const setText = (id, value) => { byId(id).textContent = value; };
@@ -209,6 +210,9 @@
             }
 
             const targetUrl = new URL(selectedInterface.externalStartUrl);
+            const activeTask = selectedInterface.tasks.find(task => task.status === 2)
+                || selectedInterface.tasks.find(task => task.status === 1);
+            if (!activeTask) throw new Error("No active task is available for this interface.");
             const prepared = await sendExtension({
                 type: "PREPARE_SESSION_CONTEXT",
                 requestId: crypto.randomUUID(),
@@ -216,9 +220,32 @@
                 context: {
                     sessionId: session.sessionId,
                     sessionInterfaceExecutionId: selectedInterface.executionId,
+                    sessionTaskExecutionId: activeTask.executionId,
+                    experimentId: session.experimentId,
                     experimentInterfaceId: selectedInterface.experimentInterfaceId,
+                    experimentTaskId: activeTask.experimentTaskId,
+                    conditionVariant: selectedInterface.interfaceCondition || null,
+                    trackingMode: session.isVerification ? "verification" : "participant",
+                    completionRule: {
+                        type: activeTask.completionRuleType || "Manual",
+                        configuration: parseObject(activeTask.completionRuleJson)
+                    },
+                    significantActions: parseArray(activeTask.significantActionsJson),
+                    errorDefinitions: parseArray(activeTask.errorDefinitionsJson),
+                    instructionMode: activeTask.instructionMode || "FullTask",
+                    taskTitle: activeTask.title,
+                    taskInstruction: activeTask.instructions,
+                    taskSteps: Array.isArray(activeTask.steps) ? activeTask.steps.map(step => ({
+                        id: step.id,
+                        order: step.order,
+                        instruction: step.instruction,
+                        isRequired: step.isRequired,
+                        completionSignatureJson: step.completionSignatureJson || null,
+                        completionSignatureVersion: step.completionSignatureVersion || null,
+                        completionSignatureConfidence: step.completionSignatureConfidence || null
+                    })) : [],
                     targetUrl: targetUrl.href,
-                    targetOrigin: targetUrl.origin
+                    targetOrigin: selectedInterface.allowedOrigin || targetUrl.origin
                 }
             });
             updateExtensionState(prepared);
@@ -268,6 +295,14 @@
                     `/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/start`,
                     { method: "POST" });
                 interfaceStarted = true;
+                selectedInterface = session.interfaces.find(item => item.executionId === selectedInterface.executionId);
+                renderTasks(selectedInterface.tasks);
+            }
+            const pendingTask = selectedInterface.tasks.find(task => task.status === 1);
+            if (pendingTask) {
+                session = await apiFetch(
+                    `/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/tasks/${pendingTask.executionId}/start`,
+                    { method: "POST" });
                 selectedInterface = session.interfaces.find(item => item.executionId === selectedInterface.executionId);
                 renderTasks(selectedInterface.tasks);
             }
@@ -339,12 +374,52 @@
                 byId("open-interface").disabled = state.permissionGranted !== true || state.activated === true || finishing || state.sealed;
                 setText("ingestion-status", `Browser queued: ${state.queued}; committed sequence: ${state.highestCommitted}; dropped: ${state.dropped}; sealed: ${state.sealed}; ${state.transportError || ""}`);
                 if (finishing) await tryCompleteInterface();
-                if (state.activated) await loadRecentEvents();
+                if (state.completionSignal && !autoCompleting) await completeFromRule(state.completionSignal);
+                if (state.activated) {
+                    await loadRecentEvents();
+                    await relayLatestGaze();
+                }
                 if ((state.nextDomFeatureSnapshotSequence || 1) - 1 > lastDomSnapshotSequenceNumber) await loadDomFeatureSnapshots();
             } catch {
                 // A sleeping or reloading extension will be retried by the next poll.
             }
         }, 1000);
+    }
+
+    async function completeFromRule(signal) {
+        const task = selectedInterface.tasks.find(item => item.executionId === stateTaskId(signal))
+            || selectedInterface.tasks.find(item => item.status === 2);
+        if (!task || task.status !== 2) return;
+        autoCompleting = true;
+        try {
+            session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/tasks/${task.executionId}/complete`, {
+                method: "POST",
+                body: JSON.stringify({ finalState: { completedStepIds: Array.isArray(signal.completedStepIds) ? signal.completedStepIds : [] } })
+            });
+            selectedInterface = session.interfaces.find(item => item.executionId === selectedInterface.executionId);
+            renderTasks(selectedInterface.tasks);
+            log(`Task completed automatically by ${signal.rule}`);
+            await finishInterface();
+        } catch (error) {
+            autoCompleting = false;
+            setMessage(error.message, true);
+        }
+    }
+
+    function stateTaskId(signal) {
+        return signal?.sessionTaskExecutionId || null;
+    }
+
+    function parseObject(json) {
+        try {
+            const value = JSON.parse(json || "{}");
+            return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        } catch { return {}; }
+    }
+
+    function parseArray(json) {
+        try { const value = JSON.parse(json || "[]"); return Array.isArray(value) ? value : []; }
+        catch { return []; }
     }
 
     async function loadRecentEvents() {
@@ -408,6 +483,26 @@
         setText("diagnostic-lifecycle", state.sealed ? "sealed" : state.stopping ? "stopping" : state.activated ? "capturing" : "ready");
     }
 
+    async function relayLatestGaze() {
+        if (!session?.isVerification || !selectedInterface || selectedInterface.deliveryMode !== "External") return;
+        try {
+            const response = await fetch(`${apiBaseUrl}/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/latest-gaze`, {
+                headers: { Authorization: `Bearer ${sessionCredential.token}` }, cache: "no-store"
+            });
+            if (response.status === 204) {
+                await sendExtension({ type: "UPDATE_GAZE_POINT", requestId: crypto.randomUUID(), protocolVersion,
+                    x: 0, y: 0, visible: false });
+                return;
+            }
+            if (!response.ok) return;
+            const gaze = await response.json();
+            const activeTask = selectedInterface.tasks.find(x => x.status === 2);
+            const sameTask = !gaze.sessionTaskExecutionId || gaze.sessionTaskExecutionId === activeTask?.executionId;
+            await sendExtension({ type: "UPDATE_GAZE_POINT", requestId: crypto.randomUUID(), protocolVersion,
+                x: gaze.screenXNormalized, y: gaze.screenYNormalized, visible: sameTask });
+        } catch { /* Debug visualization must never interrupt experiment lifecycle. */ }
+    }
+
     function renderTasks(tasks) {
         const list = byId("task-list");
         list.replaceChildren(...tasks.map((task, index) => {
@@ -449,7 +544,10 @@
             : await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/telemetry-streams`, {
                 method: "POST", body: JSON.stringify({ producerStreamId: crypto.randomUUID(), producerType: "EyeTracking", producerVersion: "agent-ingestion-v1" })
             });
-        byId("connection-bundle").value = JSON.stringify({ apiBaseUrl, ...connection });
+        const task = selectedInterface.tasks.find(x => x.status === 2)
+            || selectedInterface.tasks.find(x => x.status < 3);
+        byId("connection-bundle").value = JSON.stringify({ apiBaseUrl, ...connection,
+            sessionTaskExecutionId: task?.executionId || null });
         window.setTimeout(() => { byId("connection-bundle").value = ""; }, 120000);
     }
     async function finishInterface() {

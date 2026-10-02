@@ -43,4 +43,31 @@ public sealed class MetricsReviewModel(IHttpClientFactory clients) : PageModel
         if (response.IsSuccessStatusCode) Review = await response.Content.ReadFromJsonAsync<MetricsReviewView>(ct);
         else Error = (await response.Content.ReadFromJsonAsync<ProblemView>(ct))?.Detail ?? $"API returned HTTP {(int)response.StatusCode}.";
     }
+
+    public async Task<IActionResult> OnPostUseAsReferenceAsync(Guid experimentTaskId, CancellationToken ct)
+    {
+        if (TaskExecutionId == Guid.Empty || experimentTaskId == Guid.Empty) return BadRequest();
+        var client = clients.CreateClient("CognitiveLoadApi");
+        using var recorded = await client.PostAsync(
+            $"api/admin/tasks/{experimentTaskId:D}/reference/from-execution/{TaskExecutionId:D}", null, ct);
+        if (!recorded.IsSuccessStatusCode)
+        {
+            Error = (await recorded.Content.ReadFromJsonAsync<ProblemView>(ct))?.Detail
+                ?? $"Reference recording failed with HTTP {(int)recorded.StatusCode}.";
+            await OnGetAsync(ct);
+            return Page();
+        }
+        var reference = await recorded.Content.ReadFromJsonAsync<ReferencePromotionView>(ct);
+        using var confirmed = await client.PostAsync(
+            $"api/admin/tasks/{experimentTaskId:D}/reference/{reference!.ReferenceExecutionId:D}/confirm", null, ct);
+        if (!confirmed.IsSuccessStatusCode)
+        {
+            Error = (await confirmed.Content.ReadFromJsonAsync<ProblemView>(ct))?.Detail ?? "Reference confirmation failed.";
+            await OnGetAsync(ct);
+            return Page();
+        }
+        return Redirect($"/PilotSetup?experimentId={reference.ExperimentId:D}");
+    }
 }
+
+public sealed record ReferencePromotionView(Guid ExperimentId, Guid? ReferenceExecutionId);

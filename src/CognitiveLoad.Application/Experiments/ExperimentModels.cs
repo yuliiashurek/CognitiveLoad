@@ -4,6 +4,12 @@ namespace CognitiveLoad.Application.Experiments;
 
 public sealed record CreateExperimentCommand(string Title, string? Description, bool IsPilot = false, bool RequiresPostTaskAssessment = false);
 
+public sealed record UpdateExperimentCommand(
+    string Title,
+    string? Description,
+    GazeTrackingPolicy GazeTrackingPolicy,
+    PostTaskAssessmentPolicy PostTaskAssessmentPolicy);
+
 public sealed record AddExperimentInterfaceCommand(
     string Name,
     string? Description,
@@ -12,7 +18,9 @@ public sealed record AddExperimentInterfaceCommand(
     string? HostedTemplateKey,
     string VersionLabel,
     int DefaultPresentationOrder,
-    string? ConditionCode = null);
+    string? ConditionCode = null,
+    string? AllowedOrigin = null,
+    bool TrackingEnabled = true);
 
 public sealed record AddExperimentTaskCommand(
     string Title,
@@ -31,10 +39,23 @@ public sealed record AddExperimentTaskCommand(
     string ReferenceStateRouteJson = "[]",
     string ExpectedResultJson = "{}",
     string MetricAlgorithmVersion = "1.0",
-    string? TaskKey = null);
+    string? TaskKey = null,
+    TaskCompletionRuleType CompletionRuleType = TaskCompletionRuleType.Manual,
+    string CompletionRuleJson = "{}",
+    string SignificantActionsJson = "[]",
+    string ErrorDefinitionsJson = "[]",
+    TaskInstructionMode InstructionMode = TaskInstructionMode.FullTask);
+
+public sealed record UpsertExperimentTaskStepCommand(int Order, string Instruction, bool IsRequired = true);
+public sealed record ExperimentTaskStepView(Guid Id, int Order, string Instruction, bool IsRequired);
+public sealed record ReviseExperimentTaskPresentationCommand(
+    string Title,
+    string Instructions,
+    IReadOnlyDictionary<Guid, string> StepInstructions);
 
 public sealed record CreateAccessLinkCommand(DateTimeOffset? ExpiresAt, bool IsVerification = false);
 public sealed record SetGazeTrackingPolicyCommand(GazeTrackingPolicy Policy);
+public sealed record SetPostTaskAssessmentPolicyCommand(PostTaskAssessmentPolicy Policy);
 
 public sealed record ExperimentTaskView(
     Guid Id,
@@ -54,7 +75,13 @@ public sealed record ExperimentTaskView(
     string ReferenceStateRouteJson,
     string ExpectedResultJson,
     string MetricAlgorithmVersion,
-    string? TaskKey);
+    string? TaskKey,
+    TaskCompletionRuleType CompletionRuleType,
+    string CompletionRuleJson,
+    string SignificantActionsJson,
+    string ErrorDefinitionsJson,
+    TaskInstructionMode InstructionMode,
+    IReadOnlyList<ExperimentTaskStepView> Steps);
 
 public sealed record ExperimentInterfaceView(
     Guid Id,
@@ -66,7 +93,9 @@ public sealed record ExperimentInterfaceView(
     string VersionLabel,
     int DefaultPresentationOrder,
     IReadOnlyList<ExperimentTaskView> Tasks,
-    string? ConditionCode);
+    string? ConditionCode,
+    string? AllowedOrigin,
+    bool TrackingEnabled);
 
 public sealed record ExperimentView(
     Guid Id,
@@ -79,7 +108,8 @@ public sealed record ExperimentView(
     DateTimeOffset? ClosedAt,
     IReadOnlyList<ExperimentInterfaceView> Interfaces,
     bool IsPilot,
-    bool RequiresPostTaskAssessment);
+    bool RequiresPostTaskAssessment,
+    PostTaskAssessmentPolicy PostTaskAssessmentPolicy);
 
 public sealed record ExperimentSummaryView(
     Guid Id,
@@ -138,10 +168,21 @@ internal static class ExperimentMappings
                         task.ReferenceStateRouteJson,
                         task.ExpectedResultJson,
                         task.MetricAlgorithmVersion,
-                        task.TaskKey))
+                        task.TaskKey,
+                        task.CompletionRuleType,
+                        task.CompletionRuleJson,
+                        task.SignificantActionsJson,
+                        task.ErrorDefinitionsJson,
+                        task.InstructionMode,
+                        task.Steps.OrderBy(step => step.Order)
+                            .Select(step => new ExperimentTaskStepView(step.Id, step.Order, step.Instruction, step.IsRequired))
+                            .ToArray()))
                     .ToArray(),
-                item.ConditionCode))
+                item.ConditionCode,
+                item.AllowedOrigin,
+                item.TrackingEnabled))
             .ToArray(),
         experiment.IsPilot,
-        experiment.RequiresPostTaskAssessment);
+        experiment.RequiresPostTaskAssessment,
+        experiment.PostTaskAssessmentPolicy);
 }

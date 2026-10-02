@@ -53,6 +53,12 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_pilot");
 
+                    b.Property<short>("PostTaskAssessmentPolicy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("post_task_assessment_policy");
+
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
@@ -81,6 +87,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiments", null, t =>
                         {
+                            t.HasCheckConstraint("ck_experiments_assessment_policy", "post_task_assessment_policy IN (1, 2)");
+
                             t.HasCheckConstraint("ck_experiments_closed_date", "closed_at IS NULL OR closed_at >= published_at");
 
                             t.HasCheckConstraint("ck_experiments_dates", "published_at IS NULL OR published_at >= created_at");
@@ -158,6 +166,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AllowedOrigin")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("allowed_origin");
+
                     b.Property<string>("ConditionCode")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -196,6 +209,12 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("start_url");
 
+                    b.Property<bool>("TrackingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("tracking_enabled");
+
                     b.Property<string>("VersionLabel")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -220,7 +239,7 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiment_interfaces", null, t =>
                         {
-                            t.HasCheckConstraint("ck_interfaces_delivery", "(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL) OR (delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
+                            t.HasCheckConstraint("ck_interfaces_delivery", "(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL AND allowed_origin IS NOT NULL) OR (delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND allowed_origin IS NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
 
                             t.HasCheckConstraint("ck_interfaces_order", "default_presentation_order > 0");
 
@@ -238,6 +257,19 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("completion_mode");
 
+                    b.Property<string>("CompletionRuleJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("completion_rule_json")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<short>("CompletionRuleType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("completion_rule_type");
+
                     b.Property<int>("CriticalErrorWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -247,6 +279,13 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                     b.Property<int>("DefaultPresentationOrder")
                         .HasColumnType("integer")
                         .HasColumnName("default_presentation_order");
+
+                    b.Property<string>("ErrorDefinitionsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("error_definitions_json")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("ExpectedResultJson")
                         .IsRequired()
@@ -282,6 +321,12 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("include_out_of_app_in_inactivity");
+
+                    b.Property<short>("InstructionMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("instruction_mode");
 
                     b.Property<string>("Instructions")
                         .IsRequired()
@@ -324,6 +369,13 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnName("reference_state_route_json")
                         .HasDefaultValueSql("'[]'::jsonb");
 
+                    b.Property<string>("SignificantActionsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("significant_actions_json")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("TaskKey")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -351,6 +403,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_tasks_completion_mode", "completion_mode IN (1, 2)");
 
+                            t.HasCheckConstraint("ck_tasks_completion_rule", "completion_rule_type IN (1, 2, 3, 4) AND jsonb_typeof(completion_rule_json) = 'object'");
+
+                            t.HasCheckConstraint("ck_tasks_instruction_mode", "instruction_mode IN (1, 2)");
+
                             t.HasCheckConstraint("ck_tasks_metric_parameters", "inactivity_threshold_ms > 0 AND minor_error_weight > 0 AND major_error_weight > 0 AND critical_error_weight > 0 AND gaze_boundary_hysteresis >= 0 AND gaze_boundary_hysteresis < 0.5 AND gaze_minimum_stable_duration_ms >= 0");
 
                             t.HasCheckConstraint("ck_tasks_order", "default_presentation_order > 0");
@@ -358,6 +414,133 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_tasks_reference_actions", "reference_meaningful_action_count IS NULL OR reference_meaningful_action_count >= 0");
 
                             t.HasCheckConstraint("ck_tasks_reference_mouse", "reference_mouse_path_length IS NULL OR reference_mouse_path_length >= 0");
+
+                            t.HasCheckConstraint("ck_tasks_semantic_rules", "jsonb_typeof(significant_actions_json) = 'array' AND jsonb_typeof(error_definitions_json) = 'array'");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ExperimentTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_id");
+
+                    b.Property<string>("Instruction")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("instruction");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_required");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("step_order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_experiment_task_steps");
+
+                    b.HasIndex("ExperimentTaskId", "Order")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_steps_task_order");
+
+                    b.ToTable("experiment_task_steps", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_steps_order", "step_order > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceCheckpoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArtifactVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("artifact_version");
+
+                    b.Property<DateTimeOffset>("CapturedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("captured_at");
+
+                    b.Property<double>("DevicePixelRatio")
+                        .HasColumnType("double precision")
+                        .HasColumnName("device_pixel_ratio");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("PageTitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("page_title");
+
+                    b.Property<string>("PathName")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("pathname");
+
+                    b.Property<Guid>("ReferenceStepPathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_step_path_id");
+
+                    b.Property<double>("ScrollX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("scroll_x");
+
+                    b.Property<double>("ScrollY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("scroll_y");
+
+                    b.Property<string>("SemanticStateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("semantic_state_json");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("checkpoint_sequence");
+
+                    b.Property<string>("StructuralStateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("structural_state_json");
+
+                    b.Property<short>("Type")
+                        .HasColumnType("smallint")
+                        .HasColumnName("checkpoint_type");
+
+                    b.Property<int>("ViewportHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_height");
+
+                    b.Property<int>("ViewportWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reference_checkpoints");
+
+                    b.HasIndex("ReferenceStepPathId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_checkpoint_path_sequence");
+
+                    b.ToTable("reference_checkpoints", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reference_checkpoint_type", "checkpoint_type IN (1,2)");
                         });
                 });
 
@@ -457,6 +640,182 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_reference_confirmed", "confirmed_at IS NULL OR confirmed_at >= recorded_at");
 
                             t.HasCheckConstraint("ck_reference_mouse_coordinates", "mouse_coordinate_system IN (1,2) AND (mouse_coordinate_system = 1 OR (raw_mouse_path_length > 0 AND viewport_width > 0 AND viewport_height > 0 AND device_pixel_ratio > 0))");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceStepPath", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("DurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<Guid>("ExperimentTaskStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_step_id");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("MeaningfulActionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("meaningful_action_count");
+
+                    b.Property<int>("PathIndex")
+                        .HasColumnType("integer")
+                        .HasColumnName("path_index");
+
+                    b.Property<Guid>("ReferenceExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_execution_id");
+
+                    b.Property<string>("SemanticActionsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("semantic_actions_json");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reference_step_paths");
+
+                    b.HasIndex("ExperimentTaskStepId");
+
+                    b.HasIndex("ReferenceExecutionId", "ExperimentTaskStepId", "PathIndex")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reference_path_step_index");
+
+                    b.ToTable("reference_step_paths", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reference_step_paths_index", "path_index > 0");
+
+                            t.HasCheckConstraint("ck_reference_step_paths_stats", "meaningful_action_count >= 0 AND duration_ms >= 0");
+
+                            t.HasCheckConstraint("ck_reference_step_paths_status", "status IN (1,2,3,4,5)");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.SessionTaskStepResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActualSemanticPathJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("actual_semantic_path_json");
+
+                    b.Property<int>("AutomaticErrorSeverity")
+                        .HasColumnType("integer")
+                        .HasColumnName("automatic_error_severity");
+
+                    b.Property<Guid?>("ClosestReferenceStepPathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closest_reference_step_path_id");
+
+                    b.Property<DateTimeOffset>("EvaluatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("evaluated_at");
+
+                    b.Property<Guid>("ExperimentTaskStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_step_id");
+
+                    b.Property<int>("FailedCompletionAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_completion_attempts");
+
+                    b.Property<double?>("PathSimilarity")
+                        .HasColumnType("double precision")
+                        .HasColumnName("path_similarity");
+
+                    b.Property<Guid>("SessionTaskExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_task_execution_id");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_session_task_step_results");
+
+                    b.HasIndex("ClosestReferenceStepPathId");
+
+                    b.HasIndex("ExperimentTaskStepId");
+
+                    b.HasIndex("SessionTaskExecutionId", "ExperimentTaskStepId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_step_result_execution_step");
+
+                    b.ToTable("session_task_step_results", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_step_result_errors", "failed_completion_attempts >= 0 AND automatic_error_severity BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("ck_step_result_similarity", "path_similarity IS NULL OR (path_similarity >= 0 AND path_similarity <= 1)");
+
+                            t.HasCheckConstraint("ck_step_result_status", "status IN (1,2,3,4)");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.TaskStepCompletionSignature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("double precision")
+                        .HasColumnName("confidence");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ExperimentTaskStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_step_id");
+
+                    b.Property<string>("RuleJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rule_json");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_step_completion_signatures");
+
+                    b.HasIndex("ExperimentTaskStepId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_step_signature_version");
+
+                    b.ToTable("task_step_completion_signatures", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_step_signature_confidence", "confidence >= 0 AND confidence <= 1");
+
+                            t.HasCheckConstraint("ck_step_signature_version", "version > 0");
                         });
                 });
 
@@ -1774,6 +2133,26 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_tasks_interfaces");
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTask", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("ExperimentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_steps_task");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceCheckpoint", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ReferenceStepPath", null)
+                        .WithMany()
+                        .HasForeignKey("ReferenceStepPathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_checkpoint_reference_path");
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceExecution", b =>
                 {
                     b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTask", null)
@@ -1782,6 +2161,56 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_reference_task");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceStepPath", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reference_path_step");
+
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ReferenceExecution", null)
+                        .WithMany()
+                        .HasForeignKey("ReferenceExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reference_path_execution");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.SessionTaskStepResult", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ReferenceStepPath", null)
+                        .WithMany()
+                        .HasForeignKey("ClosestReferenceStepPathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_step_result_closest_path");
+
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_step_result_step");
+
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_step_result_task_execution");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.TaskStepCompletionSignature", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_step_signature_step");
                 });
 
             modelBuilder.Entity("CognitiveLoad.Domain.Metrics.GazeDwellInterval", b =>
@@ -2026,6 +2455,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentInterface", b =>
                 {
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentTask", b =>
+                {
+                    b.Navigation("Steps");
                 });
 
             modelBuilder.Entity("CognitiveLoad.Domain.Sessions.Session", b =>

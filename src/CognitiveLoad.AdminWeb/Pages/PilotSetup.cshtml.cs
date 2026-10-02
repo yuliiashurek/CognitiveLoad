@@ -28,7 +28,7 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
         var client = clients.CreateClient("CognitiveLoadApi");
         Experiment = await client.GetFromJsonAsync<PilotExperiment>($"api/admin/experiments/{ExperimentId:D}", ct);
         if (Experiment is null) return NotFound();
-        foreach (var definition in Experiment.Interfaces.Where(x => x.HostedTemplateKey?.StartsWith("survey-builder-", StringComparison.Ordinal) == true))
+        foreach (var definition in Experiment.Interfaces)
             foreach (var task in definition.Tasks)
             {
                 var setup = await client.GetFromJsonAsync<PilotReference>($"api/admin/tasks/{task.Id:D}/reference", ct);
@@ -56,14 +56,30 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
         await OnGetAsync(ct);
         return Page();
     }
+
+    public async Task<IActionResult> OnPostConfirmReferenceAsync(Guid taskId, Guid referenceId, CancellationToken ct)
+    {
+        var client = clients.CreateClient("CognitiveLoadApi");
+        using var response = await client.PostAsJsonAsync($"api/admin/tasks/{taskId:D}/reference/{referenceId:D}/confirm", new { }, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var problem = await response.Content.ReadFromJsonAsync<PilotProblem>(ct);
+            Error = problem?.Detail ?? "Не вдалося підтвердити еталон.";
+        }
+        await OnGetAsync(ct);
+        return Page();
+    }
 }
 
 public sealed record PilotExperiment(Guid Id, string Title, string? Description, int Status,
     int GazeTrackingPolicy, IReadOnlyList<PilotInterface> Interfaces, bool IsPilot,
     bool RequiresPostTaskAssessment);
 public sealed record PilotInterface(Guid Id, string Name, string? ConditionCode,
-    string? HostedTemplateKey, string VersionLabel, IReadOnlyList<PilotTask> Tasks);
-public sealed record PilotTask(Guid Id, string Title, string Instructions, string? TaskKey);
+    string? HostedTemplateKey, string VersionLabel, IReadOnlyList<PilotTask> Tasks,
+    int DeliveryMode, string? StartUrl, string? AllowedOrigin, bool TrackingEnabled);
+public sealed record PilotTask(Guid Id, string Title, string Instructions, string? TaskKey,
+    int InstructionMode, IReadOnlyList<PilotTaskStep> Steps);
+public sealed record PilotTaskStep(Guid Id, int Order, string Instruction, bool IsRequired);
 public sealed record PilotReference(Guid ExperimentTaskId, string? ConditionCode, string Status, bool Ready,
     string InterfaceVersion, string ReferenceProtocolVersion,
     bool ExpectedFinalStateConfigured, bool SignificantActionsConfigured, bool ErrorRulesConfigured,
@@ -72,6 +88,8 @@ public sealed record PilotReference(Guid ExperimentTaskId, string? ConditionCode
     double? RawMousePathLength, int? ViewportWidth, int? ViewportHeight, double? DevicePixelRatio,
     DateTimeOffset? RecordedAt,
     DateTimeOffset? ConfirmedAt, IReadOnlyList<string> SignificantActionSequence,
-    IReadOnlyList<string> NavigationSequence);
+    IReadOnlyList<string> NavigationSequence, IReadOnlyList<PilotReferenceStepStatus>? StepStatuses);
+public sealed record PilotReferenceStepStatus(Guid TaskStepId, int Order, string Instruction,
+    string Status, int ReadyPathCount, bool HasConfirmedSignature);
 public sealed record PilotAccessLink(string RawToken);
 public sealed record PilotProblem(string? Detail);

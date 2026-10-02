@@ -8,7 +8,8 @@ using CognitiveLoad.Contracts;
 namespace CognitiveLoad.TrackingAgent.Telemetry;
 
 public sealed record AgentConnection(string ApiBaseUrl, Guid SessionId, Guid SessionInterfaceExecutionId,
-    Guid ProducerStreamId, string ProducerType, string RawToken, DateTimeOffset ExpiresAt);
+    Guid ProducerStreamId, string ProducerType, string RawToken, DateTimeOffset ExpiresAt,
+    Guid? SessionTaskExecutionId = null);
 
 public sealed class ProducerHttpClient : IDisposable
 {

@@ -17,5 +17,6 @@ export interface DomFeatureSnapshot extends CapturedDomFeatureSnapshot {
     snapshotSequenceNumber: number;
     sessionId: string;
     sessionInterfaceExecutionId: string;
+    sessionTaskExecutionId: string;
     producerStreamId: string;
 }

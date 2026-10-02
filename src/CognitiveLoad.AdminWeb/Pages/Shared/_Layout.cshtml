@@ -1,3 +1,6 @@
+@{
+    var selectedExperimentId = ViewData["SelectedExperimentId"] is Guid id ? id : Guid.Empty;
+}
 <!doctype html>
 <html lang="uk">
 <head>
@@ -5,23 +8,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · CognitiveLoad Admin</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
 </head>
 <body class="admin-shell">
     <aside id="admin-sidebar" class="admin-sidebar" aria-label="Основна навігація">
         <a class="admin-brand" asp-page="/Index" aria-label="CognitiveLoad Admin"><span class="brand-symbol">CL</span><span><strong>CognitiveLoad</strong><small>Research Admin</small></span></a>
         <nav class="admin-navigation">
-            <a asp-page="/Index" asp-fragment="experiments"><span aria-hidden="true">⌂</span> Експерименти</a>
-            <a asp-page="/Index" asp-fragment="create-pilot"><span aria-hidden="true">＋</span> Новий пілот</a>
-            <a asp-page="/Index" asp-fragment="recent-results"><span aria-hidden="true">▤</span> Останні результати</a>
+            <a asp-page="/Index"><span aria-hidden="true">◇</span> Експерименти</a>
+            @if (ViewData["SidebarExperiments"] is IReadOnlyList<CognitiveLoad.AdminWeb.Pages.ExperimentListItem> sidebarExperiments)
+            {
+                <div class="sidebar-experiments" aria-label="Останні експерименти">
+                    @foreach (var experiment in sidebarExperiments.Take(8))
+                    {
+                        <a class="@(selectedExperimentId == experiment.Id ? "active" : null)" href="/?experimentId=@experiment.Id&focus=true" title="@experiment.Title" aria-current="@(selectedExperimentId == experiment.Id ? "page" : null)"><span aria-hidden="true">•</span>@experiment.Title</a>
+                    }
+                </div>
+            }
+            <a href="/?view=create"><span aria-hidden="true">＋</span> Додати експеримент</a>
         </nav>
-        <div class="sidebar-note"><strong>Локальне середовище</strong><span>Дані зберігаються у PostgreSQL</span></div>
+        <div class="sidebar-note"><strong>Профіль адміністратора</strong><span>Локальне дослідницьке середовище</span></div>
     </aside>
     <div id="admin-scrim" class="admin-scrim" hidden></div>
     <div class="admin-workspace">
         <header class="admin-topbar">
             <button id="admin-menu-toggle" class="menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Відкрити меню"><span></span><span></span><span></span></button>
             <div><strong>@ViewData["Title"]</strong><small>Керування дослідженням</small></div>
-            <a class="topbar-action" asp-page="/Index" asp-fragment="create-pilot">Створити експеримент</a>
+            <a class="topbar-action" href="/?view=create">Додати експеримент</a>
         </header>
         <main class="admin-content" role="main">@RenderBody()</main>
     </div>
