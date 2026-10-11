@@ -51,7 +51,8 @@ public sealed record MetricCalculationInput(
     MetricProtocol Protocol,
     IReadOnlyList<MetricTimelineEvent> Timeline,
     IReadOnlyList<MouseMetricSample> MouseSamples,
-    IReadOnlyList<GazeMetricSample> GazeSamples);
+    IReadOnlyList<GazeMetricSample> GazeSamples,
+    bool CompareWithReference = true, bool ExpectGaze = true);
 
 public sealed record MetricCalculation(
     double? TaskCompletionTimeMs,
@@ -142,6 +143,11 @@ public sealed class MetricCalculator : IMetricCalculator
         if (dwell.Count == 0) { dwellMean = null; flags |= MetricQualityFlag.InsufficientGazeData; }
         else dwellMean = dwell.Average(x => x.DurationMs);
 
+        if (!input.CompareWithReference) {
+            flags &= ~(MetricQualityFlag.MissingOrInvalidReferenceActionCount | MetricQualityFlag.MissingOrInvalidReferenceMousePathLength | MetricQualityFlag.ActualActionsBelowReference);
+            overhead = null; relativeMouse = null;
+        }
+        if (!input.ExpectGaze) flags &= ~(MetricQualityFlag.InsufficientGazeData | MetricQualityFlag.InvalidGazeData);
         return new MetricCalculation(duration, errorRate, input.TaskSuccess, revisit, overhead,
             inactivityRatio, mousePath, normalizedMousePath, relativeMouse, dwellMean, meaningful.Length, weightedErrors,
             derivedCriticalErrorCount,

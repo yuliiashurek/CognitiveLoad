@@ -3,6 +3,7 @@ import { build } from "esbuild";
 await build({
     entryPoints: {
         background: "src/background.ts",
+        discovery: "src/discovery.ts",
         content: "src/content.ts",
         permission: "src/permission.ts"
     },

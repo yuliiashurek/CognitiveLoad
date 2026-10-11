@@ -33,6 +33,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork>(provider =>
             provider.GetRequiredService<CognitiveLoadDbContext>());
+        services.AddHttpContextAccessor();
         services.AddScoped<IExperimentRepository, ExperimentRepository>();
         services.AddScoped<IReferenceSetupService, ReferenceSetupService>();
         services.AddScoped<ISessionRepository, SessionRepository>();

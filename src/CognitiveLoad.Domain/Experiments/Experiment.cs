@@ -35,6 +35,8 @@ public sealed class Experiment : Entity, IAggregateRoot
 
     public GazeTrackingPolicy GazeTrackingPolicy { get; private set; } = GazeTrackingPolicy.Disabled;
     public bool IsPilot { get; private set; }
+    public bool IsPublic { get; private set; }
+    public bool AllowRepeatParticipation { get; private set; }
     public bool RequiresPostTaskAssessment { get; private set; }
     public PostTaskAssessmentPolicy PostTaskAssessmentPolicy { get; private set; } = PostTaskAssessmentPolicy.Disabled;
 
@@ -62,6 +64,16 @@ public sealed class Experiment : Entity, IAggregateRoot
             ? PostTaskAssessmentPolicy.AfterEachTask
             : PostTaskAssessmentPolicy.Disabled;
         return experiment;
+    }
+
+    public void SetAudienceVisibility(bool isPublic) {
+        if (Status is ExperimentStatus.Closed or ExperimentStatus.Archived) throw new DomainRuleViolationException("Closed experiment audience cannot be changed.");
+        IsPublic = isPublic;
+    }
+
+    public void SetParticipationPolicy(bool isPublic, bool allowRepeatParticipation)
+    {
+        EnsureDraft(); IsPublic = isPublic; AllowRepeatParticipation = allowRepeatParticipation;
     }
 
     public void UpdateDetails(string title, string? description)

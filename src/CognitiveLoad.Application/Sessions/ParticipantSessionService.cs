@@ -33,7 +33,7 @@ public sealed class ParticipantSessionService(
             grant.Experiment.Title,
             grant.Experiment.Description,
             grant.Experiment.Interfaces.Count,
-            grant.Experiment.GazeTrackingPolicy,
+            grant.AccessLink.IsVerification ? GazeTrackingPolicy.Disabled : grant.Experiment.GazeTrackingPolicy,
             grant.AccessLink.ExpiresAt);
     }
 
@@ -177,7 +177,7 @@ public sealed class ParticipantSessionService(
         var session = await GetRequiredSessionAsync(sessionId, cancellationToken);
         var experiment = await experiments.GetByAccessLinkIdAsync(session.ExperimentAccessLinkId, cancellationToken)
             ?? throw new ResourceNotFoundException("Experiment was not found.");
-        if (!experiment.RequiresPostTaskAssessment) return;
+        if (session.IsVerification || !experiment.RequiresPostTaskAssessment) return;
         var execution = session.InterfaceExecutions.Single(item => item.Id == interfaceExecutionId);
         var completed = await assessments.CompletedTaskIdsAsync(sessionId, cancellationToken);
         if (execution.TaskExecutions.Any(task => task.Status == TaskExecutionStatus.Completed && !completed.Contains(task.Id)))
@@ -246,7 +246,7 @@ public sealed class ParticipantSessionService(
         return new SessionPlanView(
             session.Id,
             session.Participant.AnonymousCode,
-            experiment.GazeTrackingPolicy,
+            session.IsVerification ? GazeTrackingPolicy.Disabled : experiment.GazeTrackingPolicy,
             session.Status,
             session.StartedAt,
             session.FinishedAt,
@@ -304,7 +304,7 @@ public sealed class ParticipantSessionService(
                         definition.TrackingEnabled);
                 })
                 .ToArray(),
-            experiment.RequiresPostTaskAssessment,
+            !session.IsVerification && experiment.RequiresPostTaskAssessment,
             experiment.IsPilot,
             session.IsVerification,
             experiment.Id,

@@ -7,7 +7,12 @@
         <div><p class="eyebrow">Дані експерименту</p><h2>@(Model.FocusedView ? "Налаштування і завдання" : selected.Title)</h2></div>
         <button class="icon-button panel-expand" type="button" data-expand-panel="overview" aria-label="Розгорнути дані експерименту" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button>
     </div>
-    <div class="panel-scroll-content">
+    <div class="results-panel-body overview-panel-body">
+        <div class="result-tabs" role="tablist" aria-label="Дані експерименту">
+            <button type="button" class="active" role="tab" aria-selected="true" data-overview-tab="settings">Налаштування</button>
+            <button type="button" role="tab" aria-selected="false" data-overview-tab="participants">Учасники</button>
+        </div>
+        <div class="panel-scroll-content" role="tabpanel" data-overview-panel="settings">
         <p>@(selected.Description ?? "Опис не додано.")</p>
         <dl class="review-grid compact-review"><dt>Статус</dt><dd>@Model.StatusName(selected.Status)</dd><dt>Gaze</dt><dd>@(selected.GazeTrackingPolicy == 3 ? "Обов’язкове" : selected.GazeTrackingPolicy == 2 ? "Необов’язкове" : "Вимкнене")</dd><dt>NASA‑TLX</dt><dd>@(selected.PostTaskAssessmentPolicy == 2 ? "Після кожного завдання" : "Вимкнено")</dd><dt>Опубліковано</dt><dd>@(selected.PublishedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "Ні")</dd></dl>
         <h3>Інтерфейси та завдання</h3>
@@ -39,6 +44,10 @@
                     }
                 </article>
             }
+        </div>
+        </div>
+        <div class="panel-scroll-content" role="tabpanel" data-overview-panel="participants" hidden>
+            <partial name="_ExperimentAudience" model="selected.Id" />
         </div>
     </div>
 </section>

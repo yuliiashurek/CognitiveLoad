@@ -66,7 +66,7 @@ Domain і Contracts не залежать від інших проєктів. In
 
 ## Experiment lifecycle API
 
-Admin endpoints поки не мають authentication/authorization:
+Admin endpoints потребують підтвердженого акаунта з роллю Administrator та перевіряють власника ресурсу. Реєстрація доступна на `/Account?screen=register`; конфігурація пошти, спільного входу та перехід наявних даних описані в [модулі акаунтів](docs/accounts.md).
 
     POST /api/admin/experiments
     GET  /api/admin/experiments

@@ -39,6 +39,18 @@
         });
     }
 
+    const overviewButtons = [...document.querySelectorAll("[data-overview-tab]")];
+    const selectOverview = name => {
+        for (const button of overviewButtons) {
+            const active = button.dataset.overviewTab === name;
+            button.classList.toggle("active", active);
+            button.setAttribute("aria-selected", String(active));
+        }
+        for (const panel of document.querySelectorAll("[data-overview-panel]")) panel.hidden = panel.dataset.overviewPanel !== name;
+    };
+    for (const button of overviewButtons) button.addEventListener("click", () => selectOverview(button.dataset.overviewTab));
+    if (new URLSearchParams(location.search).get("tab") === "participants") selectOverview("participants");
+
     const tabButtons = document.querySelectorAll("[data-result-tab]");
     const panels = document.querySelectorAll("[data-result-panel]");
     for (const button of tabButtons) {

@@ -46,7 +46,7 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
         if (response.IsSuccessStatusCode)
         {
             var access = await response.Content.ReadFromJsonAsync<PilotAccessLink>(ct);
-            Link = $"{ParticipantBase}/join#access={access!.RawToken}";
+            return Redirect($"{ParticipantBase}/join?mode={(verification ? "reference" : "participant")}&experimentId={ExperimentId:D}#access={access!.RawToken}");
         }
         else
         {

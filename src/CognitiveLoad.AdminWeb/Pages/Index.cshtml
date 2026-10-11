@@ -32,6 +32,8 @@
                 <label class="full">Опис<textarea asp-for="EditExperiment.Description" class="form-control" rows="4" disabled="@(!editable)"></textarea></label>
                 <label>Відстеження погляду<select asp-for="EditExperiment.GazeTrackingPolicy" class="form-select" disabled="@(!editable)"><option value="Disabled">Вимкнене</option><option value="Optional">Необов’язкове</option><option value="Required">Обов’язкове</option></select></label>
                 <label>NASA‑TLX<select asp-for="EditExperiment.PostTaskAssessmentPolicy" class="form-select" disabled="@(!editable)"><option value="Disabled">Вимкнено</option><option value="AfterEachTask">Після кожного завдання</option></select></label>
+                    <label class="checkbox-field"><input asp-for="EditExperiment.IsPublic" type="checkbox" disabled="@(!editable)"> Показувати у списку всіх експериментів</label>
+                    <label class="checkbox-field"><input asp-for="EditExperiment.AllowRepeatParticipation" type="checkbox" disabled="@(!editable)"> Дозволити повторне проходження</label>
                 <div class="form-action full"><a class="btn btn-secondary" href="/?experimentId=@selected.Id&focus=true">Скасувати</a>@if (editable) { <button class="btn btn-primary" type="submit">Зберегти зміни</button> }</div>
             </form>
         </section>
@@ -66,6 +68,8 @@
                     </div><button type="button" class="btn btn-secondary btn-compact" data-step-add>＋ Додати пункт</button></fieldset>
                     <label>Відстеження погляду<select asp-for="External.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label>
                     <label class="checkbox-field"><input asp-for="External.ResearchDatasetMode" type="checkbox"> Збирати дані для дослідницького датасету <small>Показує Raw NASA‑TLX після завдання.</small></label>
+                    <label class="checkbox-field"><input asp-for="External.IsPublic" type="checkbox"> Показувати у списку всіх експериментів</label>
+                    <label class="checkbox-field"><input asp-for="External.AllowRepeatParticipation" type="checkbox"> Дозволити повторне проходження</label>
                     <div class="form-action full"><a href="/" class="btn btn-secondary">Скасувати</a><button type="submit" class="btn btn-primary">Створити й перейти до підготовки</button></div>
                 </form>
             </div>
@@ -77,6 +81,8 @@
                     <label>Назва експерименту<input asp-for="SurveyPilot.Title" class="form-control"></label>
                     <label>Відстеження погляду<select asp-for="SurveyPilot.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label>
                     <label class="full">Текст завдання<textarea asp-for="SurveyPilot.Instructions" class="form-control" rows="5"></textarea><small>Цей текст учасник бачить перед кожним варіантом.</small></label>
+                    <label class="checkbox-field"><input asp-for="SurveyPilot.IsPublic" type="checkbox"> Показувати у списку всіх експериментів</label>
+                    <label class="checkbox-field"><input asp-for="SurveyPilot.AllowRepeatParticipation" type="checkbox"> Дозволити повторне проходження</label>
                     <div class="form-action full"><a href="/" class="btn btn-secondary">Скасувати</a><button type="submit" class="btn btn-primary">Створити й перейти до підготовки</button></div>
                 </form>
             </div>
@@ -92,7 +98,7 @@
     else
     {
         <section class="admin-card dashboard-panel experiments-panel" data-expandable-panel="experiments">
-            <div class="panel-toolbar panel-titlebar"><div><h2>Усі експерименти</h2><p>@Model.ExperimentRows.Count у системі</p></div><div class="toolbar-actions"><label class="table-search"><span class="visually-hidden">Пошук</span><input id="experiment-search" class="form-control" type="search" placeholder="Пошук за назвою"></label><a class="icon-button" href="/?view=create" aria-label="Додати експеримент" title="Додати експеримент">＋</a><button class="icon-button panel-expand" type="button" data-expand-panel="experiments" aria-label="Розгорнути список експериментів" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button></div></div>
+            <div class="panel-toolbar panel-titlebar"><div><h2>Усі експерименти</h2><p>@Model.ExperimentRows.Count у системі</p></div><div class="toolbar-actions"><label class="table-search"><span class="visually-hidden">Пошук</span><input id="experiment-search" class="form-control" type="search" placeholder="Пошук за назвою"></label>@if (User.Identity?.IsAuthenticated == true && User.IsInRole("Administrator")) { <a class="btn btn-primary btn-compact" href="/?view=create">＋ Додати експеримент</a> }<button class="icon-button panel-expand" type="button" data-expand-panel="experiments" aria-label="Розгорнути список експериментів" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button></div></div>
             <div class="panel-scroll-content table-scroll"><table id="experiments-table" class="metrics-table selectable-table"><thead><tr><th><button type="button" data-sort="title">Назва ↕</button></th><th><button type="button" data-sort="type">Тип ↕</button></th><th><button type="button" data-sort="status">Статус ↕</button></th><th><button type="button" data-sort="mode">Режим ↕</button></th><th>Інтерфейси</th><th>Завдання</th><th aria-label="Дії"></th></tr></thead><tbody>
             @foreach (var item in Model.ExperimentRows)
             {
@@ -118,4 +124,4 @@
         }
     }
 </div>
-@section Scripts { <script src="~/js/admin-dashboard.js" asp-append-version="true"></script> }
+@section Scripts { <script src="~/js/experiment-audience.js" asp-append-version="true"></script> <script src="~/js/admin-dashboard.js" asp-append-version="true"></script> }

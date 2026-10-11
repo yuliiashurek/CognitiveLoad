@@ -382,13 +382,13 @@ function installStepOverlay(context: Record<string, unknown>): void {
         const after = captureSanitizedPageState();
         if (researcher) {
             const detected = detectCompletionSignature(stepStartState!, after);
-            publishPrivacySafeBrowserEvent("state-changed", { kind: "reference-step-checkpoint", stepId: step.id,
+            publishPrivacySafeBrowserEvent("state-changed", { kind: "reference-step-checkpoint", logicalStateId: `step:${step.id}`, stepId: step.id,
                     pathIndex: currentPathIndex, before: stepStartState, after, semanticActions: stepMeaningfulActions,
                     durationMs: Math.max(0, performance.now() - stepStartedAt), detectedSignature: detected });
             status.textContent = `Еталонний шлях #${currentPathIndex} записано. Completion condition detected (${detected.summary}).`;
             complete.disabled = true; alternative.hidden = false; next.hidden = false;
         } else if (matchesCompletionSignature(after, step.completionSignatureJson)) {
-            publishPrivacySafeBrowserEvent("state-changed", { kind: "participant-step-completed", stepId: step.id,
+            publishPrivacySafeBrowserEvent("state-changed", { kind: "participant-step-completed", logicalStateId: `step:${step.id}`, stepId: step.id,
                     semanticActions: stepMeaningfulActions });
             status.textContent = "✓ Пункт виконано.";
             void advanceStep(render);

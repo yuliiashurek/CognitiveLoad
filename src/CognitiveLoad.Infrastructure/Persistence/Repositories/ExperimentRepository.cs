@@ -7,14 +7,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Persistence.Repositories;
 
-internal sealed class ExperimentRepository(CognitiveLoadDbContext dbContext)
+internal sealed class ExperimentRepository(CognitiveLoadDbContext dbContext, Microsoft.AspNetCore.Http.IHttpContextAccessor context)
     : IExperimentRepository
 {
-    public void Add(Experiment experiment) => dbContext.Experiments.Add(experiment);
+    public void Add(Experiment experiment) {
+        dbContext.Experiments.Add(experiment);
+        var id=context.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if(Guid.TryParse(id,out var owner)) dbContext.Entry(experiment).Property<Guid?>("OwnerAccountId").CurrentValue=owner;
+    }
 
     public async Task DeleteGraphAsync(Guid experimentId, CancellationToken cancellationToken = default)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Set<CognitiveLoad.Infrastructure.Security.ExperimentAudience>().Where(x=>x.ExperimentId==experimentId).ExecuteDeleteAsync(cancellationToken);
+        await dbContext.Set<CognitiveLoad.Infrastructure.Security.ExperimentAssignment>().Where(x=>x.ExperimentId==experimentId).ExecuteDeleteAsync(cancellationToken);
+        await dbContext.Set<CognitiveLoad.Infrastructure.Security.Invitation>().Where(x=>x.ExperimentId==experimentId).ExecuteUpdateAsync(s=>s.SetProperty(x=>x.ExperimentId,(Guid?)null).SetProperty(x=>x.Status,"Cancelled"),cancellationToken);
 
         var interfaceIds = await dbContext.ExperimentInterfaces
             .Where(item => item.ExperimentId == experimentId)
@@ -88,6 +95,7 @@ internal sealed class ExperimentRepository(CognitiveLoadDbContext dbContext)
     public async Task<IReadOnlyList<Experiment>> ListAsync(
         CancellationToken cancellationToken = default) =>
         await dbContext.Experiments
+            .Where(item => EF.Property<Guid?>(item,"OwnerAccountId") == CurrentOwner())
             .AsNoTracking()
             .Include(item => item.Interfaces)
             .OrderByDescending(item => item.CreatedAt)
@@ -128,4 +136,5 @@ internal sealed class ExperimentRepository(CognitiveLoadDbContext dbContext)
         .ThenInclude(item => item.Tasks)
         .ThenInclude(item => item.Steps)
         .Include(item => item.AccessLinks);
+    private Guid? CurrentOwner()=>Guid.TryParse(context.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,out var id)?id:null;
 }

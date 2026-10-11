@@ -1,4 +1,9 @@
+@inject IHttpClientFactory SidebarClients
 @{
+    if (ViewData["SidebarExperiments"] is null && User.IsInRole("Administrator")) {
+        try { ViewData["SidebarExperiments"] = await SidebarClients.CreateClient("CognitiveLoadApi").GetFromJsonAsync<List<CognitiveLoad.AdminWeb.Pages.ExperimentListItem>>("api/admin/experiments"); }
+        catch (HttpRequestException) { }
+    }
     var selectedExperimentId = ViewData["SelectedExperimentId"] is Guid id ? id : Guid.Empty;
 }
 <!doctype html>
@@ -9,10 +14,12 @@
     <title>@ViewData["Title"] · CognitiveLoad Admin</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/accounts.css" asp-append-version="true" />
 </head>
 <body class="admin-shell">
     <aside id="admin-sidebar" class="admin-sidebar" aria-label="Основна навігація">
         <a class="admin-brand" asp-page="/Index" aria-label="CognitiveLoad Admin"><span class="brand-symbol">CL</span><span><strong>CognitiveLoad</strong><small>Research Admin</small></span></a>
+        <partial name="_RoleSwitch" />
         <nav class="admin-navigation">
             <a asp-page="/Index"><span aria-hidden="true">◇</span> Експерименти</a>
             @if (ViewData["SidebarExperiments"] is IReadOnlyList<CognitiveLoad.AdminWeb.Pages.ExperimentListItem> sidebarExperiments)
@@ -24,19 +31,19 @@
                     }
                 </div>
             }
-            <a href="/?view=create"><span aria-hidden="true">＋</span> Додати експеримент</a>
+            <a href="/Account?screen=participants">Учасники</a>
         </nav>
-        <div class="sidebar-note"><strong>Профіль адміністратора</strong><span>Локальне дослідницьке середовище</span></div>
+        <div class="sidebar-note"><partial name="_AccountMenu" /></div>
     </aside>
     <div id="admin-scrim" class="admin-scrim" hidden></div>
     <div class="admin-workspace">
         <header class="admin-topbar">
             <button id="admin-menu-toggle" class="menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Відкрити меню"><span></span><span></span><span></span></button>
             <div><strong>@ViewData["Title"]</strong><small>Керування дослідженням</small></div>
-            <a class="topbar-action" href="/?view=create">Додати експеримент</a>
         </header>
         <main class="admin-content" role="main">@RenderBody()</main>
     </div>
+    <script src="~/js/role-shell.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

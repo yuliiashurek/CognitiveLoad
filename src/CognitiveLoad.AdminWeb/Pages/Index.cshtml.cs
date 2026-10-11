@@ -63,7 +63,8 @@ public sealed class IndexModel(
                 Title = SelectedExperiment.Title,
                 Description = SelectedExperiment.Description,
                 GazeTrackingPolicy = SelectedExperiment.GazeTrackingPolicy switch { 3 => "Required", 2 => "Optional", _ => "Disabled" },
-                PostTaskAssessmentPolicy = SelectedExperiment.PostTaskAssessmentPolicy == 2 ? "AfterEachTask" : "Disabled"
+                PostTaskAssessmentPolicy = SelectedExperiment.PostTaskAssessmentPolicy == 2 ? "AfterEachTask" : "Disabled",
+                IsPublic = SelectedExperiment.IsPublic, AllowRepeatParticipation = SelectedExperiment.AllowRepeatParticipation
             };
         }
     }
@@ -89,7 +90,7 @@ public sealed class IndexModel(
                 EditExperiment.Title,
                 EditExperiment.Description,
                 EditExperiment.GazeTrackingPolicy,
-                EditExperiment.PostTaskAssessmentPolicy
+                EditExperiment.PostTaskAssessmentPolicy, EditExperiment.IsPublic, EditExperiment.AllowRepeatParticipation
             },
             cancellationToken);
         if (response.IsSuccessStatusCode)
@@ -150,7 +151,7 @@ public sealed class IndexModel(
         if (response.IsSuccessStatusCode)
         {
             var access = await response.Content.ReadFromJsonAsync<AccessLinkView>(cancellationToken);
-            return Redirect($"{ParticipantBase}/join#access={access!.RawToken}");
+            return Redirect($"{ParticipantBase}/join?mode={(verification ? "reference" : "participant")}&experimentId={experimentId:D}#access={access!.RawToken}");
         }
         ExperimentId = experimentId;
         await LoadTemplatesAsync(cancellationToken);
@@ -225,6 +226,7 @@ public sealed class IndexModel(
                 External.Title,
                 External.Description,
                 IsPilot = false,
+                IsPublic = External.IsPublic, AllowRepeatParticipation = External.AllowRepeatParticipation,
                 RequiresPostTaskAssessment = External.ResearchDatasetMode
             }, cancellationToken);
             createdExperimentId = experiment.Id;
@@ -283,7 +285,7 @@ public sealed class IndexModel(
         var client = clients.CreateClient("CognitiveLoadApi");
         try
         {
-            var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new { Demo.Title, Demo.Description }, cancellationToken);
+            var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new { Demo.Title, Demo.Description, Demo.IsPublic, Demo.AllowRepeatParticipation }, cancellationToken);
             await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = Demo.GazePolicy }, cancellationToken);
             var withInterface = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces", new
             {
@@ -362,6 +364,7 @@ public sealed class IndexModel(
             {
                 Title = "Пілотне дослідження обробки заявки A-104",
                 Description = "Дві умови виконання одного завдання. Порядок збалансований між учасниками.",
+                IsPublic = SurveyPilot.IsPublic, AllowRepeatParticipation = SurveyPilot.AllowRepeatParticipation,
                 IsPilot = true,
                 RequiresPostTaskAssessment = true
             }, cancellationToken);
@@ -429,6 +432,7 @@ public sealed class IndexModel(
         {
             var experiment = await PostAsync<ExperimentSetupView>(client, "api/admin/experiments", new {
                 SurveyPilot.Title, Description = "Два варіанти одного завдання з окремими еталонними проходженнями.",
+                IsPublic = SurveyPilot.IsPublic, AllowRepeatParticipation = SurveyPilot.AllowRepeatParticipation,
                 IsPilot = true, RequiresPostTaskAssessment = true
             }, ct);
             await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = SurveyPilot.GazePolicy }, ct);
@@ -591,6 +595,8 @@ public sealed class AddInterfaceInput
 
 public sealed class EditExperimentInput
 {
+    public bool IsPublic { get; set; }
+    public bool AllowRepeatParticipation { get; set; }
     [Required]
     public Guid Id { get; set; }
 
@@ -625,18 +631,24 @@ public sealed record HostedTemplateOption(string Key, string DisplayName, string
 public sealed record ProblemView(string? Detail, IReadOnlyDictionary<string, string[]>? Errors = null);
 public sealed class DemoExperimentInput
 {
+    public bool IsPublic { get; set; }
+    public bool AllowRepeatParticipation { get; set; }
     [Required, StringLength(300)] public string Title { get; set; } = "Дослідження взаємодії з вебінтерфейсом";
     [StringLength(4000)] public string? Description { get; set; } = "Виконайте коротке завдання, поки система фіксує privacy-safe взаємодії та приблизний напрямок погляду.";
     [Required] public string GazePolicy { get; set; } = "Required";
 }
 public sealed class SurveyPilotExperimentInput
 {
+    public bool IsPublic { get; set; }
+    public bool AllowRepeatParticipation { get; set; }
     [Required, StringLength(300)] public string Title { get; set; } = "Пілот A/B — Конструктор анкет";
     [Required, StringLength(4000)] public string Instructions { get; set; } = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді — анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
     [Required] public string GazePolicy { get; set; } = "Required";
 }
 public sealed class ExternalExperimentInput
 {
+    public bool IsPublic { get; set; }
+    public bool AllowRepeatParticipation { get; set; }
     [Required, StringLength(200)] public string Title { get; set; } = "External Website experiment";
     [StringLength(4000)] public string? Description { get; set; }
     [Required, StringLength(200)] public string DisplayName { get; set; } = "Тестований web-сайт";
@@ -659,6 +671,8 @@ public sealed record ExperimentDashboardRow(Guid Id, string Title, int Status, s
 
 public sealed class AdminExperimentView
 {
+    public bool IsPublic { get; set; }
+    public bool AllowRepeatParticipation { get; set; }
     public Guid Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public string? Description { get; init; }

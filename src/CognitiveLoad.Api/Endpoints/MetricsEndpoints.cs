@@ -7,7 +7,7 @@ internal static class MetricsEndpoints
 {
     public static IEndpointRouteBuilder MapMetricsEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/admin/metrics").WithTags("Metrics Review");
+        var group = endpoints.MapGroup("/api/admin/metrics").WithTags("Metrics Review").RequireAuthorization("Administrator");
         group.MapGet("/recent", async (int limit, ITaskMetricService service, CancellationToken ct) =>
             Results.Ok(await service.ListRecentAsync(limit == 0 ? 20 : limit, ct)));
         group.MapGet("/task-executions/{taskExecutionId:guid}", async (

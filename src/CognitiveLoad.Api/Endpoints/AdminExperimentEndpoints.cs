@@ -12,7 +12,7 @@ internal static class AdminExperimentEndpoints
 {
     public static IEndpointRouteBuilder MapAdminExperimentEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/admin/experiments").WithTags("Admin Experiments");
+        var group = endpoints.MapGroup("/api/admin/experiments").WithTags("Admin Experiments").RequireAuthorization("Administrator");
 
         group.MapPost("/", CreateAsync);
         group.MapGet("/", ListAsync);
@@ -50,7 +50,7 @@ internal static class AdminExperimentEndpoints
     {
         RequestValidator.Validate(request);
         var result = await service.CreateAsync(
-            new CreateExperimentCommand(request.Title, request.Description, request.IsPilot, request.RequiresPostTaskAssessment),
+            new CreateExperimentCommand(request.Title, request.Description, request.IsPilot, request.RequiresPostTaskAssessment, request.IsPublic, request.AllowRepeatParticipation),
             cancellationToken);
         return Results.CreatedAtRoute("GetExperimentById", new { experimentId = result.Id }, result);
     }
@@ -84,7 +84,7 @@ internal static class AdminExperimentEndpoints
                 request.Title,
                 request.Description,
                 request.GazeTrackingPolicy,
-                request.PostTaskAssessmentPolicy),
+                request.PostTaskAssessmentPolicy, request.IsPublic, request.AllowRepeatParticipation),
             cancellationToken));
     }
 
@@ -328,13 +328,13 @@ internal sealed record CreateExperimentRequest(
     [property: Required, StringLength(Experiment.TitleMaxLength, MinimumLength = 1)] string Title,
     [property: StringLength(Experiment.DescriptionMaxLength)] string? Description,
     bool IsPilot = false,
-    bool RequiresPostTaskAssessment = false);
+    bool RequiresPostTaskAssessment = false, bool IsPublic = false, bool AllowRepeatParticipation = false);
 
 internal sealed record UpdateExperimentRequest(
     [property: Required, StringLength(Experiment.TitleMaxLength, MinimumLength = 1)] string Title,
     [property: StringLength(Experiment.DescriptionMaxLength)] string? Description,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] GazeTrackingPolicy GazeTrackingPolicy,
-    [property: JsonConverter(typeof(JsonStringEnumConverter))] PostTaskAssessmentPolicy PostTaskAssessmentPolicy);
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PostTaskAssessmentPolicy PostTaskAssessmentPolicy, bool IsPublic = false, bool AllowRepeatParticipation = false);
 
 internal sealed record AddExperimentInterfaceRequest(
     [property: Required, StringLength(ExperimentInterface.NameMaxLength, MinimumLength = 1)] string Name,

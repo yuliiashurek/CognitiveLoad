@@ -14,15 +14,10 @@ public sealed class MigrationUpgradeTests
     [Fact]
     public async Task Hosted_migration_backfills_existing_interfaces_and_enforces_delivery_shape()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine")
-            .WithDatabase("migration_upgrade_tests")
-            .WithUsername("migration_upgrade_tests")
-            .WithPassword("migration_upgrade_password")
-            .Build();
-        await postgres.StartAsync();
+        await using var postgres = await TestDatabase.StartAsync();
 
         var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
-            .UseNpgsql(postgres.GetConnectionString())
+            .UseNpgsql(postgres.Connection)
             .Options;
         await using var context = new CognitiveLoadDbContext(options);
         var migrator = context.Database.GetService<IMigrator>();
@@ -80,14 +75,9 @@ public sealed class MigrationUpgradeTests
     [Fact]
     public async Task Clean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine")
-            .WithDatabase("migration_clean_tests")
-            .WithUsername("migration_clean_tests")
-            .WithPassword("migration_clean_password")
-            .Build();
-        await postgres.StartAsync();
+        await using var postgres = await TestDatabase.StartAsync();
         var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
-            .UseNpgsql(postgres.GetConnectionString())
+            .UseNpgsql(postgres.Connection)
             .Options;
         await using var context = new CognitiveLoadDbContext(options);
 

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CognitiveLoad.Infrastructure.Persistence;
 
 public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbContext> options)
-    : DbContext(options), IUnitOfWork
+    : Microsoft.AspNetCore.Identity.EntityFrameworkCore.IdentityDbContext<Security.Account, Microsoft.AspNetCore.Identity.IdentityRole<Guid>, Guid>(options), IUnitOfWork
 {
     public DbSet<Experiment> Experiments => Set<Experiment>();
 
@@ -41,6 +41,7 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        Security.AccountModel.Configure(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CognitiveLoadDbContext).Assembly);
         Configurations.TelemetryModel.Configure(modelBuilder);
         Configurations.MetricsModel.Configure(modelBuilder);
@@ -73,6 +74,9 @@ public sealed class CognitiveLoadDbContext(DbContextOptions<CognitiveLoadDbConte
 
     private void EnforceImmutableTelemetry()
     {
+        foreach(var entry in ChangeTracker.Entries<Security.Account>().Where(x=>x.State==EntityState.Modified))entry.Entity.UpdatedAt=DateTimeOffset.UtcNow;
+        if(ChangeTracker.Entries<Session>().Any(x=>x.State==EntityState.Modified&&(x.Property("ParticipantProfileSnapshot").IsModified||x.Property("AccountId").IsModified)))
+            throw new InvalidOperationException("Session account and participant profile snapshot are immutable.");
         if (ChangeTracker.Entries().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted
             && (entry.Entity is CognitiveLoad.Domain.Telemetry.CalibrationRun
                 or CognitiveLoad.Domain.Telemetry.GazeSample

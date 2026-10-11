@@ -35,7 +35,7 @@ public sealed class ModelMappingTests
             .OrderBy(table => table)
             .ToArray();
 
-        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples", "task_metric_results", "task_inactivity_intervals", "task_focus_intervals", "gaze_dwell_intervals", "experiment_assignment_counters", "post_task_workload_assessments", "reference_executions", "experiment_task_steps", "reference_step_paths", "reference_checkpoints", "task_step_completion_signatures", "session_task_step_results" }).OrderBy(x => x), tables);
+        Assert.Equal(ExpectedTables.Concat(new[] { "session_access_credentials", "telemetry_streams", "telemetry_producer_credentials", "telemetry_clock_epochs", "clock_probe_observations", "calibration_runs", "browser_telemetry_events", "dom_feature_snapshots", "gaze_samples", "task_metric_results", "task_inactivity_intervals", "task_focus_intervals", "gaze_dwell_intervals", "experiment_assignment_counters", "post_task_workload_assessments", "reference_executions", "experiment_task_steps", "reference_step_paths", "reference_checkpoints", "task_step_completion_signatures", "session_task_step_results", "AspNetUsers", "AspNetRoles", "AspNetUserRoles", "AspNetUserClaims", "AspNetRoleClaims", "AspNetUserLogins", "AspNetUserTokens", "ParticipantProfiles", "Invitation", "AdministratorParticipant", "ExperimentAssignment", "ExperimentAudiences", "ActivityArea" }).OrderBy(x => x), tables);
     }
 
     [Fact]

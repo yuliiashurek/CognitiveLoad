@@ -2,13 +2,13 @@ using CognitiveLoad.Domain.Experiments;
 
 namespace CognitiveLoad.Application.Experiments;
 
-public sealed record CreateExperimentCommand(string Title, string? Description, bool IsPilot = false, bool RequiresPostTaskAssessment = false);
+public sealed record CreateExperimentCommand(string Title, string? Description, bool IsPilot = false, bool RequiresPostTaskAssessment = false, bool IsPublic = false, bool AllowRepeatParticipation = false);
 
 public sealed record UpdateExperimentCommand(
     string Title,
     string? Description,
     GazeTrackingPolicy GazeTrackingPolicy,
-    PostTaskAssessmentPolicy PostTaskAssessmentPolicy);
+    PostTaskAssessmentPolicy PostTaskAssessmentPolicy, bool IsPublic = false, bool AllowRepeatParticipation = false);
 
 public sealed record AddExperimentInterfaceCommand(
     string Name,
@@ -109,7 +109,7 @@ public sealed record ExperimentView(
     IReadOnlyList<ExperimentInterfaceView> Interfaces,
     bool IsPilot,
     bool RequiresPostTaskAssessment,
-    PostTaskAssessmentPolicy PostTaskAssessmentPolicy);
+    PostTaskAssessmentPolicy PostTaskAssessmentPolicy, bool IsPublic = false, bool AllowRepeatParticipation = false);
 
 public sealed record ExperimentSummaryView(
     Guid Id,
@@ -184,5 +184,5 @@ internal static class ExperimentMappings
             .ToArray(),
         experiment.IsPilot,
         experiment.RequiresPostTaskAssessment,
-        experiment.PostTaskAssessmentPolicy);
+        experiment.PostTaskAssessmentPolicy, experiment.IsPublic, experiment.AllowRepeatParticipation);
 }

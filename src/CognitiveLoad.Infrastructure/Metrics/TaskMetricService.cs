@@ -15,11 +15,16 @@ namespace CognitiveLoad.Infrastructure.Metrics;
 public sealed class TaskMetricService(
     CognitiveLoadDbContext db,
     IMetricCalculator calculator,
-    TimeProvider timeProvider) : ITaskMetricService
+    TimeProvider timeProvider, Microsoft.AspNetCore.Http.IHttpContextAccessor accessor) : ITaskMetricService
 {
     public async Task<IReadOnlyList<MetricsReviewSummaryView>> ListRecentAsync(int limit, CancellationToken ct)
     {
+        var owner=Guid.TryParse(accessor.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,out var ownerId)?ownerId:(Guid?)null;
+        var taskIds=db.ExperimentTasks.Join(db.ExperimentInterfaces,t=>t.ExperimentInterfaceId,i=>i.Id,(t,i)=>new {t.Id,i.ExperimentId})
+            .Join(db.Experiments,x=>x.ExperimentId,e=>e.Id,(x,e)=>new {x.Id,Owner=EF.Property<Guid?>(e,"OwnerAccountId")})
+            .Where(x=>x.Owner==owner).Select(x=>x.Id);
         var rows = await db.SessionTaskExecutions.AsNoTracking()
+            .Where(x=>taskIds.Contains(x.ExperimentTaskId))
             .Where(x => x.Status == TaskExecutionStatus.Completed || x.Status == TaskExecutionStatus.Failed)
             .OrderByDescending(x => x.FinishedAt).Take(Math.Clamp(limit, 1, 100))
             .Select(x => new { x.Id, x.ExperimentTaskId, x.SessionInterfaceExecutionId, x.Status, x.FinishedAt })
@@ -45,8 +50,9 @@ public sealed class TaskMetricService(
             stream.SessionInterfaceExecutionId == interfaceExecutionId
             && stream.Status != TelemetryStreamStatus.Sealed
             && stream.Status != TelemetryStreamStatus.Revoked, ct)) return;
-        if (await db.TaskMetricResults.AnyAsync(x => x.SessionTaskExecutionId == taskExecutionId
-            && x.AlgorithmVersion == context.Task.MetricAlgorithmVersion, ct)) return;
+        var existing = await db.TaskMetricResults.SingleOrDefaultAsync(x => x.SessionTaskExecutionId == taskExecutionId
+            && x.AlgorithmVersion == context.Task.MetricAlgorithmVersion, ct);
+        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 2) return;
 
         var timeline = await TimelineAsync(taskExecutionId, ct);
         var pointers = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
@@ -83,6 +89,9 @@ public sealed class TaskMetricService(
             context.Task.GazeMinimumStableDurationMs,
             context.Task.MetricAlgorithmVersion,
             referenceCoordinateSystem);
+        var experiment = await db.Experiments.AsNoTracking().SingleAsync(x => x.Id == definition.ExperimentId, ct);
+        var gazeRequested = await db.Set<TelemetryStream>().AnyAsync(x => x.SessionInterfaceExecutionId == interfaceExecutionId && x.ProducerType == ProducerType.EyeTracking, ct);
+        var expectGaze = !context.Session.IsVerification && (experiment.GazeTrackingPolicy == GazeTrackingPolicy.Required || gazeRequested);
         var calculation = calculator.Calculate(new(
             context.Execution.StartedAt!.Value,
             context.Execution.FinishedAt,
@@ -94,10 +103,11 @@ public sealed class TaskMetricService(
             timeline.Select(ToMetricEvent).ToArray(),
             pointers.Select(ToMouseSample).ToArray(),
             gazeRows.Select(x => new GazeMetricSample(x.ClientWallClockAt, x.RawIsValid && x.CalibratedIsValid == true,
-                x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized, x.SequenceNumber)).ToArray()));
+                x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized, x.SequenceNumber)).ToArray(), !context.Session.IsVerification, expectGaze));
 
         var result = new TaskMetricResult
         {
+            Id = existing?.Id ?? Guid.NewGuid(),
             SessionTaskExecutionId = taskExecutionId,
             AlgorithmVersion = protocol.AlgorithmVersion,
             CalculatedAt = timeProvider.GetUtcNow(),
@@ -125,6 +135,7 @@ public sealed class TaskMetricService(
             QualityFlags = (long)calculation.QualityFlags,
             InputsJson = JsonSerializer.Serialize(new
             {
+                ContextPolicyVersion = 2,
                 calculation.StateSequence,
                 ReferenceMeaningfulActions = protocol.ReferenceMeaningfulActionCount,
                 ReferenceMousePath = protocol.ReferenceMousePathLength,
@@ -137,7 +148,13 @@ public sealed class TaskMetricService(
                 DevicePixelRatio = pointers.Select(x => PayloadNumber(x.Payload, "devicePixelRatio")).FirstOrDefault(x => x is > 0)
             })
         };
-        db.Add(result);
+        if (existing is null) db.Add(result);
+        else {
+            db.Entry(existing).CurrentValues.SetValues(result);
+            db.RemoveRange(await db.Set<TaskInactivityInterval>().Where(x => x.TaskMetricResultId == existing.Id).ToListAsync(ct));
+            db.RemoveRange(await db.Set<TaskFocusInterval>().Where(x => x.TaskMetricResultId == existing.Id).ToListAsync(ct));
+            db.RemoveRange(await db.Set<GazeDwellInterval>().Where(x => x.TaskMetricResultId == existing.Id).ToListAsync(ct));
+        }
         db.AddRange(calculation.InactivityIntervals.Select(x => new TaskInactivityInterval
         {
             TaskMetricResultId = result.Id, StartedAt = x.StartedAt, FinishedAt = x.FinishedAt,
@@ -226,7 +243,10 @@ public sealed class TaskMetricService(
         var rows = browser.Select(x =>
         {
             using var doc = JsonDocument.Parse(x.Payload); var root = doc.RootElement;
-            return new TimelineRow(x.ClientWallClockAt, x.EventType, Text(root, "logicalStateId"), Text(root, "relatedElement") ?? Element(root),
+            var eventType = x.EventType == "page-navigation" ? "state-changed" : x.EventType;
+            var state = Text(root, "logicalStateId") ?? (x.EventType == "page-navigation" ? Text(root, "pageKey") : null);
+            if (state is null && x.EventType == "state-changed" && Text(root, "kind") is "reference-step-checkpoint" or "participant-step-completed" && Text(root, "stepId") is { } step) state = "step:" + step;
+            return new TimelineRow(x.ClientWallClockAt, eventType, state, Text(root, "relatedElement") ?? Element(root),
                 Text(root, "valueCategory"), Number(root, "clientX"), Number(root, "clientY"), Number(root, "pageX"), Number(root, "pageY"),
                 Number(root, "scrollX"), Number(root, "scrollY"), null, Text(root, "focusState"), Text(root, "severity"),
                 Number(root, "weight"), Text(root, "description"), x.SequenceNumber);

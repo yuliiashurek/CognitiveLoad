@@ -33,7 +33,7 @@
             else
             {
                 <div class="action-row">
-                    <form method="post" asp-page-handler="CreateLink" asp-route-experimentId="@Model.ExperimentId">
+                    <form method="post" asp-page-handler="CreateLink" asp-route-experimentId="@Model.ExperimentId" target="_blank">
                         <input type="hidden" name="verification" value="true">
                         <button class="btn btn-primary" type="submit">@(item.ReferenceExecutionId is null ? "Записати еталон" : "Перезаписати еталон")</button>
                     </form>
@@ -55,7 +55,7 @@
     }
     </div>
 
-    <section class="pilot-launch"><div><p class="eyebrow">Запуск</p><strong>@(ready ? "Еталон готовий" : "Спочатку запишіть еталон")</strong></div><div class="action-row"><form method="post" asp-page-handler="CreateLink" asp-route-experimentId="@Model.ExperimentId"><input type="hidden" name="verification" value="false"><button class="btn btn-secondary" type="submit" disabled="@(!ready)">Посилання для учасників</button></form><a class="btn btn-quiet" href="/ExperimentDataset?experimentId=@Model.ExperimentId">Результати</a></div></section>
+    <section class="pilot-launch"><div><p class="eyebrow">Запуск</p><strong>@(ready ? "Еталон готовий" : "Спочатку запишіть еталон")</strong></div><div class="action-row"><form method="post" asp-page-handler="CreateLink" asp-route-experimentId="@Model.ExperimentId" target="_blank"><input type="hidden" name="verification" value="false"><button class="btn btn-secondary" type="submit" disabled="@(!ready)">Посилання для учасників</button></form><a class="btn btn-quiet" href="/ExperimentDataset?experimentId=@Model.ExperimentId">Результати</a></div></section>
     </section>
     </div>
 </div>

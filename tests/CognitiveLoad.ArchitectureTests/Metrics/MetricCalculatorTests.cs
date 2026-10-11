@@ -6,6 +6,20 @@ namespace CognitiveLoad.ArchitectureTests.Metrics;
 
 public sealed class MetricCalculatorTests
 {
+    [Fact]
+    public void Reference_runs_do_not_require_a_previous_reference_or_gaze_but_keep_real_focus_warnings()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var result = new MetricCalculator().Calculate(new(start, start.AddSeconds(3), true, false,
+            new(null, null, 3000, false),
+            [new(start, "state-changed", "step:1"), new(start.AddSeconds(1), "meaningful-interaction"), new(start.AddSeconds(2), "focus-lost")],
+            [], [], CompareWithReference:false, ExpectGaze:false));
+        Assert.False(result.QualityFlags.HasFlag(MetricQualityFlag.MissingOrInvalidReferenceActionCount));
+        Assert.False(result.QualityFlags.HasFlag(MetricQualityFlag.MissingOrInvalidReferenceMousePathLength));
+        Assert.False(result.QualityFlags.HasFlag(MetricQualityFlag.InsufficientGazeData));
+        Assert.True(result.QualityFlags.HasFlag(MetricQualityFlag.FocusLostDuringTask));
+        Assert.Null(result.InteractionOverhead); Assert.Null(result.RelativeMousePathLength);
+    }
     private readonly MetricCalculator _calculator = new();
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
 

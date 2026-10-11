@@ -503,3 +503,8 @@ artifacts/tracking-agent/
 artifacts/telemetry-outbox/
 **/artifacts/telemetry-outbox/
 artifacts/telemetry-verification/
+
+# Account keys and local mail contain sensitive data
+.local/
+mail-drop/
+**/mail-drop/

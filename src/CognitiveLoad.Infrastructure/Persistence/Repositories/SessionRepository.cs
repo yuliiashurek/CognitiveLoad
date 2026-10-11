@@ -4,9 +4,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Persistence.Repositories;
 
-internal sealed class SessionRepository(CognitiveLoadDbContext dbContext) : ISessionRepository
+internal sealed class SessionRepository(CognitiveLoadDbContext dbContext, Microsoft.AspNetCore.Http.IHttpContextAccessor context) : ISessionRepository
 {
-    public void Add(Session session) => dbContext.Sessions.Add(session);
+    public void Add(Session session) {
+        dbContext.Sessions.Add(session);
+        if(Guid.TryParse(context.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,out var id)) {
+            var profile=dbContext.Set<CognitiveLoad.Infrastructure.Security.ParticipantProfile>().Find(id);
+            dbContext.Entry(session).Property<Guid?>("AccountId").CurrentValue=id;
+            if(profile is not null)dbContext.Entry(session).Property<string>("ParticipantProfileSnapshot").CurrentValue=System.Text.Json.JsonSerializer.Serialize(profile);
+        }
+    }
 
     public Task<Session?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Sessions

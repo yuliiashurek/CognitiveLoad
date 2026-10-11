@@ -1,3 +1,4 @@
+using CognitiveLoad.AccountWeb;
 using CognitiveLoad.Application;
 using CognitiveLoad.ParticipantWeb.Hosted;
 
@@ -6,8 +7,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(options => options.TimestampFormat = "yyyy-MM-dd HH:mm:ss ");
 builder.Logging.AddDebug();
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
 
-builder.Services.AddRazorPages();
+builder.AddAccountWeb(false);
 builder.Services.AddDataProtection();
 builder.Services.AddHostedInterfaces();
 builder.Services.AddSingleton<HostedSessionTicketService>();
@@ -20,7 +22,7 @@ builder.Services.AddHttpClient("CognitiveLoadApi", client =>
         builder.Configuration["Api:BaseUrl"]
         ?? throw new InvalidOperationException("Api:BaseUrl is not configured."))
         .TrimEnd('/') + "/");
-});
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false }).AddHttpMessageHandler<AccountApiHandler>();
 
 var app = builder.Build();
 
@@ -46,7 +48,9 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseRouting();
+app.UseAuthentication();
 app.UseAuthorization();
+app.MapAccountWeb();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
 app.MapHostedAccessEndpoints();

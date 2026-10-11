@@ -1,1 +1,16 @@
-<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@ViewData["Title"] · CognitiveLoad</title><link rel="stylesheet" href="~/css/site.css" asp-append-version="true"></head><body class="participant-site"><header class="site-header"><a asp-page="/Join" class="site-brand"><span>CL</span><strong>CognitiveLoad</strong></a><span class="site-context">Участь у дослідженні</span></header><div class="site-container"><main role="main">@RenderBody()</main></div><footer class="site-footer">CognitiveLoad · дослідницьке середовище</footer>@await RenderSectionAsync("Scripts", required: false)</body></html>
+@{ var referenceMode = Context.Request.Query["mode"] == "reference" && User.IsInRole("Administrator"); var onboarding = Context.Items["ParticipantProfileRequired"] is true || Context.Request.Query["setup"] == "participant"; }
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@ViewData["Title"] · CognitiveLoad</title><link rel="stylesheet" href="~/css/site.css" asp-append-version="true"><link rel="stylesheet" href="~/css/accounts.css" asp-append-version="true"></head>
+<body class="participant-site participant-role-shell @(referenceMode ? "reference-mode" : "")">
+<aside id="admin-sidebar" class="participant-sidebar" aria-label="Основна навігація">
+    <a asp-page="/Index" class="participant-brand"><span class="auth-brand-symbol">CL</span><span><strong>CognitiveLoad</strong><small>@(referenceMode ? "Адміністратор · Запис еталону" : "Участь у дослідженнях")</small></span></a>
+    @if (!onboarding && !referenceMode) { <partial name="_RoleSwitch" /> } else if (onboarding) { <div class="participant-onboarding-label">Налаштування акаунта</div> }
+    <nav class="participant-navigation">@if (referenceMode) { <a href="https://localhost:7073/PilotSetup?experimentId=@Context.Request.Query["experimentId"]">← До підготовки експерименту</a> } else if (!onboarding) { <a asp-page="/Index"><span aria-hidden="true">◇</span> Експерименти</a><div id="participant-recent-experiments"></div> } else { <span class="participant-navigation-locked">Експерименти стануть доступні після заповнення профілю</span> }</nav>
+    <div class="participant-sidebar-footer"><partial name="_AccountMenu" /></div>
+</aside>
+<div id="admin-scrim" class="participant-scrim" hidden></div>
+<div class="participant-workspace"><header class="participant-topbar"><button id="admin-menu-toggle" class="participant-menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Відкрити меню">☰</button><strong>@ViewData["Title"]</strong></header>
+<main class="participant-main" role="main">@RenderBody()</main></div>
+<script src="~/js/role-shell.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body></html>

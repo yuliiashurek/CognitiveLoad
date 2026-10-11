@@ -24,6 +24,12 @@
     let domFeatureSnapshotsDropped = 0;
     let pollingTimer = null;
     let autoCompleting = false;
+    let extensionCheck = null;
+    let discoveryAttempts = 0;
+    const discoveryTimer = window.setInterval(() => {
+        window.postMessage({type:"COGNITIVELOAD_DISCOVER"},location.origin);
+        if (++discoveryAttempts >= 20) window.clearInterval(discoveryTimer);
+    }, 500);
 
     const byId = id => document.getElementById(id);
     const setText = (id, value) => { byId(id).textContent = value; };
@@ -38,6 +44,9 @@
         list.scrollTop = list.scrollHeight;
     };
     const humanError = message => {
+        if (/seal-current-stream-first/.test(message)) return "Розширення підключене, але ще зберігає попереднє проходження. Завершіть його у попередній вкладці або натисніть «Завершити попередній запис» нижче.";
+        if (/sender-not-allowed/.test(message)) return "Розширення не дозволяє підключення з цієї адреси. Відкрийте сторінку учасника на https://localhost:7016.";
+        if (/cannot-adopt-stream-with-local-events|execution-context-conflict/.test(message)) return "У розширенні є дані іншого запису. Поверніться до попереднього проходження та завершіть його, щоб зберегти дані.";
         if (/camera|камер/i.test(message)) return "Не вдалося підключити камеру. Перевірте дозвіл браузера та спробуйте ще раз.";
         if (/extension|розшир/i.test(message)) return "Не вдалося підключити розширення CognitiveLoad. Перевірте, чи воно встановлене, та спробуйте ще раз.";
         if (/access|token|credential|401|403/i.test(message)) return "Посилання або доступ до сесії більше не дійсні. Відкрийте нове посилання учасника.";
@@ -50,12 +59,21 @@
         if (isError) log(`ERROR ${message}`); else log(message);
     };
 
+    window.addEventListener("message", event => {
+        if(event.source!==window || event.origin!==location.origin || event.data?.type!=="COGNITIVELOAD_EXTENSION" || !/^[a-p]{32}$/.test(event.data.extensionId))return;
+        extensionId=event.data.extensionId;byId("extension-id").value=extensionId;
+        window.clearInterval(discoveryTimer);
+        sessionStorage.setItem(extensionIdStorageKey,extensionId);
+        if(session && selectedInterface?.deliveryMode!=="Hosted")void checkExtension();
+    });
+    window.postMessage({type:"COGNITIVELOAD_DISCOVER"},location.origin);
     byId("extension-id").value = extensionId;
     byId("start-session").addEventListener("click", startSession);
     byId("check-extension").addEventListener("click", checkExtension);
     byId("request-permission").addEventListener("click", requestPermission);
     byId("open-interface").addEventListener("click", openInterface);
     byId("open-hosted-interface").addEventListener("click", openHostedInterface);
+    byId("enable-external-gaze").addEventListener("click",async()=>{try{await createAgentBundle();byId("external-gaze-bundle").value=byId("connection-bundle").value;byId("external-gaze-bundle").hidden=false;byId("external-gaze-help").hidden=false;setTimeout(()=>{byId("external-gaze-bundle").value="";},120000);}catch(error){setMessage(error.message,true);}});
     byId("agent-bundle").addEventListener("click", () => void createAgentBundle().catch(error => setMessage(error.message, true)));
     byId("clear-bundle").addEventListener("click", () => { byId("connection-bundle").value = ""; });
     byId("finish-interface").addEventListener("click", () => void finishInterface().catch(error => { finishing = false; setMessage(error.message, true); }));
@@ -143,6 +161,8 @@
 
     async function loadSession(sessionId) {
             session = await apiFetch(`/api/public/sessions/${sessionId}`);
+            document.body.classList.toggle("reference-mode",session.isVerification);
+            if(session.isVerification){setText("experiment-description","Режим адміністратора · Запис еталону. Камера та оцінювання навантаження не потрібні.");document.querySelector(".participant-topbar strong").textContent="Еталонне проходження";}
             byId("access-section").hidden = true;
             selectedInterface = session.interfaces.find(item => item.status === 2) || session.interfaces.find(item => item.status === 1);
             if (!selectedInterface) {
@@ -173,6 +193,9 @@
                 : null;
             byId("open-hosted-interface").textContent = pendingAssessment ? "Заповнити оцінку після завдання" : "Почати завдання";
             show("session-section");
+            byId("agent-bundle").hidden=session.isVerification||session.gazeTrackingPolicy==="Disabled";
+            byId("external-gaze-offer").hidden=isHosted||session.gazeTrackingPolicy==="Disabled"||session.isVerification;
+            setText("external-gaze-description",session.gazeTrackingPolicy==="Required"?"Для цього дослідження потрібна камера й калібрування.":"Ви можете увімкнути камеру для вимірювання погляду або продовжити без неї. Це необов’язково.");
             byId("hosted-section").hidden = !isHosted;
             byId("extension-section").hidden = isHosted;
             byId("ingestion-section").hidden = isHosted;
@@ -184,7 +207,18 @@
             }
     }
 
-    async function checkExtension() {
+    function checkExtension() {
+        if (extensionCheck) return extensionCheck;
+        const requestedId = byId("extension-id").value.trim();
+        extensionCheck = connectExtension().finally(() => {
+            extensionCheck = null;
+            if (byId("extension-id").value.trim() !== requestedId) void checkExtension();
+        });
+        return extensionCheck;
+    }
+
+    async function connectExtension() {
+        let detected = false;
         extensionId = byId("extension-id").value.trim();
         if (!/^[a-p]{32}$/.test(extensionId)) {
             setMessage("Enter the 32-character Chrome/Edge extension ID.", true);
@@ -192,6 +226,8 @@
         }
 
         sessionStorage.setItem(extensionIdStorageKey, extensionId);
+        byId("open-interface").disabled = true;
+        byId("request-permission").disabled = true;
         setText("extension-installed", "Checking…");
         try {
             const hello = await sendExtension({
@@ -200,6 +236,7 @@
                 supportedProtocolVersions: [protocolVersion]
             });
             setText("extension-installed", "Installed");
+            detected = true;
             setText("extension-version", hello.extensionVersion || "Unknown");
             extensionCompatible = hello.ok === true && hello.compatible === true;
             setText("extension-compatible", extensionCompatible ? "Compatible" : "Incompatible");
@@ -269,11 +306,37 @@
             setMessage("Extension handshake completed.");
         } catch (error) {
             extensionCompatible = false;
-            setText("extension-installed", "Not installed/reachable");
+            setText("extension-installed", detected ? "Installed" : "Not installed/reachable");
             setText("extension-compatible", "Not checked");
-            setText("extension-version", "—");
+            if (!detected) setText("extension-version", "—");
             setMessage(error.message, true);
+            if (error.message === "seal-current-stream-first") offerPreviousRecordingFinish();
         }
+    }
+
+    function offerPreviousRecordingFinish() {
+        if (byId("finish-previous-recording")) return;
+        const button = document.createElement("button");
+        button.id = "finish-previous-recording";
+        button.type = "button";
+        button.className = "button button-secondary";
+        button.textContent = "Завершити попередній запис";
+        byId("flow-message").after(button);
+        button.addEventListener("click", async () => {
+            if (!window.confirm("Завершити попередній запис та зберегти зібрані дані перед новим проходженням?")) return;
+            button.disabled = true;
+            try {
+                await sendExtension({type:"STOP_TELEMETRY", requestId:crypto.randomUUID(), protocolVersion});
+                setMessage("Зберігаємо попередній запис…", false, true);
+                for (let attempt = 0; attempt < 30; attempt++) {
+                    const state = await sendExtension({type:"GET_STATE", requestId:crypto.randomUUID(), protocolVersion});
+                    if (state.sealed) { button.remove(); await checkExtension(); return; }
+                    await new Promise(resolve => window.setTimeout(resolve, 1000));
+                }
+                setMessage("Попередній запис ще зберігається. Перевірте підключення до сервера та повторіть спробу.");
+            } catch (error) { setMessage(error.message, true); }
+            finally { button.disabled = false; }
+        });
     }
 
     async function requestPermission() {
@@ -598,7 +661,7 @@
         const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
         if (sessionCredential && path.startsWith(`/api/public/sessions/${sessionCredential.sessionId}`))
             headers.Authorization = `Bearer ${sessionCredential.token}`;
-        const response = await fetch(`${apiBaseUrl}${path}`, { ...options, headers });
+        const response = await fetch(`${apiBaseUrl}${path}`, { ...options, credentials: "include", headers });
         if (!response.ok) {
             const problem = await response.json().catch(() => null);
             throw new Error(problem?.detail || `API request failed with HTTP ${response.status}.`);

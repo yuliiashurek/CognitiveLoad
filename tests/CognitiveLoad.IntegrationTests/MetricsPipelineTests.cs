@@ -81,7 +81,7 @@ public sealed partial class ExperimentLifecycleApiTests
         Assert.Equal(events.Count, await db.Set<BrowserTelemetryEvent>().CountAsync(x => x.SessionTaskExecutionId == taskId));
         var stored = await db.TaskMetricResults.SingleAsync(x => x.SessionTaskExecutionId == taskId);
         Assert.Equal("1.0", stored.AlgorithmVersion);
-        Assert.Equal(MetricQualityFlag.InsufficientGazeData, (MetricQualityFlag)stored.QualityFlags & MetricQualityFlag.InsufficientGazeData);
+        Assert.Equal(MetricQualityFlag.None, (MetricQualityFlag)stored.QualityFlags & MetricQualityFlag.InsufficientGazeData);
     }
 
     private static JsonElement MergePagePayload(object payload)

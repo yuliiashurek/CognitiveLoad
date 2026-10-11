@@ -14,3 +14,4 @@
 .survey-question{padding:1rem;margin:1rem 0;border:1px solid #d8e2ef;border-radius:9px;background:#f9fbff}.survey-tabs{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.survey-tabs button{padding:.7rem 1rem;border:1px solid #a9b8cb;border-radius:8px;background:white;cursor:pointer}
 .survey-b .survey-card{max-width:730px}.reference-shell,.reference-review{max-width:1100px;margin:1.5rem auto;padding:1.5rem;background:#fff;border:1px solid #d8e2ef;border-radius:12px}.reference-review pre{white-space:pre-wrap;word-break:break-word}
 @media(max-width:700px){.survey-grid{grid-template-columns:1fr}.survey-top{align-items:flex-start;flex-direction:column}}
+.reference-shell{background:#241f1b;color:#fff;border-color:#45372e}.reference-shell h1{color:#ffa153}.reference-review{border-color:#e7d8ca}

@@ -7,7 +7,7 @@ internal static class ExperimentDatasetEndpoints
     public static IEndpointRouteBuilder MapExperimentDatasetEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/admin/experiments/{experimentId:guid}/dataset")
-            .WithTags("Experiment Dataset");
+            .WithTags("Experiment Dataset").RequireAuthorization("Administrator");
         group.MapGet("/", async (Guid experimentId, string? population,
             IExperimentDatasetService service, CancellationToken ct) =>
             Results.Ok(await service.GetAsync(experimentId, Parse(population), ct)));

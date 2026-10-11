@@ -18,6 +18,7 @@ public sealed class ExperimentService(
         CancellationToken cancellationToken)
     {
         var experiment = Experiment.Create(command.Title, command.Description, UtcNow(), command.IsPilot, command.RequiresPostTaskAssessment);
+        experiment.SetParticipationPolicy(command.IsPublic, command.AllowRepeatParticipation);
         experiments.Add(experiment);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return experiment.ToView();
@@ -30,6 +31,7 @@ public sealed class ExperimentService(
     {
         var experiment = await GetRequiredAsync(id, cancellationToken);
         experiment.UpdateDetails(command.Title, command.Description);
+        experiment.SetParticipationPolicy(command.IsPublic, command.AllowRepeatParticipation);
         experiment.SetGazeTrackingPolicy(command.GazeTrackingPolicy);
         experiment.SetPostTaskAssessmentPolicy(command.PostTaskAssessmentPolicy);
         await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -17,6 +17,7 @@ internal sealed class ApiExceptionHandler(
     {
         var (status, title, detail) = exception switch
         {
+            ArgumentException => (StatusCodes.Status400BadRequest, "Перевірте введені дані", exception.Message),
             CognitiveLoad.Application.Telemetry.TelemetryRequestException telemetry => (telemetry.StatusCode, "Telemetry request rejected", telemetry.Message),
             RequestValidationException => (
                 StatusCodes.Status400BadRequest,
