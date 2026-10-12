@@ -11,6 +11,8 @@ export interface TaskStepProgress {
     sessionTaskExecutionId: string;
     currentStepIndex: number;
     currentPathIndex: number;
+    automaticBaseline?: import("./result-verification").VerificationState;
+    automaticActions?: string[];
 }
 
 export interface ExtensionSessionState {

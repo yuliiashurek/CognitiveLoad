@@ -46,7 +46,7 @@
                         </form>
                     }
                 </div>
-                <p class="field-help">Відкрийте створене verification-посилання, виконайте завдання на сайті та завершіть його через Research overlay.</p>
+                <p class="field-help">Відкрийте посилання запису, виконайте кожен пункт і натисніть «Пункт виконано». Розширення автоматично запам’ятає зміни екрана та розпізнаватиме результат учасників. Старі еталони потрібно записати повторно. Оцінка поблажлива; висновок за натисканням не доводить фактичне збереження файлу.</p>
             }
             @if(item.StepStatuses?.Count > 0){<ol class="compact-step-list">@foreach(var step in item.StepStatuses.OrderBy(x=>x.Order)){<li><span>@step.Instruction</span><span class="status-chip @(step.Status == "Ready" ? "ready" : "stale")">@step.Status · @step.ReadyPathCount path</span></li>}</ol>}
             <dl class="review-grid"><dt>Значущі дії</dt><dd>@(item.ReferenceActionCount?.ToString() ?? "—")</dd><dt>Mouse path</dt><dd>@(item.ReferenceMousePathLength?.ToString("0.####") ?? "—") normalized</dd><dt>Viewport</dt><dd>@item.ViewportWidth × @item.ViewportHeight · DPR @item.DevicePixelRatio</dd><dt>Підтверджено</dt><dd>@(item.ConfirmedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</dd></dl>

@@ -59,17 +59,19 @@ const chromeMock = `(() => {
         if (message?.type === "CONTENT_ATTACH") {
           const path = location.pathname;
           globalThis.__clAttachAttempts++;
+          if (path === "/auto-steps" && !globalThis.__automaticRule) return { accepted: false };
           if (path === "/activation-retry" && globalThis.__clAttachAttempts <= 3)
             return { accepted: false };
           const completionRule = path === "/second"
             ? { type: "ElementClick", configuration: { selector: "#second-button" } }
             : { type: "Manual", configuration: {} };
           return { accepted: true, initialDomFeatureTrigger: "execution-start",
-            trackingMode: path === "/first" ? "participant" : path === "/reference-steps" ? "verification" : "researcher",
+            trackingMode: path === "/first" || path === "/auto-steps" ? "participant" : path === "/reference-steps" ? "verification" : "researcher",
             experimentTaskId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             sessionTaskExecutionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
             completionRule, significantActions: [], errorDefinitions: [],
-            taskSteps: path === "/reference-steps" ? [
+            taskSteps: path === "/auto-steps" ? [{ id: "11111111-1111-4111-8111-111111111111", order: 1,
+              instruction: "Open attachments", isRequired: true, completionSignatureJson: JSON.stringify(globalThis.__automaticRule) }] : path === "/reference-steps" ? [
               { id: "11111111-1111-4111-8111-111111111111", order: 1, instruction: "Перший пункт", isRequired: true },
               { id: "22222222-2222-4222-8222-222222222222", order: 2, instruction: "Другий пункт", isRequired: true }
             ] : [] };
@@ -94,8 +96,19 @@ test("content script characterization remains stable across core extraction", as
         target: "chrome102",
         logLevel: "silent"
     }).then(result => result.outputFiles[0].text);
+    const verificationBundle = await build({ entryPoints: [path.join(extensionRoot, "src", "result-verification.ts")],
+        bundle: true, write: false, format: "iife", globalName: "verification", platform: "browser", target: "chrome102"
+    }).then(result => result.outputFiles[0].text);
+    const automaticBundle = await build({ entryPoints: [path.join(extensionRoot, "src", "automatic-result.ts")],
+        bundle: true, write: false, format: "iife", globalName: "automatic", platform: "browser", target: "chrome102"
+    }).then(result => result.outputFiles[0].text);
 
     const fixtureServer = createServer((request, response) => {
+        if (request.url?.startsWith('/pixel.svg')) {
+            response.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" });
+            response.end('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>');
+            return;
+        }
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         response.end(fixtureHtml.replace("Fixture", request.url?.startsWith("/second") ? "Second document" : "Fixture"));
     });
@@ -133,6 +146,7 @@ test("content script characterization remains stable across core extraction", as
           removeEarlyOverlay.observe(document.documentElement, { childList: true });
         })();` });
         await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: bundle });
+        await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: verificationBundle });
         await navigate(cdp, `${fixtureOrigin}/first?private=query#private-fragment`);
         await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "CAPTURE_EVENT" && message.eventType === "document-ready")`);
         await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "DOM_FEATURE_SNAPSHOT")`, 2500);
@@ -313,6 +327,119 @@ test("content script characterization remains stable across core extraction", as
             assert.equal((await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).length, 0);
         });
 
+        await t.test("semantic result identity survives sorting and generated IDs but rejects a different row", async () => {
+            await navigate(cdp, `${fixtureOrigin}/verification-fixture`);
+            const result = await evaluate(cdp, `(async () => {
+                const area = document.createElement('div');
+                area.innerHTML = '<table><tbody><tr aria-selected="false" id="first"><td>File A</td></tr><tr aria-selected="false" id="other"><td>File B</td></tr></tbody></table>';
+                document.body.append(area);
+                const before = await verification.captureVerificationState();
+                area.querySelector('#first').setAttribute('aria-selected','true');
+                const after = await verification.captureVerificationState();
+                const selected = verification.proposeResults(before, after).filter(x => x.property === 'selected').map(({label,...x}) => x);
+                const rule = JSON.stringify({version:2,origin:location.origin,pageIdentity:after.pageIdentity,reviewed:true,assertions:selected});
+                const row = area.querySelector('#first'); row.id='random-id-99'; row.parentNode.append(row);
+                const correct = verification.evaluateResult(await verification.captureVerificationState(),rule);
+                row.setAttribute('aria-selected','false'); area.querySelector('#other').setAttribute('aria-selected','true');
+                const wrong = verification.evaluateResult(await verification.captureVerificationState(),rule);
+                const serialized = JSON.stringify(after);
+                return {correct, wrong, count:selected.length, leaks:serialized.includes('File A')};
+            })()`);
+            assert.deepEqual(result, {correct:'matched', wrong:'not-matched', count:1, leaks:false});
+        });
+
+        await t.test("images require loaded content and resource identity; duplicate controls are inconclusive", async () => {
+            await navigate(cdp, `${fixtureOrigin}/verification-images`);
+            const result = await evaluate(cdp, `(async () => {
+                const before = await verification.captureVerificationState();
+                const img = document.createElement('img'); img.alt='Report preview'; document.body.append(img);
+                async function load(src) { await new Promise(resolve => { img.onload=resolve; img.onerror=resolve; img.src=src; }); }
+                await load('/pixel.svg?PHPSESSID=first');
+                const after = await verification.captureVerificationState();
+                const choices = verification.proposeResults(before,after);
+                const image = choices.find(x => x.property==='loaded');
+                const {label,...assertion} = image;
+                const rule = JSON.stringify({version:2,origin:location.origin,pageIdentity:after.pageIdentity,reviewed:true,assertions:[assertion]});
+                const placeholderOffered = choices.some(x => x.key===image.key && x.property==='visible');
+                await load('/pixel.svg?PHPSESSID=second');
+                const rotated = verification.evaluateResult(await verification.captureVerificationState(),rule);
+                await load('/broken-image.svg');
+                const broken = verification.evaluateResult(await verification.captureVerificationState(),rule);
+                const brokenLoaded = (await verification.captureVerificationState()).observations.filter(x => x.property==='loaded').map(x => x.value);
+                const clone = document.querySelector('#second-button').cloneNode(true); document.body.append(clone);
+                const duplicate = await verification.captureVerificationState();
+                const visible = duplicate.observations.filter(x => x.property==='visible');
+                const repeated = visible.find(x => visible.filter(y => y.key===x.key).length > 1);
+                const duplicateResult = verification.evaluateResult(duplicate,JSON.stringify({version:2,origin:location.origin,pageIdentity:duplicate.pageIdentity,reviewed:true,assertions:[repeated]}));
+                return {placeholderOffered,rotated,broken,brokenLoaded,duplicateResult};
+            })()`);
+            assert.equal(result.placeholderOffered, false);
+            assert.equal(result.rotated, 'matched');
+            assert.notEqual(result.broken, 'matched');
+            assert.deepEqual(result.brokenLoaded, [false]);
+            assert.equal(result.duplicateResult, 'inconclusive');
+        });
+
+        await t.test("custom div screens, dates, row choice, shadow DOM and same-origin frames are recognized", async () => {
+            await navigate(cdp, `${fixtureOrigin}/custom-dom`);
+            await evaluate(cdp, automaticBundle);
+            const result = await evaluate(cdp, `(async () => {
+                const main = document.querySelector('main');
+                main.innerHTML = '<div>Orders overview</div><div>Customer records</div><div>Updated 12.10.2026 21:05:17</div>';
+                const before = await automatic.captureScreen(document);
+                main.innerHTML = '<div>Attachments</div><div>Document preview</div><div>Download report42.pdf</div><div>Updated 12.10.2026 21:05:17</div>';
+                const after = await automatic.captureScreen(document);
+                const rule = {version:3,origin:location.origin,before,after,actions:[]};
+                main.lastChild.textContent = 'Updated 13.10.2026 22:09:52';
+                const rotated = automatic.evaluateAutomatic(rule,location.origin,await automatic.captureScreen(document));
+                main.innerHTML = '<div>Orders overview</div><div>Customer records</div><div>Updated 13.10.2026 22:09:52</div>';
+                const unchanged = automatic.evaluateAutomatic(rule,location.origin,await automatic.captureScreen(document));
+                main.innerHTML = '<div class="row">Report A</div><div class="row">Report B</div>';
+                const table = await automatic.captureScreen(document);
+                main.firstChild.className = 'row selected';
+                const selected = await automatic.captureScreen(document);
+                main.firstChild.className = 'row'; main.lastChild.className = 'row selected';
+                const wrong = automatic.evaluateAutomatic({version:3,origin:location.origin,before:table,after:selected,actions:[]},location.origin,await automatic.captureScreen(document));
+                main.innerHTML = '<div id="host"></div><iframe></iframe>';
+                main.firstChild.attachShadow({mode:'open'}).innerHTML='<div>Shadow preview document</div>';
+                main.lastChild.contentDocument.body.innerHTML='<div>Frame attachment</div>';
+                const nested = await automatic.captureScreen(document);
+                const privateTextStored = JSON.stringify(nested).includes('attachment');
+                return {rotated,unchanged,wrong,nestedText:nested.text.length,privateTextStored};
+            })()`);
+            assert.equal(result.rotated.outcome, "matched");
+            assert.notEqual(result.unchanged.outcome, "matched");
+            assert.notEqual(result.wrong.outcome, "matched");
+            assert.ok(result.nestedText > 4);
+            assert.equal(result.privateTextStored, false);
+        });
+
+        await t.test("participant advances automatically after a stable same-URL DOM transition", async () => {
+            await navigate(cdp, `${fixtureOrigin}/auto-steps`);
+            await evaluate(cdp, automaticBundle);
+            await new Promise(resolve => setTimeout(resolve, 600));
+            await evaluate(cdp, `(async () => {
+                const main=document.querySelector('main');
+                const initial='<div>Orders overview</div><div>Customer records</div>';
+                main.innerHTML=initial; const before=await automatic.captureScreen(document);
+                main.innerHTML='<div>Attachments</div><div>Preview document</div><div>Download report42.pdf</div>';
+                const after=await automatic.captureScreen(document);
+                globalThis.__automaticRule={version:3,origin:location.origin,before,after,actions:[]};
+                main.innerHTML=initial;
+                globalThis.__clContentListeners.forEach(listener=>listener({type:'ACTIVATE_CAPTURE'}));
+            })()`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`);
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
+            await evaluate(cdp, `document.querySelector('main').innerHTML='<div>Attachments</div><div>Preview document</div><div>Download report42.pdf</div>'`);
+            await waitFor(cdp, `globalThis.__clMessages.some(m=>m.type==='COMPLETION_SIGNAL')`, 6000);
+            const completed = (await messages(cdp, "CAPTURE_EVENT", "state-changed")).filter(x=>x.payload.kind==='participant-step-completed');
+            assert.equal(completed.length, 1);
+            assert.equal(completed[0].payload.verificationMethod, "changed-screen-content");
+            assert.ok(completed[0].payload.verificationScore >= .9);
+            assert.deepEqual(await evaluate(cdp, `globalThis.__clErrors`), []);
+        });
+
         await t.test("step reference requires explicit finish and preserves both checkpoints", async () => {
             await navigate(cdp, `${fixtureOrigin}/reference-steps`);
             await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
@@ -328,10 +455,20 @@ test("content script characterization remains stable across core extraction", as
             }
             await click("data-finish-reference");
             assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
+            await evaluate(cdp, `document.querySelector('#second-button').setAttribute('aria-expanded','true')`);
             await click("data-reference-checkpoint");
+            await new Promise(resolve => setTimeout(resolve, 250));
+
+            await waitFor(cdp, `globalThis.__clMessages.some(m => m.payload?.kind === 'reference-step-checkpoint')`);
+            const checkpoint = (await messages(cdp, "CAPTURE_EVENT", "state-changed")).find(x => x.payload.kind === "reference-step-checkpoint");
+            assert.equal(checkpoint.payload.detectedSignature.rule.version, 3);
+            assert.ok(checkpoint.payload.detectedSignature.rule.after.text.length > 0);
+            assert.ok(checkpoint.payload.detectedSignature.rule.after.state.length > 0);
             await click("data-next-reference-step");
             await waitFor(cdp, `globalThis.__clMessages.some(m => m.type === "UPDATE_TASK_STEP_PROGRESS" && m.currentStepIndex === 1)`);
             await click("data-reference-checkpoint");
+            await new Promise(resolve => setTimeout(resolve, 250));
+            await waitFor(cdp, `globalThis.__clMessages.filter(m => m.payload?.kind === "reference-step-checkpoint").length === 2`);
             assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
             await click("data-finish-reference");
             await waitFor(cdp, `globalThis.__clMessages.some(m => m.type === "COMPLETION_SIGNAL")`);

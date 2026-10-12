@@ -12,8 +12,10 @@ namespace CognitiveLoad.IntegrationTests;
 
 public sealed partial class ExperimentLifecycleApiTests
 {
-    [Fact]
-    public async Task Task_scoped_raw_telemetry_produces_versioned_reviewable_metrics()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Task_scoped_raw_telemetry_produces_versioned_reviewable_metrics(bool automatic)
     {
         var experiment = await CreateExperimentAsync();
         var interfaceId = await AddInterfaceAsync(experiment.Id, 1, "Metric pipeline");
@@ -44,9 +46,12 @@ public sealed partial class ExperimentLifecycleApiTests
         var at = DateTimeOffset.UtcNow;
         var events = new List<BrowserItem>();
         long sequence = 0;
-        void Add(string type, object payload) => events.Add(new BrowserItem(Guid.NewGuid(), ++sequence, epoch, epoch,
-            at.AddTicks(sequence), sequence * 1000, type, 1,
-            MergePagePayload(payload), taskId));
+        void Add(string type, object payload) {
+            var value = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(payload))!;
+            if (automatic && value["logicalStateId"] is { } state) value["logicalStateId"] = "screen:" + state.GetValue<string>();
+            events.Add(new BrowserItem(Guid.NewGuid(), ++sequence, epoch, epoch,
+                at.AddTicks(sequence), sequence * 1000, type, 1, MergePagePayload(value), taskId));
+        }
         Add("state-changed", new { logicalStateId = "A" });
         for (var i = 0; i < 6; i++) Add("meaningful-interaction", new { logicalStateId = i < 2 ? "A" : "B", actionType = "controlled", valueCategory = "committed" });
         Add("error", new { logicalStateId = "B", errorType = "minor", severity = "Minor", weight = 1, relatedElement = "control", description = "Controlled error" });
@@ -56,6 +61,11 @@ public sealed partial class ExperimentLifecycleApiTests
         Add("pointer", new { logicalStateId = "C", clientX = 3, clientY = 4, pageX = 3, pageY = 4, scrollX = 0, scrollY = 0, viewportWidth = 100, viewportHeight = 100, normalizedX = .03, normalizedY = .04 });
         Add("pointer", new { logicalStateId = "C", clientX = 6, clientY = 8, pageX = 6, pageY = 8, scrollX = 0, scrollY = 0, viewportWidth = 100, viewportHeight = 100, normalizedX = .06, normalizedY = .08 });
         Add("task-completed", new { logicalStateId = "C", taskSuccess = true });
+        if (automatic) {
+            Add("page-navigation", new { });
+            Add("state-changed", new { kind = "participant-step-completed", stepId = Guid.NewGuid(),
+                verificationMethod = "action-inferred", verificationScore = .8 });
+        }
 
         var ingested = await ProducerAsync(producer, "browser-batches", new BrowserBatch(events));
         await EnsureSuccessAsync(ingested);
@@ -68,7 +78,7 @@ public sealed partial class ExperimentLifecycleApiTests
         var review = await reviewResponse.Content.ReadFromJsonAsync<MetricsReviewView>();
         Assert.NotNull(review);
         Assert.Equal(events.Count, review.RawTimeline.TotalCount);
-        Assert.Equal(new[] { "A", "B", "C" }, review.StateSequence);
+        Assert.Equal(automatic ? ["screen:A", "screen:B", "screen:C"] : new[] { "A", "B", "C" }, review.StateSequence);
         Assert.Equal(.08, review.TaskConfiguration.ReferenceMousePathLength);
         Assert.Equal(6, review.Metrics.Single(x => x.Name == "Weighted error rate").Inputs["meaningfulActions"]);
         Assert.Equal(1d / 6d, review.Metrics.Single(x => x.Name == "Weighted error rate").Value!.Value, 10);
@@ -82,6 +92,10 @@ public sealed partial class ExperimentLifecycleApiTests
         var stored = await db.TaskMetricResults.SingleAsync(x => x.SessionTaskExecutionId == taskId);
         Assert.Equal("1.0", stored.AlgorithmVersion);
         Assert.Equal(MetricQualityFlag.None, (MetricQualityFlag)stored.QualityFlags & MetricQualityFlag.InsufficientGazeData);
+        Assert.Equal(automatic, ((MetricQualityFlag)stored.QualityFlags).HasFlag(MetricQualityFlag.AutomaticResultInference));
+        using var inputs = JsonDocument.Parse(stored.InputsJson);
+        Assert.Equal(4, inputs.RootElement.GetProperty("ContextPolicyVersion").GetInt32());
+        Assert.Equal(automatic ? 1 : 0, inputs.RootElement.GetProperty("OutcomeEvidence").GetArrayLength());
     }
 
     private static JsonElement MergePagePayload(object payload)

@@ -7,9 +7,15 @@ import {
     type DomFeatureTrigger
 } from "@cognitive-load/browser-tracking-core";
 import { isElementVisiblyRendered, matchesUrlCompletion } from "./completion-rules";
-import { captureSanitizedPageState, classifyAutomaticSeverity, detectCompletionSignature, matchesCompletionSignature,
-    type ExternalTaskStepContext, type SanitizedPageState } from "./external-step-tracking";
+import { classifyAutomaticSeverity, type ExternalTaskStepContext } from "./external-step-tracking";
+import { captureVerificationState, evaluateResult,
+    type VerificationState } from "./result-verification";
 
+import { actionFingerprint, evaluateAutomaticJson, screenSimilarity, type ScreenModel, type AutomaticRule } from "./automatic-result";
+
+let automaticTimer: number | undefined;
+let lastWorkingActionAt = 0;
+let actionHashTail: Promise<void> = Promise.resolve();
 let tracker: BrowserTracker | undefined;
 let clockProbeTimeout: number | undefined;
 let clockProbeInterval: number | undefined;
@@ -34,9 +40,11 @@ let errorDefinitions: Array<{ selector: string; severity: string; description?: 
 let taskSteps: ExternalTaskStepContext[] = [];
 let currentStepIndex = 0;
 let currentPathIndex = 1;
-let stepStartState: SanitizedPageState | undefined;
+let stepStartState: Promise<VerificationState> | undefined;
 let stepMeaningfulActions: Array<Record<string, unknown>> = [];
 let stepStartedAt = 0;
+let restoredBaseline: VerificationState | undefined;
+let restoredActionKeys: string[] = [];
 let awaitingAlternativePathStart = false;
 let instructionMode: "FullTask" | "StepByStep" = "FullTask";
 let semanticPublishTail: Promise<void> = Promise.resolve();
@@ -80,6 +88,8 @@ async function initialize(): Promise<void> {
         if (isTaskStepProgress(restoredProgress, activeTaskExecutionId, taskSteps.length)) {
             currentStepIndex = restoredProgress.currentStepIndex;
             currentPathIndex = restoredProgress.currentPathIndex;
+            restoredBaseline = restoredProgress.automaticBaseline;
+            restoredActionKeys = restoredProgress.automaticActions ?? [];
         }
         if (taskSteps.length > 0) {
             installStepOverlay(attachResponse);
@@ -157,6 +167,8 @@ async function probeClock(): Promise<void> {
 }
 
 function stopCapture(): void {
+    if (automaticTimer !== undefined) window.clearInterval(automaticTimer);
+    automaticTimer = undefined;
     tracker?.stop();
     tracker = undefined;
     if (clockProbeTimeout !== undefined) window.clearTimeout(clockProbeTimeout);
@@ -196,10 +208,12 @@ function installSemanticRules(): void {
     };
     document.addEventListener("click", semanticClickListener, true);
     semanticChangeListener = event => {
+        if (event.composedPath().some(item => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
         const target = event.target instanceof Element ? event.target : null;
         if (target && tracker) publishAutomaticSemanticEvent(target, "field-change", tracker.documentInstanceId);
     };
     semanticSubmitListener = event => {
+        if (event.composedPath().some(item => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
         const target = event.target instanceof Element ? event.target : null;
         if (target && tracker) publishAutomaticSemanticEvent(target, "form-submit", tracker.documentInstanceId);
     };
@@ -208,11 +222,23 @@ function installSemanticRules(): void {
 }
 
 function publishAutomaticSemanticEvent(target: Element, action: string, documentInstanceId: string): void {
+    // document_start may precede the application's initial render. Learn the actual
+    // starting screen synchronously at the first working action, before its handler.
+    if (taskSteps.length && !stepMeaningfulActions.length && !currentReferenceStepRecorded)
+        stepStartState = captureVerificationState(document, false);
     const actual = target.closest("button,a[href],input,select,textarea,[role]") ?? target;
     const payload = { action, tag: actual.tagName.toLowerCase().slice(0, 32),
         role: actual.getAttribute("role")?.slice(0, 64) ?? null,
         inputType: actual instanceof HTMLInputElement ? actual.type.slice(0, 32) : null };
-    stepMeaningfulActions.push(payload);
+    lastWorkingActionAt = performance.now();
+    const actionList = stepMeaningfulActions;
+    actionList.push(payload);
+    if (actionList.length > 1000) actionList.shift();
+    const hash = actionFingerprint(actual, action);
+    actionHashTail = actionHashTail.then(async () => {
+        Object.assign(payload, { targetKey: await hash });
+        if (actionList === stepMeaningfulActions) await persistTaskStepProgress(true);
+    }).catch(() => undefined);
     publishPrivacySafeBrowserEvent("meaningful-interaction", payload, documentInstanceId);
 }
 
@@ -282,6 +308,7 @@ function signalCompletion(rule: string): void {
     // Reference recording must remain open for alternative paths until the
     // researcher explicitly finishes it, even if a normal completion rule fires.
     if (referenceMode) return;
+    if (taskSteps.length > 0 && currentStepIndex < taskSteps.length) return;
     if (completionSent || !activeTaskExecutionId) return;
     completionSent = true;
     void sendMessage({ type: "COMPLETION_SIGNAL", rule, sessionTaskExecutionId: activeTaskExecutionId,
@@ -365,12 +392,20 @@ function installStepOverlay(context: Record<string, unknown>): void {
     const next = document.createElement("button"); next.className = "secondary"; next.textContent = "Наступний пункт"; next.hidden = true;
     next.dataset.nextReferenceStep = "true";
     const status = document.createElement("div"); status.className = "status";
+    const review = document.createElement("div");
+    review.dataset.resultReview = "true";
     const finish = document.createElement("button");
     finish.textContent = "Завершити еталон";
     finish.dataset.finishReference = "true";
     finish.disabled = currentStepIndex < taskSteps.length;
     const debug = document.createElement("div"); debug.className = "debug";
-    let verificationAttempt = 0;
+    let checking = false;
+    let generation = 0;
+    let pendingScreen: ScreenModel | undefined;
+    let stableSamples = 0;
+    let matchingSamples = 0;
+    const knownScreens: ScreenModel[] = [];
+    let previousScreenId = "";
     overlayActivity = document.createElement("ol");
     if (researcher) {
         debug.textContent = `Recording: ● Active · Gaze: `;
@@ -379,12 +414,14 @@ function installStepOverlay(context: Record<string, unknown>): void {
     }
     actions.append(complete);
     if (researcher) actions.append(cancel, alternative, next, finish);
-    panel.append(collapse, title, meta, instruction, list, actions, status);
+    panel.append(collapse, title, meta, instruction, list, actions, status, review);
     if (researcher) panel.append(debug);
     shadow.append(style, panel);
     mountOverlayForDocumentLifecycle();
 
     const render = (): void => {
+        generation += 1;
+        pendingScreen = undefined; stableSamples = 0; matchingSamples = 0;
         const step = taskSteps[currentStepIndex];
         meta.textContent = researcher
             ? `Пункт ${currentStepIndex + 1} із ${taskSteps.length} · Path ${currentPathIndex}`
@@ -402,11 +439,14 @@ function installStepOverlay(context: Record<string, unknown>): void {
         alternative.hidden = true; next.hidden = true;
         status.textContent = researcher
             ? step ? "Виконайте пункт на сайті та зафіксуйте правильний стан." : "Запис готовий до збереження."
-            : "Після виконання натисніть перевірку.";
-        stepStartState = captureSanitizedPageState();
-        stepMeaningfulActions = [];
+            : "Результат перевіряється автоматично під час роботи.";
+        review.replaceChildren();
+        stepStartState = restoredBaseline ? Promise.resolve(restoredBaseline) : captureVerificationState(document, false);
+        restoredBaseline = undefined;
+        stepMeaningfulActions = restoredActionKeys.map(targetKey => ({ targetKey }));
+        restoredActionKeys = [];
         stepStartedAt = performance.now();
-        verificationAttempt = 0;
+
         awaitingAlternativePathStart = false;
         alternative.textContent = "+ Альтернативний шлях";
     };
@@ -423,31 +463,88 @@ function installStepOverlay(context: Record<string, unknown>): void {
             stepId: taskSteps[currentStepIndex]?.id, pathIndex: currentPathIndex });
         status.textContent = "Запис цього шляху скасовано.";
     });
-    complete.addEventListener("click", () => {
+    const check = async (manual: boolean): Promise<void> => {
         const step = taskSteps[currentStepIndex];
-        if (!step || !tracker) return;
-        const after = captureSanitizedPageState();
-        if (researcher) {
-            const detected = detectCompletionSignature(stepStartState!, after);
-            publishPrivacySafeBrowserEvent("state-changed", { kind: "reference-step-checkpoint", logicalStateId: `step:${step.id}`, stepId: step.id,
-                    pathIndex: currentPathIndex, before: stepStartState, after, semanticActions: stepMeaningfulActions,
-                    durationMs: Math.max(0, performance.now() - stepStartedAt), detectedSignature: detected });
-            status.textContent = `Еталонний шлях #${currentPathIndex} записано. Completion condition detected (${detected.summary}).`;
-            complete.disabled = true; alternative.hidden = false; next.hidden = false;
-            currentReferenceStepRecorded = true;
-            finish.disabled = currentStepIndex + 1 < taskSteps.length;
-        } else if (matchesCompletionSignature(after, step.completionSignatureJson)) {
-            publishPrivacySafeBrowserEvent("state-changed", { kind: "participant-step-completed", logicalStateId: `step:${step.id}`, stepId: step.id,
-                    semanticActions: stepMeaningfulActions });
-            status.textContent = "✓ Пункт виконано.";
-            void advanceStep(render);
-        } else {
-            verificationAttempt += 1;
-            publishPrivacySafeBrowserEvent("error", { kind: "failed-completion-attempt", stepId: step.id,
-                    severity: "Major", weight: classifyAutomaticSeverity("failed-completion") });
-            status.textContent = `Спроба ${verificationAttempt}: результат ще не підтверджено. Перевірте пункт і спробуйте ще раз.`;
+        if (!step || !tracker || checking || currentReferenceStepRecorded) return;
+        if (!manual && (researcher || document.visibilityState === "hidden" || performance.now() - lastWorkingActionAt < 250)) return;
+        checking = true;
+        complete.disabled = true;
+        const attemptGeneration = generation;
+        const stillCurrent = () => !!tracker && generation === attemptGeneration && taskSteps[currentStepIndex]?.id === step.id && panel.isConnected;
+        try {
+            // Allow the rendering triggered by the last action to settle, then require
+            // two similar observations before advancing a participant automatically.
+            if (researcher && performance.now() - lastWorkingActionAt < 600)
+                await new Promise(resolve => setTimeout(resolve, 600));
+            let after = await captureVerificationState(document, !researcher && !/"version"\s*:\s*3/.test(step.completionSignatureJson || ""));
+            if (researcher) {
+                // Learn a settled reference, not the frame between a click and render.
+                for (let attempt = 0; attempt < 6; attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                    if (!stillCurrent()) return;
+                    const candidate = await captureVerificationState(document, false);
+                    const settled = candidate.ready && candidate.screen && after.screen
+                        && screenSimilarity(candidate.screen, after.screen) >= .94
+                        && screenSimilarity(after.screen, candidate.screen) >= .94;
+                    after = candidate;
+                    if (settled) break;
+                }
+            }
+            await actionHashTail;
+            if (!stillCurrent()) return;
+            const actionKeys = stepMeaningfulActions.map(x => x.targetKey).filter((x): x is string => typeof x === "string").slice(-100);
+            if (researcher) {
+                const before = await stepStartState!;
+                if (!stillCurrent() || !before.screen || !after.screen) return;
+                const rule: AutomaticRule = { version: 3, origin: after.origin, before: before.screen, after: after.screen, actions: actionKeys };
+                publishPrivacySafeBrowserEvent("state-changed", { kind: "reference-step-checkpoint", stepId: step.id,
+                    pathIndex: currentPathIndex, before, after, semanticActions: stepMeaningfulActions.slice(-1000),
+                    durationMs: Math.max(0, performance.now() - stepStartedAt),
+                    detectedSignature: { rule, summary: "automatic-screen-v3-optimistic" } });
+                status.textContent = `Еталонний шлях #${currentPathIndex} записано. Ознаки результату визначено автоматично.`;
+                alternative.hidden = false; next.hidden = false;
+                currentReferenceStepRecorded = true;
+                finish.disabled = currentStepIndex + 1 < taskSteps.length;
+                return;
+            }
+            if (!after.ready || !after.screen) { pendingScreen = undefined; stableSamples = 0; matchingSamples = 0; return; }
+            stableSamples = pendingScreen && screenSimilarity(pendingScreen, after.screen) >= .94
+                && screenSimilarity(after.screen, pendingScreen) >= .94 ? stableSamples + 1 : 1;
+            pendingScreen = after.screen;
+            // Logical screen visits are independent of URL and step number; revisiting
+            // an earlier view reuses its identity. Small clock/table changes are tolerated.
+            let screenIndex = knownScreens.findIndex(s => screenSimilarity(s, after.screen!) >= .85 && screenSimilarity(after.screen!, s) >= .85);
+            if (screenIndex < 0) { screenIndex = knownScreens.length; knownScreens.push(after.screen); }
+            const screenId = `screen:${tracker!.documentInstanceId}:${screenIndex}`;
+            if (stableSamples >= 2 && screenId !== previousScreenId) {
+                publishPrivacySafeBrowserEvent("state-changed", { logicalStateId: screenId });
+                previousScreenId = screenId;
+            }
+            const evidence = evaluateAutomaticJson(step.completionSignatureJson, after.origin, after.screen, actionKeys);
+            const outcome = evidence?.outcome ?? evaluateResult(after, step.completionSignatureJson);
+            matchingSamples = outcome === "matched" ? matchingSamples + 1 : 0;
+            if (!stillCurrent()) return;
+            if (outcome === "matched") {
+                if (matchingSamples < 2 || stableSamples < 2) return;
+                publishPrivacySafeBrowserEvent("state-changed", { kind: "participant-step-completed", stepId: step.id,
+                    verificationMethod: evidence?.method ?? "reviewed-assertions", verificationScore: evidence?.score ?? 1 });
+                status.textContent = "✓ Результат розпізнано.";
+                // Flush the proof before signalling the final task completion.
+                await semanticPublishTail;
+                if (stillCurrent()) await advanceStep(render);
+            } else if (manual) {
+                publishPrivacySafeBrowserEvent("state-changed", { kind: "verification-unconfirmed", stepId: step.id });
+                status.textContent = "Поки очікуємо на результат. Перевірка продовжується автоматично, помилку не зараховано.";
+            }
+        } catch {
+            if (stillCurrent() && manual) status.textContent = "Стан поки недоступний. Автоматична перевірка повториться, помилку не зараховано.";
+        } finally {
+            checking = false;
+            if (panel.isConnected) complete.disabled = !taskSteps[currentStepIndex] || currentReferenceStepRecorded;
         }
-    });
+    };
+    complete.addEventListener("click", () => { void check(true); });
+    if (!researcher) automaticTimer = window.setInterval(() => { void check(false); }, 500);
     alternative.addEventListener("click", () => {
         if (!awaitingAlternativePathStart) {
             awaitingAlternativePathStart = true;
@@ -456,12 +553,14 @@ function installStepOverlay(context: Record<string, unknown>): void {
             next.hidden = true;
             return;
         }
+        generation += 1;
         currentPathIndex += 1;
         currentReferenceStepRecorded = false;
         finish.disabled = true;
         void persistTaskStepProgress();
         complete.disabled = false;
-        stepStartState = captureSanitizedPageState();
+        review.replaceChildren();
+        stepStartState = captureVerificationState(document, false);
         stepMeaningfulActions = [];
         stepStartedAt = performance.now();
         awaitingAlternativePathStart = false;
@@ -498,9 +597,14 @@ async function advanceStep(render: () => void): Promise<void> {
     render();
 }
 
-async function persistTaskStepProgress(): Promise<void> {
+async function persistTaskStepProgress(includeEvidence = false): Promise<void> {
     if (!activeTaskExecutionId || taskSteps.length === 0) return;
+    const index = currentStepIndex;
+    const execution = activeTaskExecutionId;
+    const baseline = includeEvidence ? await stepStartState : undefined;
+    if (currentStepIndex !== index || activeTaskExecutionId !== execution) return;
     await sendMessage({
+        ...(baseline ? { automaticBaseline: baseline, automaticActions: stepMeaningfulActions.map(x => x.targetKey).filter(x => typeof x === "string").slice(-100) } : {}),
         type: "UPDATE_TASK_STEP_PROGRESS",
         sessionTaskExecutionId: activeTaskExecutionId,
         currentStepIndex,
@@ -511,7 +615,7 @@ async function persistTaskStepProgress(): Promise<void> {
 function isTaskStepProgress(
     value: unknown,
     sessionTaskExecutionId: string,
-    stepCount: number): value is { sessionTaskExecutionId: string; currentStepIndex: number; currentPathIndex: number } {
+    stepCount: number): value is import("./state").TaskStepProgress {
     if (!value || typeof value !== "object") return false;
     const progress = value as Record<string, unknown>;
     return progress.sessionTaskExecutionId === sessionTaskExecutionId

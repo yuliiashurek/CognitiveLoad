@@ -513,17 +513,17 @@ internal sealed class TelemetryService(
             or "technical-delay-start" or "technical-delay-end" or "technical-failure", "Unknown browser event.");
         var payloadKind = item.Payload.TryGetProperty("kind", out var kindValue) && kindValue.ValueKind == JsonValueKind.String
             ? kindValue.GetString() : null;
-        var payloadLimit = payloadKind == "reference-step-checkpoint" ? 600_000 : 8192;
+        var payloadLimit = payloadKind == "reference-step-checkpoint" ? 1_000_000 : 8192;
         Require(item.Payload.ValueKind == JsonValueKind.Object && Encoding.UTF8.GetByteCount(item.Payload.GetRawText()) <= payloadLimit, "Invalid or oversized browser payload.");
         var allowed = new HashSet<string> { "origin", "pageKey", "viewportWidth", "viewportHeight", "readyState", "clientX", "clientY",
             "scrollX", "scrollY", "previousScrollX", "previousScrollY", "deltaX", "deltaY", "element", "devicePixelRatio",
             "pageX", "pageY", "normalizedX", "normalizedY", "logicalStateId", "action", "actionType", "valueCategory", "errorType",
             "severity", "weight", "relatedElement", "description", "focusState", "visibilityState", "taskSuccess",
             "tag", "role", "inputType", "kind", "stepId", "pathIndex", "before", "after", "semanticActions",
-            "durationMs", "detectedSignature" };
+            "durationMs", "detectedSignature", "verificationMethod", "verificationScore", "targetKey" };
         Require(item.Payload.EnumerateObject().All(p => allowed.Contains(p.Name)), "Unapproved browser payload field.");
-        var strings = new HashSet<string> { "logicalStateId", "action", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState", "tag", "kind", "stepId" };
-        var nullableStrings = new HashSet<string> { "role", "inputType" };
+        var strings = new HashSet<string> { "logicalStateId", "action", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState", "tag", "kind", "stepId", "verificationMethod" };
+        var nullableStrings = new HashSet<string> { "role", "inputType", "targetKey" };
         var nested = new HashSet<string> { "before", "after", "semanticActions", "detectedSignature" };
         foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element") && !strings.Contains(p.Name) && !nullableStrings.Contains(p.Name) && !nested.Contains(p.Name) && p.Name != "taskSuccess"))
             // Older browser clients serialized unavailable normalized coordinates as null.
@@ -538,8 +538,12 @@ internal sealed class TelemetryService(
         if (item.Payload.TryGetProperty("stepId", out var stepId))
             Require(stepId.ValueKind == JsonValueKind.String && Guid.TryParse(stepId.GetString(), out _), "Invalid task step identifier.");
         if (payloadKind is not null)
-            Require(payloadKind is "reference-step-checkpoint" or "reference-recording-cancelled" or "participant-step-completed" or "failed-completion-attempt", "Unknown step event kind.");
+            Require(payloadKind is "reference-step-checkpoint" or "reference-recording-cancelled" or "participant-step-completed" or "failed-completion-attempt" or "verification-unconfirmed", "Unknown step event kind.");
         if (item.Payload.TryGetProperty("semanticActions", out var actions)) ValidateSemanticActions(actions);
+        if (item.Payload.TryGetProperty("targetKey", out var targetKey))
+            Require(targetKey.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(targetKey.GetString()!, "^[a-f0-9]{64}$"), "Invalid target fingerprint.");
+        if (item.Payload.TryGetProperty("verificationScore", out var score))
+            Require(score.TryGetDouble(out var similarity) && similarity is >= 0 and <= 1, "Invalid similarity score.");
         if (payloadKind == "reference-step-checkpoint") {
             Require(item.EventType == "state-changed"
                 && item.Payload.TryGetProperty("before", out _)
@@ -579,9 +583,11 @@ internal sealed class TelemetryService(
     private static void ValidateSemanticActions(JsonElement actions)
     {
         Require(actions.ValueKind == JsonValueKind.Array && actions.GetArrayLength() <= 1000, "Invalid semantic action sequence.");
-        var allowed = new HashSet<string> { "action", "tag", "role", "inputType" };
+        var allowed = new HashSet<string> { "action", "tag", "role", "inputType", "targetKey" };
         foreach (var action in actions.EnumerateArray()) {
             Require(action.ValueKind == JsonValueKind.Object && action.EnumerateObject().All(x => allowed.Contains(x.Name)), "Unsafe semantic action.");
+            if (action.TryGetProperty("targetKey", out var key))
+                Require(key.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(key.GetString()!, "^[a-f0-9]{64}$"), "Invalid action fingerprint.");
             foreach (var value in action.EnumerateObject())
                 Require(value.Value.ValueKind == JsonValueKind.Null || (value.Value.ValueKind == JsonValueKind.String && value.Value.GetString()!.Length <= 64), "Invalid semantic action value.");
         }
@@ -589,9 +595,18 @@ internal sealed class TelemetryService(
 
     private static void ValidateSanitizedPageState(JsonElement state)
     {
-        var allowed = new HashSet<string> { "schemaVersion", "origin", "pathname", "title", "viewport", "scroll", "elements", "semantic", "truncated" };
+        var allowed = new HashSet<string> { "schemaVersion", "origin", "pathname", "title", "viewport", "scroll", "elements", "semantic", "truncated", "observations", "ready", "pageIdentity", "screen" };
         Require(state.ValueKind == JsonValueKind.Object && state.EnumerateObject().All(x => allowed.Contains(x.Name)), "Unsafe checkpoint state.");
         Require(state.TryGetProperty("schemaVersion", out var version) && version.TryGetInt32(out var schema) && schema == 1, "Unsupported checkpoint schema.");
+        if (state.TryGetProperty("screen", out var screen))
+            Require(Experiments.ExternalResultRules.ValidScreen(screen), "Invalid automatic screen model.");
+        if (state.TryGetProperty("observations", out var observations))
+            Require(Experiments.ExternalResultRules.ValidObservations(observations, 2500), "Invalid result observations.");
+        if (state.TryGetProperty("ready", out var ready))
+            Require(ready.ValueKind is JsonValueKind.True or JsonValueKind.False, "Invalid result readiness.");
+        if (state.TryGetProperty("pageIdentity", out var pageIdentity))
+            Require(pageIdentity.ValueKind == JsonValueKind.String
+                && System.Text.RegularExpressions.Regex.IsMatch(pageIdentity.GetString()!, "^$|^[a-f0-9]{64}$"), "Invalid page identity.");
         Require(state.TryGetProperty("origin", out var origin) && origin.ValueKind == JsonValueKind.String
             && Uri.TryCreate(origin.GetString(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
             && uri.GetLeftPart(UriPartial.Authority) == origin.GetString(), "Unsafe checkpoint origin.");
@@ -616,6 +631,14 @@ internal sealed class TelemetryService(
 
     private static void ValidateDetectedSignature(JsonElement detected)
     {
+        if (detected.ValueKind == JsonValueKind.Object && detected.TryGetProperty("rule", out var candidate)
+            && candidate.ValueKind == JsonValueKind.Object && candidate.TryGetProperty("version", out _)) {
+            Require(detected.EnumerateObject().All(x => x.Name is "rule" or "summary")
+                && Experiments.ExternalResultRules.IsUsable(candidate)
+                && detected.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.String
+                && summary.GetString()!.Length <= 200, "Invalid reviewed result rule.");
+            return;
+        }
         Require(detected.ValueKind == JsonValueKind.Object && detected.EnumerateObject().All(x => x.Name is "rule" or "summary")
             && detected.TryGetProperty("rule", out var ruleValue) && ruleValue.ValueKind == JsonValueKind.Object
             && ruleValue.EnumerateObject().All(x => x.Name is "pathname" or "requiredElementHashes"

@@ -420,7 +420,14 @@ async function handleInternalMessage(
                     taskStepProgress: {
                         sessionTaskExecutionId: state.context.sessionTaskExecutionId,
                         currentStepIndex,
-                        currentPathIndex
+                        currentPathIndex,
+                        // Content sender is scoped to the active execution/tab above. Keep
+                        // bounded evidence across full-document navigations and worker restarts.
+                        ...(message.automaticBaseline && JSON.stringify(message.automaticBaseline).length <= 300000
+                            ? { automaticBaseline: message.automaticBaseline as import("./result-verification").VerificationState } : {}),
+                        ...(Array.isArray(message.automaticActions) && message.automaticActions.length <= 100
+                            && message.automaticActions.every((x: unknown) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x))
+                            ? { automaticActions: message.automaticActions } : {})
                     }
                 });
                 return { ok: true, accepted: true };

@@ -14,6 +14,74 @@ namespace CognitiveLoad.IntegrationTests;
 
 public sealed partial class ExperimentLifecycleApiTests
 {
+    [Fact]
+    public async Task Automatic_screen_reference_and_inferred_completion_survive_telemetry_validation()
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+        var screen = new { text = new[] { new string('a', 64) }, structure = Array.Empty<string>(),
+            state = Array.Empty<string>(), media = Array.Empty<string>(), opaque = false };
+        var snapshot = new {
+            schemaVersion = 1, origin = "https://example.test", pathname = "/files", title = "",
+            viewport = new { width = 1280, height = 720, devicePixelRatio = 1 }, scroll = new { x = 0, y = 0 },
+            elements = Array.Empty<object>(), semantic = new { dialogs = 0, invalidControls = 0, selectedControls = 0 },
+            truncated = false, ready = true, pageIdentity = new string('c', 64), observations = Array.Empty<object>(), screen
+        };
+        var stepId = Guid.NewGuid();
+        var payload = JsonSerializer.SerializeToElement(new {
+            origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", kind = "reference-step-checkpoint", stepId, pathIndex = 1,
+            before = snapshot, after = snapshot, semanticActions = new[] { new { action = "control-click", targetKey = new string('b', 64) } },
+            durationMs = 1000, detectedSignature = new { rule = new { version = 3, origin = "https://example.test", before = screen, after = screen,
+                actions = new[] { new string('b', 64) } }, summary = "automatic-screen-v3-optimistic" }
+        });
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", new BrowserBatch([
+            Browser(epoch) with { EventType = "state-changed", Payload = payload },
+            Browser(epoch, 2) with { EventType = "state-changed", Payload = JsonSerializer.SerializeToElement(new {
+                origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", kind = "participant-step-completed", stepId,
+                verificationMethod = "action-inferred", verificationScore = .85 }) }
+        ])));
+        var invalid = JsonSerializer.Deserialize<JsonElement>(payload.GetRawText().Replace(new string('a', 64), "private document"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([
+            Browser(epoch, 3) with { EventType = "state-changed", Payload = invalid }
+        ]))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reviewed_result_observations_and_unconfirmed_checks_are_accepted_without_raw_labels()
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+        var observation = new { key = new string('a', 64), property = "selected", value = true };
+        var snapshot = new {
+            schemaVersion = 1, origin = "https://example.test", pathname = "/files", title = "",
+            viewport = new { width = 1280, height = 720, devicePixelRatio = 1 }, scroll = new { x = 0, y = 0 },
+            elements = Array.Empty<object>(), semantic = new { dialogs = 0, invalidControls = 0, selectedControls = 1 },
+            truncated = false, ready = true, pageIdentity = new string('c', 64), observations = new[] { observation }
+        };
+        var payload = JsonSerializer.SerializeToElement(new {
+            origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv",
+            kind = "reference-step-checkpoint", stepId = Guid.NewGuid(), pathIndex = 1,
+            before = snapshot, after = snapshot, semanticActions = Array.Empty<object>(), durationMs = 1000,
+            detectedSignature = new { rule = new { version = 2, origin = "https://example.test", pageIdentity = new string('c', 64), reviewed = true,
+                assertions = new[] { observation } }, summary = "reviewed-result" }
+        });
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", new BrowserBatch([
+            Browser(epoch) with { EventType = "state-changed", Payload = payload },
+            Browser(epoch, 2) with { EventType = "state-changed", Payload = JsonSerializer.SerializeToElement(new {
+                origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv",
+                kind = "verification-unconfirmed", stepId = Guid.NewGuid() }) }
+        ])));
+        var unsafePayload = JsonSerializer.Deserialize<JsonElement>(payload.GetRawText()
+            .Replace("\"selected\"", "\"private-file-name\""));
+        Assert.Equal(HttpStatusCode.BadRequest, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([
+            Browser(epoch, 3) with { EventType = "state-changed", Payload = unsafePayload }
+        ]))).StatusCode);
+    }
 
     [Fact]
     public async Task Browser_batch_preserves_missing_normalized_coordinates_and_still_rejects_invalid_numbers()

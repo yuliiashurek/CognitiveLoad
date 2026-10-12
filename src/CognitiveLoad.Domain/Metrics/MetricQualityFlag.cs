@@ -17,7 +17,8 @@ public enum MetricQualityFlag : long
     InvalidMouseCoordinates = 1L << 10,
     TechnicalFailure = 1L << 11,
     InsufficientMouseData = 1L << 12,
-    MissingMouseViewportMetadata = 1L << 13
+    MissingMouseViewportMetadata = 1L << 13,
+    AutomaticResultInference = 1L << 14
 }
 
 public enum ErrorSeverity : short

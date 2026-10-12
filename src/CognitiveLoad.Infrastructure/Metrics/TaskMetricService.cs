@@ -53,9 +53,19 @@ public sealed class TaskMetricService(
             && stream.Status != TelemetryStreamStatus.Revoked, ct)) return;
         var existing = await db.TaskMetricResults.SingleOrDefaultAsync(x => x.SessionTaskExecutionId == taskExecutionId
             && x.AlgorithmVersion == context.Task.MetricAlgorithmVersion, ct);
-        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 3) return;
+        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 4) return;
 
         var timeline = await TimelineAsync(taskExecutionId, ct);
+        var outcomeEvents = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
+            .Where(x => x.SessionTaskExecutionId == taskExecutionId && x.EventType == "state-changed")
+            .OrderBy(x => x.SequenceNumber).Select(x => x.Payload).ToListAsync(ct);
+        var outcomeEvidence = outcomeEvents.Select(payload => {
+            using var doc = JsonDocument.Parse(payload);
+            return new { StepId = Text(doc.RootElement, "stepId"), Method = Text(doc.RootElement, "verificationMethod"),
+                Similarity = Number(doc.RootElement, "verificationScore") };
+        }).Where(x => x.Method != null).ToArray();
+        var inferenceFlag = outcomeEvidence.Any(x => x.Method != "reviewed-assertions")
+            ? MetricQualityFlag.AutomaticResultInference : MetricQualityFlag.None;
         var pointers = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
             .Where(x => x.SessionTaskExecutionId == taskExecutionId && x.EventType == "pointer")
             .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
@@ -133,10 +143,12 @@ public sealed class TaskMetricService(
             ValidGazeSampleCount = gazeRows.Count(x => x.RawIsValid && x.CalibratedIsValid == true && x.IsInsideMeasuredArea == true),
             InvalidGazeSampleCount = calculation.InvalidGazeSamples,
             OutsideMeasuredAreaGazeSampleCount = calculation.OutsideMeasuredAreaGazeSamples,
-            QualityFlags = (long)calculation.QualityFlags,
+            QualityFlags = (long)(calculation.QualityFlags | inferenceFlag),
             InputsJson = JsonSerializer.Serialize(new
             {
-                ContextPolicyVersion = 3,
+                ContextPolicyVersion = 4,
+                AutomaticResultPolicy = "screen-v3-optimistic",
+                OutcomeEvidence = outcomeEvidence,
                 calculation.StateSequence,
                 ReferenceMeaningfulActions = protocol.ReferenceMeaningfulActionCount,
                 ReferenceMousePath = protocol.ReferenceMousePathLength,
@@ -241,12 +253,16 @@ public sealed class TaskMetricService(
     {
         var browser = await db.Set<BrowserTelemetryEvent>().AsNoTracking().Where(x => x.SessionTaskExecutionId == id)
             .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
+        var hasScreenVisits = browser.Any(x => {
+            using var doc = JsonDocument.Parse(x.Payload);
+            return Text(doc.RootElement, "logicalStateId")?.StartsWith("screen:", StringComparison.Ordinal) == true;
+        });
         var rows = browser.Select(x =>
         {
             using var doc = JsonDocument.Parse(x.Payload); var root = doc.RootElement;
             var eventType = x.EventType == "page-navigation" ? "state-changed" : x.EventType;
-            var state = Text(root, "logicalStateId") ?? (x.EventType == "page-navigation" ? Text(root, "pageKey") : null);
-            if (state is null && x.EventType == "state-changed" && Text(root, "kind") is "reference-step-checkpoint" or "participant-step-completed" && Text(root, "stepId") is { } step) state = "step:" + step;
+            var state = Text(root, "logicalStateId") ?? (!hasScreenVisits && x.EventType == "page-navigation" ? Text(root, "pageKey") : null);
+            if (!hasScreenVisits && state is null && x.EventType == "state-changed" && Text(root, "kind") is "reference-step-checkpoint" or "participant-step-completed" && Text(root, "stepId") is { } step) state = "step:" + step;
             return new TimelineRow(x.ClientWallClockAt, eventType, state, Text(root, "relatedElement") ?? Element(root),
                 Text(root, "valueCategory"), Number(root, "clientX"), Number(root, "clientY"), Number(root, "pageX"), Number(root, "pageY"),
                 Number(root, "scrollX"), Number(root, "scrollY"), null, Text(root, "focusState"), Text(root, "severity"),
@@ -296,7 +312,7 @@ public sealed class TaskMetricService(
     [
         Metric("Task completion time", r.TaskCompletionTimeMs, "T = t_end - t_start", $"{r.TaskCompletionTimeMs} ms", new(){{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),
         Metric("Weighted error rate", r.WeightedErrorRate, "ER_w = Σw_j / N_a", $"{r.WeightedErrorSum} / {r.MeaningfulActionCount}", new(){{"minorCount",timeline.Count(x=>x.EventType=="error"&&x.ErrorSeverity=="Minor")},{"minorWeight",task.MinorErrorWeight},{"majorCount",timeline.Count(x=>x.EventType=="error"&&x.ErrorSeverity=="Major")},{"majorWeight",task.MajorErrorWeight},{"criticalCount",timeline.Count(x=>x.EventType=="error"&&x.ErrorSeverity=="Critical")+r.DerivedCriticalErrorCount},{"derivedCriticalCount",r.DerivedCriticalErrorCount},{"criticalWeight",task.CriticalErrorWeight},{"weightedErrorSum",r.WeightedErrorSum},{"meaningfulActions",r.MeaningfulActionCount}}, Names(flags, MetricQualityFlag.ZeroMeaningfulActions)),
-        Metric("Task success", r.TaskSuccess ? 1 : 0, "S_i ∈ {0,1}", r.TaskSuccess ? "1" : "0", new(){{"success",r.TaskSuccess?1:0}}, Names(flags, MetricQualityFlag.TechnicalFailure)),
+        Metric("Task success", r.TaskSuccess ? 1 : 0, "S_i ∈ {0,1}", r.TaskSuccess ? "1" : "0", new(){{"success",r.TaskSuccess?1:0}}, Names(flags, MetricQualityFlag.TechnicalFailure, MetricQualityFlag.AutomaticResultInference)),
         Metric("Revisit rate", r.RevisitRate, "R = (V - U) / V", $"({r.StateVisitCount} - {r.UniqueStateCount}) / {r.StateVisitCount}", new(){{"V",r.StateVisitCount},{"U",r.UniqueStateCount}}, Names(flags, MetricQualityFlag.NoLogicalStateVisits)),
         Metric("Interaction overhead", r.InteractionOverhead, "IO = (N_actual - N_ref) / N_ref", $"({r.MeaningfulActionCount} - {referenceActions}) / {referenceActions}", new(){{"actual",r.MeaningfulActionCount},{"reference",referenceActions}}, Names(flags, MetricQualityFlag.MissingOrInvalidReferenceActionCount, MetricQualityFlag.ActualActionsBelowReference)),
         Metric("Inactivity ratio", r.InactivityRatio, "T_inactive = Σ max(0, gap_j - θ); IR = T_inactive / T", $"{r.TotalInactivityMs} / {r.TaskCompletionTimeMs}", new(){{"thresholdMs",task.InactivityThresholdMs},{"excessInactivityMs",r.TotalInactivityMs},{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),

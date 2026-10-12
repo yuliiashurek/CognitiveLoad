@@ -59,60 +59,6 @@ export function captureSanitizedPageState(doc: Document = document): SanitizedPa
     };
 }
 
-export function matchesCompletionSignature(state: SanitizedPageState, json?: string | null): boolean {
-    if (!json) return false;
-    try {
-        const rule = JSON.parse(json) as Record<string, unknown>;
-        const pathname = typeof rule.pathname === "string" ? rule.pathname : null;
-        const hashes = Array.isArray(rule.requiredElementHashes)
-            ? rule.requiredElementHashes.filter((x): x is string => typeof x === "string") : [];
-        const checkedHashes = stringArray(rule.requiredCheckedElementHashes);
-        const selectedHashes = stringArray(rule.requiredSelectedElementHashes);
-        const expandedHashes = stringArray(rule.requiredExpandedElementHashes);
-        const minSelected = Number.isInteger(rule.minSelectedControls) ? Number(rule.minSelectedControls) : null;
-        const signals = [
-            pathname ? state.pathname === pathname : null,
-            hashes.length ? hashes.every(hash => state.elements.some(x => x.locatorHash === hash && x.visible)) : null,
-            checkedHashes.length
-                ? checkedHashes.every(hash => state.elements.some(x => x.locatorHash === hash && x.checked === true))
-                : null,
-            selectedHashes.length
-                ? selectedHashes.every(hash => state.elements.some(x => x.locatorHash === hash && x.selected === true))
-                : null,
-            expandedHashes.length
-                ? expandedHashes.every(hash => state.elements.some(x => x.locatorHash === hash && x.expanded === true))
-                : null,
-            minSelected !== null ? state.semantic.selectedControls >= minSelected : null
-        ].filter((x): x is boolean => x !== null);
-        return signals.length > 0 && signals.every(Boolean);
-    } catch { return false; }
-}
-
-export function detectCompletionSignature(
-    before: SanitizedPageState,
-    after: SanitizedPageState): { rule: Record<string, unknown>; summary: string } {
-    const added = after.elements.filter(item => item.visible && !before.elements.some(old => old.locatorHash === item.locatorHash))
-        .slice(0, 3).map(item => item.locatorHash);
-    const checked = after.elements.filter(item => item.checked === true).map(item => item.locatorHash);
-    const selected = after.elements.filter(item => item.selected === true).map(item => item.locatorHash);
-    const expanded = after.elements.filter(item => item.expanded === true).map(item => item.locatorHash);
-    const rule: Record<string, unknown> = {};
-    const labels: string[] = [];
-    if (before.pathname !== after.pathname) { rule.pathname = after.pathname; labels.push("URL path"); }
-    if (added.length) { rule.requiredElementHashes = added; labels.push("visible semantic elements"); }
-    if (checked.length) { rule.requiredCheckedElementHashes = checked; labels.push("checked controls"); }
-    if (selected.length) { rule.requiredSelectedElementHashes = selected; labels.push("selected options"); }
-    if (expanded.length) { rule.requiredExpandedElementHashes = expanded; labels.push("expanded controls"); }
-    if (after.semantic.selectedControls > before.semantic.selectedControls) {
-        rule.minSelectedControls = after.semantic.selectedControls; labels.push("selected control count");
-    }
-    if (labels.length === 0) {
-        rule.requiredElementHashes = after.elements.filter(x => x.visible).slice(-2).map(x => x.locatorHash);
-        labels.push("final semantic state");
-    }
-    return { rule, summary: labels.join(" + ") };
-}
-
 export function classifyAutomaticSeverity(kind: "failed-completion" | "validation" | "abandoned", recoveryActions = 0): 1 | 2 | 3 {
     if (kind === "abandoned") return 3;
     if (kind === "failed-completion") return 2;
@@ -186,9 +132,6 @@ function ariaBoolean(element: Element, name: string): boolean | null {
 }
 
 function finite(value: number, fallback = 0): number { return Number.isFinite(value) ? value : fallback; }
-function stringArray(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
 function fnv1a(value: string): string {
     let hash = 0x811c9dc5;
     for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }

@@ -28,6 +28,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             x => (IReadOnlyList<ExternalTaskStepRuntimeView>)x.Select(step =>
             {
                 latest.TryGetValue(step.Id, out var signature);
+                if (signature is not null && !ExternalResultRules.IsUsable(signature.RuleJson)) signature = null;
                 return new ExternalTaskStepRuntimeView(step.Id, step.Order, step.Instruction, step.IsRequired,
                     signature?.RuleJson, signature?.Version, signature?.Confidence);
             }).ToArray());
@@ -49,6 +50,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             .OrderBy(x => x.SequenceNumber).ToListAsync(ct);
         var success = new Dictionary<Guid, string>();
         var failures = new Dictionary<Guid, int>();
+        var unconfirmed = new HashSet<Guid>();
         foreach (var telemetryEvent in events.Where(x => x.EventType is "state-changed" or "error"))
         {
             try
@@ -61,6 +63,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
                     success[stepId] = root.TryGetProperty("semanticActions", out var actions) ? actions.GetRawText() : "[]";
                 else if (kind == "failed-completion-attempt")
                     failures[stepId] = failures.GetValueOrDefault(stepId) + 1;
+                else if (kind == "verification-unconfirmed") unconfirmed.Add(stepId);
             }
             catch (JsonException) { }
         }
@@ -73,9 +76,10 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             var closest = referencePaths.Select(path => new { Path = path, Score = SemanticPathSimilarity(actualJson, path.SemanticActionsJson) })
                 .OrderByDescending(x => x.Score).FirstOrDefault();
             var failedAttempts = failures.GetValueOrDefault(step.Id);
-            var severity = !succeeded && step.IsRequired ? 3 : failedAttempts > 0 ? 2 : 0;
+            var unknown = !succeeded && unconfirmed.Contains(step.Id);
+            var severity = unknown ? 0 : !succeeded && step.IsRequired ? 3 : failedAttempts > 0 ? 2 : 0;
             db.SessionTaskStepResults.Add(SessionTaskStepResult.Create(sessionTaskExecutionId, step.Id,
-                succeeded ? StepOutcomeStatus.Succeeded : StepOutcomeStatus.Failed,
+                succeeded ? StepOutcomeStatus.Succeeded : unknown ? StepOutcomeStatus.Pending : StepOutcomeStatus.Failed,
                 closest?.Path.Id, closest?.Score, failedAttempts, severity, actualJson, clock.GetUtcNow()));
         }
         await db.SaveChangesAsync(ct);
@@ -160,15 +164,22 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
         foreach (var step in steps)
         {
             var pathCount = await db.ReferenceStepPaths.AsNoTracking().CountAsync(x =>
-                x.ExperimentTaskStepId == step.Id && x.Status == ReferencePathStatus.Ready, ct);
-            var signature = await db.TaskStepCompletionSignatures.AsNoTracking().AnyAsync(x =>
-                x.ExperimentTaskStepId == step.Id && x.Status == CompletionSignatureStatus.Confirmed, ct);
-            var hasRecorded = await db.ReferenceStepPaths.AsNoTracking().AnyAsync(x => x.ExperimentTaskStepId == step.Id, ct);
+                x.ExperimentTaskStepId == step.Id && x.ReferenceExecutionId == (reference == null ? Guid.Empty : reference.Id)
+                && x.Status == ReferencePathStatus.Ready, ct);
+            var latestSignature = await db.TaskStepCompletionSignatures.AsNoTracking().Where(x =>
+                x.ExperimentTaskStepId == step.Id).OrderByDescending(x => x.Version).FirstOrDefaultAsync(ct);
+            var signature = reference is not null && latestSignature is not null
+                && latestSignature.CreatedAt >= reference.RecordedAt && latestSignature.Status == CompletionSignatureStatus.Confirmed
+                && ExternalResultRules.IsUsable(latestSignature.RuleJson);
+            var hasRecorded = await db.ReferenceStepPaths.AsNoTracking().AnyAsync(x => x.ExperimentTaskStepId == step.Id
+                && x.ReferenceExecutionId == (reference == null ? Guid.Empty : reference.Id), ct);
             statuses.Add(new(step.Id, step.Order, step.Instruction,
                 pathCount > 0 && signature ? "Ready" : hasRecorded ? "Awaiting confirmation" : "Missing",
                 pathCount, signature));
         }
-        return view with { StepStatuses = statuses };
+        var ready = view.Ready && statuses.All(x => x.HasConfirmedSignature && x.ReadyPathCount > 0);
+        return view with { StepStatuses = statuses, Ready = ready,
+            Status = !ready && view.Ready ? "Потрібна перевірка умов результату" : view.Status };
     }
 
     public async Task<ReferenceSetupView> RecordAsync(Guid taskId, RecordReferenceCommand command, CancellationToken ct)
@@ -237,17 +248,24 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
         if (await db.ReferenceExecutions.AnyAsync(x => x.ExperimentTaskId == taskId
             && x.RecordedAt > reference.RecordedAt, ct))
             throw new DomainRuleViolationException("A newer reference execution was recorded; review that one instead.");
-        reference.Confirm(clock.GetUtcNow());
         var paths = await db.ReferenceStepPaths
-            .Where(x => x.ReferenceExecutionId == referenceExecutionId && x.Status == ReferencePathStatus.AwaitingConfirmation)
+            .Where(x => x.ReferenceExecutionId == referenceExecutionId)
             .ToListAsync(ct);
-        foreach (var path in paths) path.Confirm();
         var stepIds = paths.Select(x => x.ExperimentTaskStepId).Distinct().ToArray();
         var proposed = await db.TaskStepCompletionSignatures
-            .Where(x => stepIds.Contains(x.ExperimentTaskStepId) && x.Status == CompletionSignatureStatus.Proposed)
+            .Where(x => stepIds.Contains(x.ExperimentTaskStepId) && x.CreatedAt >= reference.RecordedAt)
             .OrderByDescending(x => x.Version).ToListAsync(ct);
+        if (definition.DeliveryMode == InterfaceDeliveryMode.External) {
+            var required = await db.ExperimentTaskSteps.Where(x => x.ExperimentTaskId == taskId)
+                .Select(x => x.Id).ToArrayAsync(ct);
+            if (required.Any(id => !stepIds.Contains(id) || !proposed.Any(x => x.ExperimentTaskStepId == id
+                    && ExternalResultRules.IsUsable(x.RuleJson))))
+                throw new DomainRuleViolationException("Кожен пункт потребує записаного шляху та перевіреної умови результату. Старі або неповні знімки потрібно записати повторно.");
+        }
+        reference.Confirm(clock.GetUtcNow());
+        foreach (var path in paths.Where(x => x.Status == ReferencePathStatus.AwaitingConfirmation)) path.Confirm();
         foreach (var signature in proposed.GroupBy(x => x.ExperimentTaskStepId).Select(x => x.First()))
-            signature.Confirm(clock.GetUtcNow());
+            if (signature.Status == CompletionSignatureStatus.Proposed) signature.Confirm(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return View(task, definition, reference);
     }
@@ -280,11 +298,14 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             select task.Id).ToArrayAsync(ct);
         foreach (var taskId in externalTaskIds)
         {
+            var setup = await GetAsync(taskId, ct);
             var stepIds = await db.ExperimentTaskSteps.AsNoTracking().Where(x => x.ExperimentTaskId == taskId)
                 .Select(x => x.Id).ToArrayAsync(ct);
             // Legacy External definitions without structured steps keep their original behavior.
             // New Admin flow always creates steps and is gated by the checks below.
             if (stepIds.Length == 0) continue;
+            if (!setup.Ready)
+                throw new DomainRuleViolationException("Еталон потребує повного запису й підтверджених умов результату для всіх пунктів.");
             foreach (var stepId in stepIds)
             {
                 var readyPath = await db.ReferenceStepPaths.AsNoTracking().AnyAsync(x =>
@@ -404,7 +425,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             var version = await db.TaskStepCompletionSignatures.Where(x => x.ExperimentTaskStepId == group.Key)
                 .Select(x => (int?)x.Version).MaxAsync(ct) ?? 0;
             db.TaskStepCompletionSignatures.Add(TaskStepCompletionSignature.Propose(group.Key, version + 1,
-                commonRule, group.Count() > 1 ? 0.9 : 0.75, clock.GetUtcNow()));
+                commonRule, 0, clock.GetUtcNow())); // No invented statistical confidence from a single recording.
         }
         await db.SaveChangesAsync(ct);
     }
@@ -428,29 +449,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
 
     internal static string CommonSignature(IReadOnlyList<string> rules)
     {
-        var parsed = rules.Select(json => JsonDocument.Parse(json).RootElement.Clone()).ToArray();
-        var result = new Dictionary<string, object?>();
-        var pathnames = parsed.Select(x => JsonText(x, "pathname")).Where(x => x is not null).Distinct().ToArray();
-        if (pathnames.Length == 1) result["pathname"] = pathnames[0];
-        AddCommonHashes("requiredElementHashes");
-        AddCommonHashes("requiredCheckedElementHashes");
-        AddCommonHashes("requiredSelectedElementHashes");
-        AddCommonHashes("requiredExpandedElementHashes");
-        void AddCommonHashes(string property)
-        {
-            var hashSets = parsed.Select(x => x.TryGetProperty(property, out var hashes)
-                ? hashes.EnumerateArray().Select(v => v.GetString()).Where(v => v is not null).Cast<string>().ToHashSet()
-                : new HashSet<string>()).ToArray();
-            if (hashSets.Length == 0) return;
-            var common = new HashSet<string>(hashSets[0]);
-            foreach (var set in hashSets.Skip(1)) common.IntersectWith(set);
-            if (common.Count > 0) result[property] = common.Order().ToArray();
-        }
-        var selected = parsed.Select(x => x.TryGetProperty("minSelectedControls", out var value) && value.TryGetInt32(out var number)
-            ? (int?)number : null).Where(x => x.HasValue).Select(x => x!.Value).ToArray();
-        if (selected.Length == parsed.Length && selected.Length > 0) result["minSelectedControls"] = selected.Min();
-        if (result.Count == 0 && parsed.Length > 0) return rules[0];
-        return JsonSerializer.Serialize(result);
+        return ExternalResultRules.Alternatives(rules);
     }
 
     private static string? JsonText(JsonElement root, string property) =>

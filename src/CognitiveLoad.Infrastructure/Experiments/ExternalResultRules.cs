@@ -1,0 +1,73 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace CognitiveLoad.Infrastructure.Experiments;
+
+public static class ExternalResultRules
+{
+    public static bool IsUsable(string json)
+    {
+        try { using var document = JsonDocument.Parse(json); return IsUsable(document.RootElement); }
+        catch (JsonException) { return false; }
+    }
+
+    public static bool IsUsable(JsonElement rule)
+    {
+        if (rule.ValueKind != JsonValueKind.Object
+            || !rule.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number
+            || !version.TryGetInt32(out var v) || v is not (2 or 3)) return false;
+        if (rule.TryGetProperty("alternatives", out var alternatives))
+            return rule.EnumerateObject().All(x => x.Name is "version" or "alternatives")
+                && alternatives.ValueKind == JsonValueKind.Array && alternatives.GetArrayLength() is > 0 and <= 100
+                && alternatives.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object
+                    && !x.TryGetProperty("alternatives", out _) && IsUsable(x));
+        if (v == 3) return rule.EnumerateObject().All(x => x.Name is "version" or "origin" or "before" or "after" or "actions")
+            && rule.TryGetProperty("origin", out var automaticOrigin) && automaticOrigin.ValueKind == JsonValueKind.String
+            && Uri.TryCreate(automaticOrigin.GetString(), UriKind.Absolute, out var automaticUri) && automaticUri.Scheme is "https" or "http"
+            && automaticUri.GetLeftPart(UriPartial.Authority) == automaticOrigin.GetString()
+            && rule.TryGetProperty("before", out var before) && ValidScreen(before)
+            && rule.TryGetProperty("after", out var after) && ValidScreen(after)
+            && rule.TryGetProperty("actions", out var actions) && ValidHashes(actions, 100);
+        return rule.EnumerateObject().All(x => x.Name is "version" or "origin" or "pageIdentity" or "reviewed" or "assertions")
+            && rule.TryGetProperty("pageIdentity", out var pageIdentity) && pageIdentity.ValueKind == JsonValueKind.String
+            && Regex.IsMatch(pageIdentity.GetString()!, "^[a-f0-9]{64}$")
+            && rule.TryGetProperty("origin", out var origin) && origin.ValueKind == JsonValueKind.String
+            && Uri.TryCreate(origin.GetString(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
+            && uri.GetLeftPart(UriPartial.Authority) == origin.GetString()
+            && rule.TryGetProperty("reviewed", out var reviewed) && reviewed.ValueKind == JsonValueKind.True
+            && rule.TryGetProperty("assertions", out var assertions) && ValidObservations(assertions, 100)
+            && assertions.GetArrayLength() > 0;
+    }
+
+    public static bool ValidHashes(JsonElement items, int maximum) => items.ValueKind == JsonValueKind.Array
+        && items.GetArrayLength() <= maximum && items.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String
+            && Regex.IsMatch(x.GetString()!, "^[a-f0-9]{64}$"));
+
+    public static bool ValidScreen(JsonElement screen) => screen.ValueKind == JsonValueKind.Object
+        && screen.EnumerateObject().All(x => x.Name is "text" or "structure" or "state" or "media" or "opaque")
+        && screen.TryGetProperty("text", out var text) && ValidHashes(text, 384)
+        && screen.TryGetProperty("structure", out var structure) && ValidHashes(structure, 128)
+        && screen.TryGetProperty("state", out var state) && ValidHashes(state, 128)
+        && screen.TryGetProperty("media", out var media) && ValidHashes(media, 64)
+        && screen.TryGetProperty("opaque", out var opaque) && opaque.ValueKind is JsonValueKind.True or JsonValueKind.False;
+
+    public static bool ValidObservations(JsonElement items, int maximum)
+    {
+        return items.ValueKind == JsonValueKind.Array && items.GetArrayLength() <= maximum
+            && items.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object
+                && x.EnumerateObject().All(p => p.Name is "key" or "property" or "value")
+                && x.TryGetProperty("key", out var key) && key.ValueKind == JsonValueKind.String
+                && Regex.IsMatch(key.GetString()!, "^[a-f0-9]{64}$")
+                && x.TryGetProperty("property", out var property) && property.ValueKind == JsonValueKind.String
+                && property.GetString() is "visible" or "checked" or "selected" or "expanded" or "loaded"
+                && x.TryGetProperty("value", out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False);
+    }
+
+    public static string Alternatives(IReadOnlyList<string> rules)
+    {
+        // A path is a complete conjunction; never intersect away its distinguishing evidence.
+        if (rules.Count == 0 || rules.Count > 100 || rules.Any(x => !IsUsable(x))) return "{}";
+        return JsonSerializer.Serialize(new { version = 2, alternatives = rules.Distinct().Select(x =>
+        { using var document = JsonDocument.Parse(x); return document.RootElement.Clone(); }).ToArray() });
+    }
+}
