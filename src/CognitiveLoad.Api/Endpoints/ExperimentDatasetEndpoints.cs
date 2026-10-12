@@ -1,3 +1,4 @@
+using static CognitiveLoad.Api.Mapping.TransportMapping;
 using CognitiveLoad.Application.Datasets;
 
 namespace CognitiveLoad.Api.Endpoints;
@@ -10,7 +11,7 @@ internal static class ExperimentDatasetEndpoints
             .WithTags("Experiment Dataset").RequireAuthorization("Administrator");
         group.MapGet("/", async (Guid experimentId, string? population,
             IExperimentDatasetService service, CancellationToken ct) =>
-            Results.Ok(await service.GetAsync(experimentId, Parse(population), ct)));
+            Results.Ok(ToContract(await service.GetAsync(experimentId, Parse(population), ct))));
         group.MapGet("/csv", async (Guid experimentId, string? population,
             IExperimentDatasetService service, CancellationToken ct) =>
             Results.File(await service.ExportCsvAsync(experimentId, Parse(population), ct),

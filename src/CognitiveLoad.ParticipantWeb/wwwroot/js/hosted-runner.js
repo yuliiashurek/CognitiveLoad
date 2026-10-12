@@ -638,6 +638,7 @@
       this.scheduleSnapshot(this.initialSnapshotTrigger, true);
     };
     onClick = (event) => {
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
       const target = event.composedPath().find((item) => item instanceof Element);
       if (!target) return;
       const rect = target.getBoundingClientRect();
@@ -654,8 +655,8 @@
         viewportWidth,
         viewportHeight,
         devicePixelRatio: window.devicePixelRatio,
-        normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
-        normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0,
+        normalizedX: viewportWidth > 0 && Number.isFinite(event.clientX) ? event.clientX / viewportWidth : void 0,
+        normalizedY: viewportHeight > 0 && Number.isFinite(event.clientY) ? event.clientY / viewportHeight : void 0,
         element: sanitizeElementDescriptor({
           elementInstanceId: this.elementIdentity.get(target),
           tag: target.tagName,
@@ -698,8 +699,8 @@
         viewportWidth,
         viewportHeight,
         devicePixelRatio: window.devicePixelRatio,
-        normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
-        normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0
+        normalizedX: viewportWidth > 0 && Number.isFinite(event.clientX) ? event.clientX / viewportWidth : void 0,
+        normalizedY: viewportHeight > 0 && Number.isFinite(event.clientY) ? event.clientY / viewportHeight : void 0
       });
     };
     onViewportChange = () => {

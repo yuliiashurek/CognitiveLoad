@@ -1,4 +1,4 @@
-using CognitiveLoad.Contracts;
+using CognitiveLoad.Application.Models;
 
 namespace CognitiveLoad.Application.Metrics;
 

@@ -164,6 +164,7 @@ export class BrowserTracker {
     };
 
     private readonly onClick = (event: MouseEvent): void => {
+        if (event.composedPath().some(item => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
         const target = event.composedPath().find(item => item instanceof Element) as Element | undefined;
         if (!target) return;
 
@@ -181,8 +182,8 @@ export class BrowserTracker {
             viewportWidth,
             viewportHeight,
             devicePixelRatio: window.devicePixelRatio,
-            normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
-            normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0,
+            normalizedX: viewportWidth > 0 && Number.isFinite(event.clientX) ? event.clientX / viewportWidth : undefined,
+            normalizedY: viewportHeight > 0 && Number.isFinite(event.clientY) ? event.clientY / viewportHeight : undefined,
             element: sanitizeElementDescriptor({
                 elementInstanceId: this.elementIdentity.get(target),
                 tag: target.tagName,
@@ -227,8 +228,8 @@ export class BrowserTracker {
             viewportWidth,
             viewportHeight,
             devicePixelRatio: window.devicePixelRatio,
-            normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
-            normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0
+            normalizedX: viewportWidth > 0 && Number.isFinite(event.clientX) ? event.clientX / viewportWidth : undefined,
+            normalizedY: viewportHeight > 0 && Number.isFinite(event.clientY) ? event.clientY / viewportHeight : undefined
         });
     };
 

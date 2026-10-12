@@ -2,12 +2,13 @@ using System.Text.Json;
 using CognitiveLoad.Application.Common;
 using CognitiveLoad.Application.Metrics;
 using CognitiveLoad.Application.HostedInterfaces;
-using CognitiveLoad.Contracts;
+using CognitiveLoad.Application.Models;
 using CognitiveLoad.Domain.Metrics;
 using CognitiveLoad.Domain.Sessions;
 using CognitiveLoad.Domain.Telemetry;
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Infrastructure.Persistence;
+using CognitiveLoad.Infrastructure.Telemetry;
 using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Metrics;
@@ -52,7 +53,7 @@ public sealed class TaskMetricService(
             && stream.Status != TelemetryStreamStatus.Revoked, ct)) return;
         var existing = await db.TaskMetricResults.SingleOrDefaultAsync(x => x.SessionTaskExecutionId == taskExecutionId
             && x.AlgorithmVersion == context.Task.MetricAlgorithmVersion, ct);
-        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 2) return;
+        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 3) return;
 
         var timeline = await TimelineAsync(taskExecutionId, ct);
         var pointers = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
@@ -135,7 +136,7 @@ public sealed class TaskMetricService(
             QualityFlags = (long)calculation.QualityFlags,
             InputsJson = JsonSerializer.Serialize(new
             {
-                ContextPolicyVersion = 2,
+                ContextPolicyVersion = 3,
                 calculation.StateSequence,
                 ReferenceMeaningfulActions = protocol.ReferenceMeaningfulActionCount,
                 ReferenceMousePath = protocol.ReferenceMousePathLength,
@@ -251,6 +252,9 @@ public sealed class TaskMetricService(
                 Number(root, "scrollX"), Number(root, "scrollY"), null, Text(root, "focusState"), Text(root, "severity"),
                 Number(root, "weight"), Text(root, "description"), x.SequenceNumber);
         }).ToList();
+        var legacyIds = ExternalReferenceActions.LegacyClicks(browser).Select(x => (x.ClientWallClockAt, x.SequenceNumber)).ToHashSet();
+        rows.AddRange(rows.Where(x => x.EventType == "click" && x.Sequence.HasValue && legacyIds.Contains((x.Timestamp, x.Sequence.Value)))
+            .Select(x => x with { EventType = "meaningful-interaction" }).ToArray());
         var gaze = await db.Set<GazeSample>().AsNoTracking().Where(x => x.SessionTaskExecutionId == id).OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
         rows.AddRange(gaze.Select(x => new TimelineRow(x.ClientWallClockAt, "gaze-sample", null, null, null, null, null, null, null,
             x.ScrollX, x.ScrollY, x.Zone2x2 is null ? null : ZoneName(x.Zone2x2), null, null, null, null, x.SequenceNumber)));
@@ -271,7 +275,7 @@ public sealed class TaskMetricService(
     private static object Point(BrowserTelemetryEvent x) { var p = ToMouseSample(x); return new
         { p.Timestamp, p.X, p.Y, p.NormalizedX, p.NormalizedY, p.ViewportWidth, p.ViewportHeight, p.DevicePixelRatio }; }
     private static string? Text(JsonElement root, string name) => root.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
-    private static double? Number(JsonElement root, string name) => root.TryGetProperty(name, out var x) && x.TryGetDouble(out var value) ? value : null;
+    private static double? Number(JsonElement root, string name) => root.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Number && x.TryGetDouble(out var value) ? value : null;
     private static double? PayloadNumber(string payload, string name)
     {
         using var document = JsonDocument.Parse(payload);

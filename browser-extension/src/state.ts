@@ -24,6 +24,7 @@ export interface ExtensionSessionState {
     activated: boolean;
     observing: boolean;
     targetTabId?: number;
+    participantTabId?: number;
     currentDocumentInstanceId?: string;
     recentEvents: BrowserEventEnvelope[];
     domFeatureSnapshots: DomFeatureSnapshot[];

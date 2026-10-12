@@ -1,5 +1,5 @@
 using CognitiveLoad.Api.Errors;
-using Microsoft.EntityFrameworkCore;
+
 using CognitiveLoad.Application.Sessions;
 
 namespace CognitiveLoad.Api.Endpoints;
@@ -35,45 +35,13 @@ internal static class ParticipantSessionEndpoints
         CancellationToken cancellationToken) =>
         Results.Ok(await service.ValidateAccessAsync(GetRawToken(request), cancellationToken));
 
-    private static async Task<IResult> StartSessionAsync(
-        HttpRequest request,
-        StartSessionRequest body,
-        IParticipantSessionService service,
-        CognitiveLoad.Infrastructure.Persistence.CognitiveLoadDbContext db,
-        CognitiveLoad.Application.Experiments.IAccessTokenService tokens,
-        CancellationToken cancellationToken)
+    private static async Task<IResult> StartSessionAsync(HttpRequest request,StartSessionRequest body,
+        CognitiveLoad.Application.Accounts.ISessionStartService service,CancellationToken cancellationToken)
     {
-        var raw = GetRawToken(request);
-        var hash = tokens.Hash(raw);
-        var link = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleOrDefaultAsync(db.ExperimentAccessLinks.Where(x => x.TokenHash == hash), cancellationToken);
-        var account = Guid.TryParse(request.HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var accountId) ? (Guid?)accountId : null;
-        var bound = link is null ? null : db.Entry(link).Property<Guid?>("AccountId").CurrentValue;
-        if (link is { IsVerification: true }) {
-            var owner = await db.Experiments.Where(x => x.Id == link.ExperimentId).Select(x => EF.Property<Guid?>(x, "OwnerAccountId")).SingleAsync(cancellationToken);
-            if (!request.HttpContext.User.IsInRole("Administrator") || owner != account) return Results.Json(new { message="Еталон доступний тільки адміністратору цього експерименту." }, statusCode:403);
-        }
-        if (link is { IsVerification:false } && await db.Set<CognitiveLoad.Infrastructure.Security.ExperimentAudience>().FindAsync([link.ExperimentId],cancellationToken) is { } audience) {
-            if (account is null || !request.HttpContext.User.IsInRole("Participant")) return Results.Unauthorized();
-            var profile = await db.Set<CognitiveLoad.Infrastructure.Security.ParticipantProfile>().FindAsync([account.Value],cancellationToken);
-            var experiment = await db.Experiments.FindAsync([link.ExperimentId],cancellationToken);
-            if (profile is null || (!await db.Set<CognitiveLoad.Infrastructure.Security.ExperimentAssignment>().AnyAsync(x=>x.ExperimentId==link.ExperimentId && x.ParticipantId==account.Value,cancellationToken) && !(experiment!.IsPublic && audience.Matches(profile)))) return Results.Json(new {message="Це тестування доступне лише запрошеним учасникам або профілям, що відповідають умовам."},statusCode:403);
-        }
-        if (bound is not null && (bound != account || !request.HttpContext.User.IsInRole("Participant"))) return Results.Unauthorized();
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
-        if (account is Guid participant && request.HttpContext.User.IsInRole("Participant") && link is { IsVerification: false })
-        {
-            if (await db.Set<CognitiveLoad.Infrastructure.Security.ParticipantProfile>().FindAsync([participant], cancellationToken) is null) return Results.BadRequest(new { message = "Спочатку заповніть профіль учасника." });
-            var experiment = await db.Experiments.FindAsync([link.ExperimentId], cancellationToken);
-            var key = BitConverter.ToInt64(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(participant + ":" + link.ExperimentId)), 0);
-            await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(db.Database, $"SELECT pg_advisory_xact_lock({key})", cancellationToken);
-            if (experiment is { AllowRepeatParticipation: false } && await ParticipantAccountEndpoints.Completed(db, participant, link.ExperimentId)) return Results.BadRequest(new { message = "Повторне проходження цього експерименту вимкнене." });
-        }
-        var result = await service.StartAsync(
-            raw,
-            new StartSessionCommand(body.InterfacePresentationOrder),
-            cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        return Results.CreatedAtRoute("GetSessionPlan", new { sessionId = result.SessionId }, result);
+        var result=await service.StartAsync(GetRawToken(request),new StartSessionCommand(body.InterfacePresentationOrder),request.HttpContext.User,cancellationToken);
+        return result.Value is StartedSessionView started
+            ? Results.CreatedAtRoute("GetSessionPlan",new { sessionId=started.SessionId },started)
+            : result.ToHttpResult();
     }
 
     private static async Task<IResult> GetPlanAsync(
@@ -101,9 +69,33 @@ internal static class ParticipantSessionEndpoints
         {
             if (request.ContentLength > 16_384)
                 throw new RequestValidationException(new Dictionary<string, string[]> { ["finalState"] = ["Final state is too large."] });
-            using var document = await System.Text.Json.JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
-            if (document.RootElement.TryGetProperty("finalState", out var finalState))
-                finalStateJson = finalState.GetRawText();
+            // Chunked requests may have Content-Type: application/json but no body.
+            // Bound the actual bytes as well as Content-Length before parsing.
+            var buffer = new byte[16_385];
+            var count = 0;
+            while (count < buffer.Length)
+            {
+                var read = await request.Body.ReadAsync(buffer.AsMemory(count), ct);
+                if (read == 0) break;
+                count += read;
+            }
+            if (count > 16_384)
+                throw new RequestValidationException(new Dictionary<string, string[]> { ["finalState"] = ["Final state is too large."] });
+            if (count > 0)
+            {
+                try
+                {
+                    using var document = System.Text.Json.JsonDocument.Parse(buffer.AsMemory(0, count));
+                    if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                        throw new System.Text.Json.JsonException("Expected a JSON object.");
+                    if (document.RootElement.TryGetProperty("finalState", out var finalState))
+                        finalStateJson = finalState.GetRawText();
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    throw new RequestValidationException(new Dictionary<string, string[]> { ["finalState"] = ["Invalid JSON request body."] });
+                }
+            }
         }
         return Results.Ok(await service.TransitionTaskAsync(sessionId, interfaceExecutionId, taskExecutionId,
             TaskExecutionTransition.Complete, ct, finalStateJson));

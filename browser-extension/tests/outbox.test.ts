@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acknowledge, acknowledgeDomFeatureSnapshots, emptyOutbox, enqueue, enqueueDomFeatureSnapshot, reconcileOutbox, retryDelay } from "../src/outbox";
+import { acknowledge, acknowledgeDomFeatureSnapshots, emptyOutbox, enqueue, enqueueDomFeatureSnapshot, reconcileOutbox, retryDelay, post, WEB_GATEWAY_ORIGIN } from "../src/outbox";
 import { DOM_FEATURE_COVERAGE, DOM_FEATURE_EXTRACTOR_VERSION, DOM_FEATURE_SCHEMA_VERSION, type DomFeaturesV1 } from "@cognitive-load/browser-tracking-core";
 import type { DomFeatureSnapshot } from "../src/dom-feature-model";
 import { appendCapturedEvent, createPreparedState } from "../src/state";
@@ -11,6 +11,37 @@ const state = createPreparedState({ sessionId: crypto.randomUUID(), sessionInter
     trackingMode: "participant", completionRule: { type: "Manual", configuration: {} },
     significantActions: [], errorDefinitions: [],
     targetUrl: "https://example.org", targetOrigin: "https://example.org" });
+
+test("producer sends scoped telemetry to the public web gateway and disallows redirects", async () => {
+    const originalFetch = globalThis.fetch;
+    let address = "";
+    let options: RequestInit | undefined;
+    globalThis.fetch = async (input, init) => {
+        address = String(input); options = init;
+        return new Response(JSON.stringify({ acceptedCount: 1 }), { status: 200 });
+    };
+    try {
+        const stream = crypto.randomUUID();
+        await post({ sessionId: crypto.randomUUID(), sessionInterfaceExecutionId: crypto.randomUUID(),
+            producerStreamId: stream, producerType: "Browser", rawToken: "test-scoped-token", expiresAt: new Date().toISOString() },
+            "browser-batches", { items: [] });
+        assert.equal(address, `${WEB_GATEWAY_ORIGIN}/api/telemetry/streams/${stream}/browser-batches`);
+        assert.equal(new URL(address).port, "7016");
+        assert.equal(options?.redirect, "error");
+        assert.equal(options?.credentials, "omit");
+        assert.equal((options?.headers as Record<string, string>).Authorization, "Bearer test-scoped-token");
+    } finally { globalThis.fetch = originalFetch; }
+});
+test("transport rejection includes the server validation reason", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ detail: "Invalid numeric browser payload field 'normalizedX' (Null)." }), { status: 400 });
+    try {
+        await assert.rejects(post({ sessionId: crypto.randomUUID(), sessionInterfaceExecutionId: crypto.randomUUID(),
+            producerStreamId: crypto.randomUUID(), producerType: "Browser", rawToken: "test", expiresAt: "" },
+            "browser-batches", { items: [] }), /Telemetry HTTP 400: Invalid numeric browser payload field 'normalizedX'/);
+    } finally { globalThis.fetch = originalFetch; }
+});
+
 function event(sequence: number) {
     return { ...appendCapturedEvent(state, { documentInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", eventType: "pointer",
         clientTimestamp: { unixTimeMs: 1700000000000 + sequence, timeOriginMs: 1700000000000, monotonicOffsetMs: sequence },

@@ -1,7 +1,7 @@
 import type { ProducerConnection } from "./outbox";
 import type { ExternalTaskStepContext } from "./external-step-tracking";
 export const PROTOCOL_VERSION = 2;
-export const EXTENSION_VERSION = "0.4.5";
+export const EXTENSION_VERSION = "0.4.9";
 
 export interface BrowserSessionContext {
     sessionId: string;

@@ -16,7 +16,7 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
     private readonly HttpClient _client = fixture.CreateClient();
 
     [Fact]
-    public async Task Participant_web_origin_is_allowed_to_call_public_api_with_token_header()
+    public async Task Application_server_does_not_allow_direct_browser_cors_requests()
     {
         using var request = new HttpRequestMessage(HttpMethod.Options, "/api/public/access");
         request.Headers.Add("Origin", "http://localhost:5297");
@@ -25,10 +25,8 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
 
         var response = await _client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(
-            "http://localhost:5297",
-            response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]
@@ -424,6 +422,45 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
         Assert.Equal($"/run/{interfaces[1].GetProperty("executionId").GetGuid():D}",
             interfaces[1].GetProperty("hostedRunPath").GetString());
         Assert.Equal("cognitive-load-demo-v1", interfaces[1].GetProperty("hostedTemplateKey").GetString());
+    }
+
+    [Theory]
+    [InlineData("", HttpStatusCode.OK)]
+    [InlineData("{}", HttpStatusCode.OK)]
+    [InlineData("{", HttpStatusCode.BadRequest)]
+    [InlineData("null", HttpStatusCode.BadRequest)]
+    public async Task Task_completion_handles_chunked_json_with_no_content_length(string body, HttpStatusCode expected)
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var started = await ReadJsonAsync(await StartSessionAsync(await CreateAccessLinkAsync(setup.ExperimentId)));
+        var sessionId = started.GetProperty("sessionId").GetGuid();
+        var plan = await ReadJsonAsync(await _client.GetAsync($"/api/public/sessions/{sessionId}"));
+        var execution = plan.GetProperty("interfaces")[0];
+        var interfaceId = execution.GetProperty("executionId").GetGuid();
+        var taskId = execution.GetProperty("tasks")[0].GetProperty("executionId").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/start", null));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/tasks/{taskId}/start", null));
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/tasks/{taskId}/complete")
+        { Content = new ChunkedJson(body) };
+        request.Headers.TransferEncodingChunked = true;
+        using var response = await _client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    private sealed class ChunkedJson : HttpContent
+    {
+        private readonly byte[] bytes;
+        public ChunkedJson(string json)
+        {
+            bytes = Encoding.UTF8.GetBytes(json);
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        }
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync(bytes);
+        }
     }
 
     private async Task<(Guid Id, JsonElement Json)> CreateExperimentAsync()

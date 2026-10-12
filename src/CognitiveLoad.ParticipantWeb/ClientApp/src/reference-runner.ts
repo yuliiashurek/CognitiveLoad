@@ -46,6 +46,11 @@ async function startReference(container: HTMLElement): Promise<void> {
     }, { interactionRoot: root, featureRoot: root });
     tracker.start("execution-start");
     const api = container.dataset.apiBaseUrl!;
+    const csrf = async (): Promise<Record<string,string>> => {
+        const response = await fetch("/account-api/csrf", { credentials: "same-origin" });
+        const body = await response.json() as { token: string };
+        return { "X-CSRF-TOKEN": body.token, "Content-Type": "application/json" };
+    };
     const task = container.dataset.taskId!;
     record.addEventListener("click", async () => {
         if (!savedState) return;
@@ -66,7 +71,7 @@ async function startReference(container: HTMLElement): Promise<void> {
             durationMs: performance.now() - started, telemetry: "local browser capture only" }, null, 2);
         try {
             const response = await fetch(`${api}/api/admin/tasks/${task}/reference`, {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+                method: "POST", headers: await csrf(), body: JSON.stringify(body)
             });
             if (!response.ok) throw new Error(`Запис не збережено: HTTP ${response.status}`);
             const view = await response.json() as { referenceExecutionId: string };
@@ -78,7 +83,7 @@ async function startReference(container: HTMLElement): Promise<void> {
     confirm.addEventListener("click", async () => {
         if (!referenceId) return;
         confirm.disabled = true;
-        const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST" });
+        const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST", headers: await csrf() });
         status.textContent = response.ok ? "Еталон підтверджено. Можна переходити до наступного кроку."
             : `Не вдалося підтвердити еталон: HTTP ${response.status}`;
         if (response.ok) next.hidden = false;

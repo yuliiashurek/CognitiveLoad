@@ -1,9 +1,13 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using CognitiveLoad.Infrastructure.Persistence;
 using CognitiveLoad.Infrastructure.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace CognitiveLoad.Api;
+namespace CognitiveLoad.Infrastructure.Accounts;
 // Only an operator-configured, verified researcher can receive previously unowned data.
 public sealed class LegacyExperimentOwnership(IServiceScopeFactory scopes, IConfiguration config, ILogger<LegacyExperimentOwnership> logger) : IHostedService
 {

@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using CognitiveLoad.Application.Common;
 using CognitiveLoad.Application.Datasets;
-using CognitiveLoad.Contracts;
+using CognitiveLoad.Application.Models;
 using CognitiveLoad.Domain.Metrics;
 using CognitiveLoad.Domain.Sessions;
 using CognitiveLoad.Domain.Telemetry;

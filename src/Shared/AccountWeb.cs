@@ -4,18 +4,21 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace CognitiveLoad.AccountWeb;
-public sealed class AccountApiHandler(IHttpContextAccessor accessor) : DelegatingHandler
+public sealed class AccountApiHandler(IHttpContextAccessor accessor, IConfiguration configuration) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
         var context=accessor.HttpContext;
+        var gatewayKey=configuration["Api:GatewayKey"];
+        if(!string.IsNullOrWhiteSpace(gatewayKey)) request.Headers.TryAddWithoutValidation("X-Web-Gateway-Key",gatewayKey);
         if(context is not null) {
             if(context.Connection.RemoteIpAddress is not null)request.Headers.TryAddWithoutValidation("X-Forwarded-For",context.Connection.RemoteIpAddress.ToString());
             var cookies=context.Request.Headers.Cookie.ToString();
             if(cookies.Length>0)request.Headers.TryAddWithoutValidation("Cookie",cookies);
-            if(request.Method!=HttpMethod.Get&&request.Method!=HttpMethod.Head) {
+            if(request.Method!=HttpMethod.Get&&request.Method!=HttpMethod.Head && request.RequestUri!.AbsolutePath is var targetPath && (targetPath.StartsWith("/api/account") || targetPath.StartsWith("/api/admin") || targetPath.StartsWith("/api/invitations"))) {
                 using var csrf=new HttpRequestMessage(HttpMethod.Get,new Uri(request.RequestUri!,"/api/account/csrf"));
                 csrf.Headers.TryAddWithoutValidation("Cookie",cookies);
+                if(!string.IsNullOrWhiteSpace(gatewayKey)) csrf.Headers.TryAddWithoutValidation("X-Web-Gateway-Key",gatewayKey);
                 if(context.Connection.RemoteIpAddress is not null)csrf.Headers.TryAddWithoutValidation("X-Forwarded-For",context.Connection.RemoteIpAddress.ToString());
                 using var response=await base.SendAsync(csrf,ct);
                 response.EnsureSuccessStatusCode();
@@ -58,7 +61,7 @@ public static class AccountWebSetup
     {
         app.Use(async(c,next)=>{
             if(c.Request.Path.StartsWithSegments("/Account")||c.Request.Path.StartsWithSegments("/account-api")){c.Response.Headers.CacheControl="no-store";c.Response.Headers["Referrer-Policy"]="no-referrer";}
-            if (c.Items["ParticipantProfileRequired"] is true && !c.Request.Path.StartsWithSegments("/account-api") && !c.Request.Path.StartsWithSegments("/css") && !c.Request.Path.StartsWithSegments("/js") && !c.Request.Path.StartsWithSegments("/lib")) {
+            if (c.Items["ParticipantProfileRequired"] is true && !c.Request.Path.StartsWithSegments("/api") && !c.Request.Path.StartsWithSegments("/account-api") && !c.Request.Path.StartsWithSegments("/css") && !c.Request.Path.StartsWithSegments("/js") && !c.Request.Path.StartsWithSegments("/lib")) {
                 var isParticipant = app.Environment.ApplicationName.Contains("ParticipantWeb");
                 var screen = c.Request.Query["screen"].ToString();
                 var permitted = isParticipant && c.Request.Path.StartsWithSegments("/Account") && screen is "profile" or "logout";

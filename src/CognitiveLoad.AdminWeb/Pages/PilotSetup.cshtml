@@ -23,9 +23,9 @@
         var nextTaskId = index + 1 < orderedReferences.Length ? orderedReferences[index + 1].ExperimentTaskId : (Guid?)null;
         var definition = Model.Experiment!.Interfaces.Single(x => x.Tasks.Any(task => task.Id == item.ExperimentTaskId));
         var referenceUrl = $"{Model.ParticipantBase}/reference/{item.ExperimentTaskId:D}" + (nextTaskId.HasValue ? $"?nextTaskId={nextTaskId.Value:D}" : "");
-        <article class="admin-card reference-card">
+        <article class="admin-card reference-card" id="reference-@item.ExperimentTaskId">
             <div class="action-row"><p class="eyebrow">Крок @(index + 1) · Variant @(item.ConditionCode ?? definition.Name)</p><span class="status-chip @(item.Ready ? "ready" : "stale")">@item.Status</span></div>
-            <h3>@(item.Ready ? "Еталон готовий" : item.Status == "Stale" ? "Еталон застарів — запишіть повторно" : "Потрібно записати еталон")</h3>
+            <h3>@(item.Ready ? "Еталон готовий" : item.Status == "Stale" ? "Еталон застарів — запишіть повторно" : item.ReferenceExecutionId is not null ? "Еталон записано — очікує підтвердження" : "Потрібно записати еталон")</h3>
             @if(definition.DeliveryMode == 2)
             {
                 <a class="btn btn-primary" href="@referenceUrl" target="_blank" rel="noopener">@(item.ReferenceExecutionId is null ? "Записати еталон" : "Оновити еталон")</a>
@@ -42,7 +42,7 @@
                         <form method="post" asp-page-handler="ConfirmReference" asp-route-experimentId="@Model.ExperimentId">
                             <input type="hidden" name="taskId" value="@item.ExperimentTaskId">
                             <input type="hidden" name="referenceId" value="@item.ReferenceExecutionId">
-                            <button class="btn btn-secondary" type="submit">Підтвердити завершення</button>
+                            <button class="btn btn-primary" type="submit">Підтвердити еталон</button>
                         </form>
                     }
                 </div>

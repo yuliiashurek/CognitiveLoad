@@ -1,8 +1,12 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using CognitiveLoad.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace CognitiveLoad.Api.Health;
+namespace CognitiveLoad.Infrastructure.Health;
 
 public sealed class PostgreSqlHealthCheck(CognitiveLoadDbContext dbContext) : IHealthCheck
 {

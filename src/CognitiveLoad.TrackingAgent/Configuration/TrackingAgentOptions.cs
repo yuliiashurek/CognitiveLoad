@@ -6,10 +6,10 @@ public sealed class TrackingAgentOptions
 
     public string AgentId { get; init; } = Environment.MachineName;
     public bool TelemetryEnabled { get; init; }
-    public string TelemetryApiOrigin { get; init; } = "https://localhost:7234";
+    public string TelemetryApiOrigin { get; init; } = "https://localhost:7016";
     public string OutboxDirectory { get; init; } = "artifacts/telemetry-outbox";
 
-    public string ApiBaseUrl { get; init; } = "https://localhost:7100";
+    public string ApiBaseUrl { get; init; } = "https://localhost:7016";
 
     public int CameraIndex { get; init; }
 

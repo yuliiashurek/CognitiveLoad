@@ -538,6 +538,7 @@
       this.scheduleSnapshot(this.initialSnapshotTrigger, true);
     };
     onClick = (event) => {
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
       const target = event.composedPath().find((item) => item instanceof Element);
       if (!target) return;
       const rect = target.getBoundingClientRect();
@@ -554,8 +555,8 @@
         viewportWidth,
         viewportHeight,
         devicePixelRatio: window.devicePixelRatio,
-        normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
-        normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0,
+        normalizedX: viewportWidth > 0 && Number.isFinite(event.clientX) ? event.clientX / viewportWidth : void 0,
+        normalizedY: viewportHeight > 0 && Number.isFinite(event.clientY) ? event.clientY / viewportHeight : void 0,
         element: sanitizeElementDescriptor({
           elementInstanceId: this.elementIdentity.get(target),
           tag: target.tagName,
@@ -598,8 +599,8 @@
         viewportWidth,
         viewportHeight,
         devicePixelRatio: window.devicePixelRatio,
-        normalizedX: viewportWidth > 0 ? event.clientX / viewportWidth : 0,
-        normalizedY: viewportHeight > 0 ? event.clientY / viewportHeight : 0
+        normalizedX: viewportWidth > 0 && Number.isFinite(event.clientX) ? event.clientX / viewportWidth : void 0,
+        normalizedY: viewportHeight > 0 && Number.isFinite(event.clientY) ? event.clientY / viewportHeight : void 0
       });
     };
     onViewportChange = () => {
@@ -881,6 +882,11 @@
     }, { interactionRoot: root, featureRoot: root });
     tracker.start("execution-start");
     const api = container2.dataset.apiBaseUrl;
+    const csrf = async () => {
+      const response = await fetch("/account-api/csrf", { credentials: "same-origin" });
+      const body = await response.json();
+      return { "X-CSRF-TOKEN": body.token, "Content-Type": "application/json" };
+    };
     const task = container2.dataset.taskId;
     record.addEventListener("click", async () => {
       if (!savedState) return;
@@ -915,7 +921,7 @@
       try {
         const response = await fetch(`${api}/api/admin/tasks/${task}/reference`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await csrf(),
           body: JSON.stringify(body)
         });
         if (!response.ok) throw new Error(`\u0417\u0430\u043F\u0438\u0441 \u043D\u0435 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E: HTTP ${response.status}`);
@@ -931,7 +937,7 @@
     confirm.addEventListener("click", async () => {
       if (!referenceId) return;
       confirm.disabled = true;
-      const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST" });
+      const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST", headers: await csrf() });
       status.textContent = response.ok ? "\u0415\u0442\u0430\u043B\u043E\u043D \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u041C\u043E\u0436\u043D\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0438\u0442\u0438 \u0434\u043E \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u043A\u0440\u043E\u043A\u0443." : `\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0438 \u0435\u0442\u0430\u043B\u043E\u043D: HTTP ${response.status}`;
       if (response.ok) next.hidden = false;
       else confirm.disabled = false;

@@ -16,6 +16,32 @@ public sealed partial class ExperimentLifecycleApiTests
 {
 
     [Fact]
+    public async Task Browser_batch_preserves_missing_normalized_coordinates_and_still_rejects_invalid_numbers()
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+        var missing = Browser(epoch) with { Payload = JsonSerializer.SerializeToElement(new {
+            origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv",
+            normalizedX = (double?)null, normalizedY = (double?)null }) };
+        var batch = new BrowserBatch([missing, Browser(epoch, 2)]);
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", batch));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", batch));
+        foreach (var payload in new[] {
+            "{\"normalizedX\":\"bad\"}", "{\"clientX\":null}", "{\"normalizedX\":10000001}"
+        }) {
+            var invalid = Browser(epoch, 3) with { Payload = JsonSerializer.Deserialize<JsonElement>(payload) };
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await ProducerAsync(browser, "browser-batches", new BrowserBatch([invalid]))).StatusCode);
+        }
+        await EnsureSuccessAsync(await _client.PostAsync(
+            $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/telemetry-stop", null));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "seal", new SealRequest(2, FinalDomSnapshotSequenceNumber: 0)));
+    }
+
+    [Fact]
     public async Task Deleting_experiment_removes_sessions_results_and_raw_telemetry()
     {
         var setup = await TelemetrySetupAsync();

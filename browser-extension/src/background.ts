@@ -1,5 +1,6 @@
 import { hostPermissionPattern } from "./permissions";
 import {
+    WEB_GATEWAY_ORIGIN,
     acknowledge,
     acknowledgeDomFeatureSnapshots,
     BATCH_SIZE,
@@ -35,7 +36,7 @@ import { sameOriginActiveSuccessorTabId } from "./tab-navigation";
 
 const allowedParticipantOrigins = new Set([
     "http://localhost:5297",
-    "https://localhost:7016"
+    WEB_GATEWAY_ORIGIN
 ]);
 const dynamicContentScriptId = "cognitive-load-active-target";
 const stateExecutor = new SerializedExecutor();
@@ -58,7 +59,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
         return false;
     }
 
-    void handleExternalMessage(message)
+    void handleExternalMessage(message, sender)
         .then(sendResponse)
         .catch(error => sendResponse(errorResponse(error)));
     return true;
@@ -116,7 +117,7 @@ chrome.permissions.onRemoved.addListener(permissions => {
     });
 });
 
-async function handleExternalMessage(message: unknown): Promise<unknown> {
+async function handleExternalMessage(message: unknown, sender: chrome.runtime.MessageSender): Promise<unknown> {
     const request = parseExternalRequest(message);
     if (!request) {
         return { ok: false, error: "malformed-message" };
@@ -201,8 +202,9 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                     const updated = existing.context.sessionTaskExecutionId === request.context.sessionTaskExecutionId
                         ? existing
                         : { ...existing, context: request.context, completionSignal: undefined, taskStepProgress: undefined };
-                    await writeState(updated);
-                    return stateResponse(request.requestId, updated);
+                    const prepared = { ...updated, participantTabId: sender.tab?.id ?? updated.participantTabId };
+                    await writeState(prepared);
+                    return stateResponse(request.requestId, prepared);
                 }
                 if (existing?.connection && !existing.outbox.sealed && existing.context.sessionInterfaceExecutionId !== request.context.sessionInterfaceExecutionId)
                     throw new Error("seal-current-stream-first");
@@ -214,6 +216,7 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                     activated: false,
                     observing: false,
                     targetTabId: undefined,
+                    participantTabId: sender.tab?.id,
                     currentDocumentInstanceId: undefined
                 };
                 await writeState(prepared);
@@ -422,10 +425,12 @@ async function handleInternalMessage(
                 });
                 return { ok: true, accepted: true };
             });
-        case "COMPLETION_SIGNAL":
-            return stateExecutor.run(async () => {
+        case "COMPLETION_SIGNAL": {
+            const result = await stateExecutor.run(async () => {
                 const state = await readRequiredState();
-                if (!isAuthorizedContentSender(state, sender)
+                const referenceFinish = message.rule === "ReferenceFinished"
+                    && ["verification", "reference", "researcher"].includes(state.context.trackingMode);
+                if (!(referenceFinish ? isTargetContentSender(state, sender) : isAuthorizedContentSender(state, sender))
                     || message.sessionTaskExecutionId !== state.context.sessionTaskExecutionId
                     || typeof message.rule !== "string" || typeof message.url !== "string")
                     return { ok: false, accepted: false };
@@ -440,6 +445,15 @@ async function handleInternalMessage(
                 await writeState({ ...state, completionSignal });
                 return { ok: true, accepted: true };
             });
+            // Bring the controller page forward so its completion/flush polling runs
+            // even when the target website was the active tab.
+            if (result.accepted && message.rule === "ReferenceFinished") {
+                const state = await stateExecutor.run(readRequiredState);
+                if (state.participantTabId !== undefined)
+                    await chrome.tabs.update(state.participantTabId, { active: true }).catch(() => undefined);
+            }
+            return result;
+        }
         case "DOM_FEATURE_SNAPSHOT":
             return stateExecutor.run(async () => {
                 const state = await readRequiredState();
@@ -521,10 +535,10 @@ function isAllowedParticipant(senderUrl?: string): boolean {
     }
 }
 
-function isAuthorizedContentSender(
+function isTargetContentSender(
     state: ExtensionSessionState,
     sender: chrome.runtime.MessageSender): boolean {
-    if (!state.activated || state.outbox.stopping || state.outbox.sealed || sender.tab?.id !== state.targetTabId || !sender.url) {
+    if (sender.tab?.id !== state.targetTabId || !sender.url) {
         return false;
     }
 
@@ -533,6 +547,11 @@ function isAuthorizedContentSender(
     } catch {
         return false;
     }
+}
+
+function isAuthorizedContentSender(state: ExtensionSessionState, sender: chrome.runtime.MessageSender): boolean {
+    return state.activated && !state.outbox.stopping && !state.outbox.sealed
+        && isTargetContentSender(state, sender);
 }
 
 async function containsTargetPermission(state: ExtensionSessionState): Promise<boolean> {

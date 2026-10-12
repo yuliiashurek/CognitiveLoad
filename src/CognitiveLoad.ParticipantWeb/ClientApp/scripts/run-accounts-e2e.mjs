@@ -17,7 +17,7 @@ async function main(){
     let cdp;
     try{
         let port;for(let i=0;i<200;i++){try{port=Number((await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{await delay(50);}}
-        assert.ok(port);const target=await fetch(`http://127.0.0.1:${port}/json/new`,{method:'PUT'}).then(r=>r.json());cdp=new CdpClient(target.webSocketDebuggerUrl);await cdp.open();await cdp.send('Page.enable');await cdp.send('Runtime.enable');
+        assert.ok(port);const target=await fetch(`http://127.0.0.1:${port}/json/new`,{method:'PUT'}).then(r=>r.json());cdp=new CdpClient(target.webSocketDebuggerUrl);await cdp.open();await cdp.send('Page.enable');await cdp.send('Runtime.enable');await cdp.send('Network.enable');
         const email=`browser-${crypto.randomUUID()}@test.local`,password='Browser-password-123!';
         await navigate(cdp,admin+'/Account?screen=register');await waitFor(cdp,"document.querySelector('#account-form')?.hidden===false");
         assert.equal(await evaluate(cdp,"document.querySelector('#password-field').hidden"),true);assert.equal(await evaluate(cdp,"!!document.querySelector('#admin-sidebar,#admin-menu-toggle,.account-menu,.topbar-action')"),false);await screenshot(cdp,'registration');
@@ -64,12 +64,14 @@ async function main(){
         await evaluate(cdp,"document.querySelector('.reference-card form button').click()");
         let referenceTarget;for(let i=0;i<200;i++){referenceTarget=(await fetch('http://127.0.0.1:'+port+'/json/list').then(r=>r.json())).find(t=>t.url.includes('/join?mode=reference'));if(referenceTarget)break;await delay(50);}
         assert.ok(referenceTarget,'Reference must open directly in a neighboring tab');
-        const referenceClient=new CdpClient(referenceTarget.webSocketDebuggerUrl);await referenceClient.open();
+        const referenceClient=new CdpClient(referenceTarget.webSocketDebuggerUrl);await referenceClient.open();await referenceClient.send('Network.enable');
         await waitFor(referenceClient,"document.querySelector('#access-section')?.hidden===false");
         assert.equal(await evaluate(referenceClient,"document.body.classList.contains('reference-mode')"),true);
         await evaluate(referenceClient,"document.querySelector('#start-session').click()");
         await waitFor(referenceClient,"document.querySelector('#session-section')?.hidden===false");
         assert.equal(await evaluate(referenceClient,"document.querySelector('#external-gaze-offer').hidden"),true);
+        await verifyTelemetryGateway(referenceClient);
+        assert.equal(referenceClient.requests.some(url=>/^https?:/.test(url)&&new URL(url).port==='7234'),false);
         await screenshot(referenceClient,'reference-admin-mode');referenceClient.close();
         await apiForBrowser(cdp,'admin/experiments/'+experimentId,undefined,'DELETE');
         await cdp.send('Page.navigate',{url:admin+'/Account?screen=add'});await waitFor(cdp,`location.origin===${JSON.stringify(participant)} && location.search.includes('setup=participant') && document.querySelector('#account-form')?.hidden===false`);
@@ -118,21 +120,49 @@ async function main(){
         await navigate(cdp,participant+'/Account?screen=profile');await waitFor(cdp,"document.querySelector('.profile-actions .danger') && document.querySelector('#account-form')?.hidden===false");
         await evaluate(cdp,"document.querySelector('.profile-actions .danger').click()");await waitFor(cdp,"document.querySelector('.account-delete-dialog')?.open");await screenshot(cdp,'delete-confirmation');
         await evaluate(cdp,`document.querySelector('.account-delete-dialog input').value=${JSON.stringify(password)};document.querySelector('.account-delete-dialog form').requestSubmit()`);await waitFor(cdp,"location.search.includes('screen=login') && document.querySelector('#account-form')?.hidden===false");
+        assert.equal(cdp.requests.filter(url=>/^https?:/.test(url)).some(url=>new URL(url).port==='7234'),false,'Browser must never contact the internal application server');
+        console.log('Browser network verified: no direct requests to the application server; all application requests use web origins.');
         console.log('Browser accounts E2E passed: login password hints, role-specific sidebars, participant role setup, profile/security, experiments tabs, privacy, participant lists, invitation password-first onboarding, required profile, account deletion and logout.');
     }finally{cdp?.close();chrome.kill();}
 }
 async function evaluate(client,expression){const result=await client.send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;}
+async function verifyTelemetryGateway(cdp){
+ const result=await evaluate(cdp,`(async()=>{
+    const credential=JSON.parse(sessionStorage.getItem('cognitive-load.session-credential'));
+    const send=async(path,token,body)=>{
+        const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',credentials:'omit',
+            headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body===undefined?undefined:JSON.stringify(body)});
+        if(!response.ok)throw Error('Gateway telemetry check failed: '+response.status);
+        return response.status===204?null:response.json();
+    };
+    const plan=await send('public/sessions/'+credential.sessionId,credential.token);
+    const execution=plan.interfaces[0].executionId;
+    const producer=await send('public/sessions/'+credential.sessionId+'/interfaces/'+execution+'/telemetry-streams',credential.token,
+        {producerStreamId:crypto.randomUUID(),producerType:'Browser',producerVersion:'gateway-e2e'});
+    const prefix='telemetry/streams/'+producer.producerStreamId+'/';
+    const epoch=crypto.randomUUID();
+    await send(prefix+'epochs',producer.rawToken,{id:epoch,kind:'document',clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:0,timeOriginUnixMs:null});
+    await send('public/sessions/'+credential.sessionId+'/interfaces/'+execution+'/start',credential.token,{});
+    const batch={items:[{id:crypto.randomUUID(),sequenceNumber:1,clockEpochId:epoch,documentInstanceId:epoch,
+        clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:1000,eventType:'pointer',schemaVersion:1,
+        payload:{origin:'https://example.test',pageKey:'p1_abcdefghijklmnopqrstuv',clientX:10,clientY:20}}]};
+    const first=await send(prefix+'browser-batches',producer.rawToken,batch);
+    const retry=await send(prefix+'browser-batches',producer.rawToken,batch);
+    await send('public/sessions/'+credential.sessionId+'/interfaces/'+execution+'/telemetry-stop',credential.token,{});
+    await send(prefix+'seal',producer.rawToken,{finalSequenceNumber:1,isIncomplete:false,finalDomSnapshotSequenceNumber:0,domSnapshotsIncomplete:false});
+    return {accepted:first.acceptedCount,duplicates:retry.duplicateCount};
+ })()`);
+ assert.deepEqual(result,{accepted:1,duplicates:1});
+ console.log('Browser telemetry gateway verified: scoped credentials, epoch, batch, idempotent retry and seal.');
+}
 async function apiForBrowser(cdp,path,body,method='POST'){
- const cookies=await cdp.send('Network.getCookies',{urls:['https://localhost:7234']});let cookie=cookies.cookies.map(c=>c.name+'='+c.value).join('; ');
- const request=(url,method,headers,body)=>new Promise((resolve,reject)=>{
-   const r=httpsRequest(url,{method,rejectUnauthorized:false,headers},response=>{
-     let text='';response.on('data',x=>text+=x);
-     response.on('end',()=>{if(response.statusCode>=400){reject(Error('Test setup failed: '+response.statusCode+' '+text));return;}resolve({body:JSON.parse(text||'{}'),headers:response.headers});});
-   });
-   r.on('error',reject);if(body)r.write(JSON.stringify(body));r.end();
- });
- const csrf=await request('https://localhost:7234/api/account/csrf','GET',{Cookie:cookie});cookie+='; '+(csrf.headers['set-cookie']||[]).map(c=>c.split(';')[0]).join('; ');
- return (await request('https://localhost:7234/api/'+path,method,{Cookie:cookie,'Content-Type':'application/json','X-CSRF-TOKEN':csrf.body.token},body)).body;
+ return evaluate(cdp, `(async()=>{
+    const token=await fetch('/account-api/csrf',{credentials:'same-origin'}).then(r=>r.json());
+    const response=await fetch(${JSON.stringify('/api/'+path)},{method:${JSON.stringify(method)},credentials:'same-origin',
+        headers:{'Content-Type':'application/json','X-CSRF-TOKEN':token.token},body:${JSON.stringify(body === undefined ? undefined : JSON.stringify(body))}});
+    const text=await response.text();if(!response.ok)throw Error('Test setup failed: '+response.status+' '+text);
+    return text ? JSON.parse(text) : null;
+ })()`);
 }
 async function waitFor(client,expression){for(let i=0;i<300;i++){if(await evaluate(client,expression).catch(()=>false))return;await delay(50);}throw new Error('Timed out: '+expression+'; status: '+await evaluate(client,"document.querySelector('#account-message')?.textContent"));}
 async function navigate(client,url){await client.send('Page.navigate',{url});await waitFor(client,`location.href===${JSON.stringify(url)} && document.readyState==='complete'`);}
@@ -140,7 +170,7 @@ async function mailLink(email){for(const file of await readdir(mailDirectory)){c
 async function screenshot(client,name){if(!process.env.ACCOUNT_SCREENSHOT_DIRECTORY)return;const result=await client.send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(process.env.ACCOUNT_SCREENSHOT_DIRECTORY,name+'.png'),Buffer.from(result.data,'base64'));}
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
 class CdpClient {
-    constructor(url){this.socket=new WebSocket(url);this.id=0;this.pending=new Map();this.socket.on('message',data=>{const message=JSON.parse(data.toString()),pending=this.pending.get(message.id);if(!pending)return;this.pending.delete(message.id);message.error?pending.reject(new Error(message.error.message)):pending.resolve(message.result);});}
+    constructor(url){this.socket=new WebSocket(url);this.id=0;this.pending=new Map();this.requests=[];this.socket.on('message',data=>{const message=JSON.parse(data.toString());if(message.method==='Network.requestWillBeSent')this.requests.push(message.params.request.url);const pending=this.pending.get(message.id);if(!pending)return;this.pending.delete(message.id);message.error?pending.reject(new Error(message.error.message)):pending.resolve(message.result);});}
     open(){return new Promise((resolve,reject)=>{this.socket.once('open',resolve);this.socket.once('error',reject);});}
     send(method,params={}){const id=++this.id;return new Promise((resolve,reject)=>{this.pending.set(id,{resolve,reject});this.socket.send(JSON.stringify({id,method,params}));});}
     close(){this.socket.close();}

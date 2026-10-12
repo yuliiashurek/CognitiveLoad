@@ -65,10 +65,14 @@ const chromeMock = `(() => {
             ? { type: "ElementClick", configuration: { selector: "#second-button" } }
             : { type: "Manual", configuration: {} };
           return { accepted: true, initialDomFeatureTrigger: "execution-start",
-            trackingMode: path === "/first" ? "participant" : "researcher",
+            trackingMode: path === "/first" ? "participant" : path === "/reference-steps" ? "verification" : "researcher",
             experimentTaskId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             sessionTaskExecutionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            completionRule, significantActions: [], errorDefinitions: [] };
+            completionRule, significantActions: [], errorDefinitions: [],
+            taskSteps: path === "/reference-steps" ? [
+              { id: "11111111-1111-4111-8111-111111111111", order: 1, instruction: "Перший пункт", isRequired: true },
+              { id: "22222222-2222-4222-8222-222222222222", order: 2, instruction: "Другий пункт", isRequired: true }
+            ] : [] };
         }
         if (message?.type === "CLOCK_PROBE") return { ok: false };
         return { ok: true };
@@ -156,6 +160,30 @@ test("content script characterization remains stable across core extraction", as
             const serialized = JSON.stringify(clicks);
             for (const forbidden of ["sensitive-button", "Private label", "private value", "not-collected", "secret=yes"])
                 assert.equal(serialized.includes(forbidden), false, forbidden);
+        });
+
+        await t.test("synthetic clicks without coordinates do not serialize normalized coordinates as null", async () => {
+            await evaluate(cdp, `document.querySelector("#sensitive-button").dispatchEvent(new Event("click", { bubbles: true, composed: true }))`);
+            const clicks = await messages(cdp, "CAPTURE_EVENT", "click");
+            const payload = JSON.parse(JSON.stringify(clicks.at(-1).payload));
+            assert.equal(Object.hasOwn(payload, "normalizedX"), false);
+            assert.equal(Object.hasOwn(payload, "normalizedY"), false);
+            assert.equal(payload.element.tag, "button");
+        });
+
+        await t.test("custom prototype div and svg clicks are significant actions", async () => {
+            const before = (await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).length;
+            await evaluate(cdp, `(() => {
+                const control = document.createElement("div");
+                control.innerHTML = '<svg></svg>';
+                document.body.append(control);
+                control.click();
+                control.firstElementChild.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+            })()`);
+            await waitFor(cdp, `globalThis.__clMessages.filter(m => m.type === "CAPTURE_EVENT" && m.eventType === "meaningful-interaction").length >= ${before + 2}`);
+            const actions = (await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).slice(before);
+            assert.deepEqual(actions.map(x => x.payload.tag), ["div", "svg"]);
+            assert.ok(actions.every(x => x.payload.action === "control-click"));
         });
 
         await t.test("scroll reports absolute, previous and delta positions", async () => {
@@ -279,7 +307,41 @@ test("content script characterization remains stable across core extraction", as
             await waitFor(cdp, `globalThis.__clMessages.some(message => message.type === "COMPLETION_SIGNAL")`);
             const signals = await messages(cdp, "COMPLETION_SIGNAL");
             assert.equal(signals.length, 1);
-            assert.equal(signals[0].rule, "Manual");
+            assert.equal(signals[0].rule, "ReferenceFinished");
+            assert.equal(await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]') === null`), true);
+            assert.equal((await messages(cdp, "CAPTURE_EVENT", "click")).length, 0);
+            assert.equal((await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).length, 0);
+        });
+
+        await t.test("step reference requires explicit finish and preserves both checkpoints", async () => {
+            await navigate(cdp, `${fixtureOrigin}/reference-steps`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
+            async function click(attribute) {
+                const documentNode = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+                const node = findNodeByAttribute(documentNode.root, attribute);
+                assert.ok(node, attribute);
+                const resolved = await cdp.send("DOM.resolveNode", { nodeId: node.nodeId });
+                return cdp.send("Runtime.callFunctionOn", {
+                    objectId: resolved.object.objectId,
+                    functionDeclaration: "function () { this.click(); }"
+                });
+            }
+            await click("data-finish-reference");
+            assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
+            await click("data-reference-checkpoint");
+            await click("data-next-reference-step");
+            await waitFor(cdp, `globalThis.__clMessages.some(m => m.type === "UPDATE_TASK_STEP_PROGRESS" && m.currentStepIndex === 1)`);
+            await click("data-reference-checkpoint");
+            assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
+            await click("data-finish-reference");
+            await waitFor(cdp, `globalThis.__clMessages.some(m => m.type === "COMPLETION_SIGNAL")`);
+            const signals = await messages(cdp, "COMPLETION_SIGNAL");
+            assert.equal(signals.length, 1);
+            assert.equal(signals[0].rule, "ReferenceFinished");
+            assert.deepEqual(signals[0].completedStepIds, [
+                "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+            ]);
+            assert.equal(await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]') === null`), true);
         });
 
         await t.test("activation retries a content script rejected before its tab became active", async () => {

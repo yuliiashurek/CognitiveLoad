@@ -1,4 +1,4 @@
-using CognitiveLoad.Contracts;
+using CognitiveLoad.Application.Models;
 namespace CognitiveLoad.Application.Telemetry;
 
 public sealed class TelemetryRequestException(int statusCode, string message) : Exception(message)

@@ -11,7 +11,7 @@ public sealed class ReferenceModel(IHttpClientFactory clients, IConfiguration co
     [BindProperty(SupportsGet = true)] public Guid TaskId { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? NextTaskId { get; set; }
     public ReferenceSetupView? Setup { get; private set; }
-    public string ApiBaseUrl => configuration["Api:BaseUrl"]?.TrimEnd('/') ?? "";
+    public string ApiBaseUrl => Request.Scheme + "://" + Request.Host;
     public string AdminBaseUrl => configuration["AdminWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7073";
     public string CompletionUrl => NextTaskId.HasValue
         ? $"/reference/{NextTaskId.Value:D}"

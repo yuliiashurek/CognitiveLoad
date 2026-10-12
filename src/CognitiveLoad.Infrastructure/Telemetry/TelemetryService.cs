@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using CognitiveLoad.Application.Experiments;
 using CognitiveLoad.Application.Telemetry;
-using CognitiveLoad.Contracts;
+using CognitiveLoad.Application.Models;
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;
 using CognitiveLoad.Domain.Telemetry;
@@ -526,7 +526,11 @@ internal sealed class TelemetryService(
         var nullableStrings = new HashSet<string> { "role", "inputType" };
         var nested = new HashSet<string> { "before", "after", "semanticActions", "detectedSignature" };
         foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element") && !strings.Contains(p.Name) && !nullableStrings.Contains(p.Name) && !nested.Contains(p.Name) && p.Name != "taskSuccess"))
-            Require(property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetDouble(out var value) && double.IsFinite(value) && Math.Abs(value) <= 10000000, "Invalid numeric browser payload.");
+            // Older browser clients serialized unavailable normalized coordinates as null.
+            // Preserve that missing measurement without rejecting the entire queued batch.
+            Require(((property.Name is "normalizedX" or "normalizedY") && property.Value.ValueKind == JsonValueKind.Null)
+                || (property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetDouble(out var value) && double.IsFinite(value) && Math.Abs(value) <= 10000000),
+                $"Invalid numeric browser payload field '{property.Name}' ({property.Value.ValueKind}).");
         foreach (var property in item.Payload.EnumerateObject().Where(p => strings.Contains(p.Name)))
             Require(property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()!.Length <= 500, "Invalid semantic browser payload.");
         foreach (var property in item.Payload.EnumerateObject().Where(p => nullableStrings.Contains(p.Name)))

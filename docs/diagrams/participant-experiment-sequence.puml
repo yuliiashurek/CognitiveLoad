@@ -1,0 +1,172 @@
+@startuml
+hide footbox
+skinparam monochrome true
+skinparam sequenceMessageAlign center
+title Проходження експерименту учасником
+actor "Учасник\nactor" as P0
+participant "Браузер\nUI / Hosted / Extension" as P1
+participant "ParticipantWeb\nRazor Pages / ApiGateway" as P2
+participant "API\nParticipantSessionEndpoints" as P3
+participant "Старт сесії\nISessionStartService" as P4
+participant "Сервіс сесій\nIParticipantSessionService" as P5
+participant "Сесія\nSession (Domain)" as P6
+participant "Збереження\nRepositories / IUnitOfWork" as P7
+participant "Телеметрія\nITelemetryService" as P8
+participant "Метрики\nITaskMetricService" as P9
+participant "Розрахунок\nIMetricCalculator" as P10
+participant "База даних\nPostgreSQL" as P11
+P0 -> P1: Відкрити посилання експерименту
+P1 -> P2: GET /join?token=…
+P2 --> P1: HTML / JavaScript; публічна адреса вебшлюзу
+P1 -> P2: GET /api/public/access\nX-Experiment-Access-Token
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: ValidateAccessAsync(token)
+P5 -> P7: FindByTokenHashAsync(Hash(token))
+P7 -> P11: Знайти експеримент і посилання
+P11 --> P7: Дані
+P7 --> P5: AccessLinkGrant
+P5 -> P5: Перевірити Published, строк дії та стан посилання
+alt [посилання доступне]
+ref over P5, P11: IReferenceSetupService.EnsureExperimentReadyAsync()\nПеревірка / підготовка еталонних даних
+P5 --> P3: 200 OK: PublicExperimentView
+P3 --> P2: 200 OK: PublicExperimentView
+P2 --> P1: 200 OK: PublicExperimentView
+P0 -> P1: Натиснути «Почати»
+P1 -> P2: POST /api/public/sessions
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P4: StartAsync(token, command, user)
+ref over P4, P11: SessionStartService: акаунт, прив’язка посилання, аудиторія, профіль,\nзаборона повторної участі; транзакція та блокування в PostgreSQL
+alt [умови участі виконано]
+P4 -> P5: StartAsync(token, command)
+ref over P5, P11: Перевірити grant і готовність еталону; визначити порядок умов\nConditionOrderPlanner / IConditionOrderAssignment (за потреби)
+P5 -> P6: Session.Start() / ScheduleInterface() через SessionFactory
+P6 --> P5: Нова Session
+ref over P4, P11: ISessionRepository.Add(); ISessionAccess.Issue(); SaveChangesAsync();\nSessionStartService завершує транзакцію
+P5 --> P4: StartedSessionView: sessionId, token, expiresAt
+P4 --> P3: 201 Created: сесія та scoped credential
+P3 --> P2: 201 Created: сесія та scoped credential
+P2 --> P1: 201 Created: сесія та scoped credential
+P1 -> P2: GET /api/public/sessions/{sessionId}
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: GetPlanAsync(sessionId)
+ref over P5, P11: SessionRepository.GetAsync(); ExperimentRepository.GetByAccessLinkIdAsync();\nпобудувати SessionPlanView
+P5 --> P3: 200 OK: SessionPlanView
+P3 --> P2: 200 OK: SessionPlanView
+P2 --> P1: 200 OK: SessionPlanView
+loop [для кожного інтерфейсу згідно з планом]
+P1 -> P2: POST …/interfaces/{executionId}/start
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: StartInterfaceAsync()
+P5 -> P6: StartInterface(executionId, now)
+P5 -> P7: SaveChangesAsync()
+P7 -> P11: Записати зміни
+P11 --> P7: Збережено
+P7 --> P5: Успішно
+P5 --> P3: 200 OK: оновлений SessionPlan
+P3 --> P2: 200 OK: оновлений SessionPlan
+P2 --> P1: 200 OK: оновлений SessionPlan
+loop [виконання завдань інтерфейсу]
+P1 -> P2: POST …/tasks/{taskExecutionId}/start
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: TransitionTaskAsync(Start)
+P5 -> P6: StartTask(): перевірка порядку і стану
+P5 -> P7: SaveChangesAsync()
+P7 -> P11: Записати зміни
+P11 --> P7: Збережено
+P7 --> P5: Успішно
+P5 --> P3: 200 OK: оновлений SessionPlan
+P3 --> P2: 200 OK: оновлений SessionPlan
+P2 --> P1: 200 OK: оновлений SessionPlan
+alt [Hosted — вбудований інтерфейс]
+ref over P1, P11: Браузерний tracker: потік, producer credential, clock epoch;\nзбір подій / DOM snapshots через ParticipantWeb → API → TelemetryService → БД
+else [External — сторонній сайт]
+ref over P1, P11: Розширення: відкрити цільовий сайт, збирати події та кроки;\nпередавати пакети через ParticipantWeb → API → TelemetryService → БД
+end
+opt [політика gaze tracking увімкнена]
+ref over P1, P11: Калібрування й gaze samples: ONNX/WASM у браузері або TrackingAgent;\nproducer credential; передавання через публічний вебшлюз
+end
+P0 -> P1: Виконати дії та завершити завдання
+opt [Hosted: завершення поточного збору]
+ref over P1, P11: stopFlushSeal(): зупинити browser / gaze tracker, доставити залишок,\ntelemetry-stop → seal; підтвердити фінальні sequence watermarks.
+end
+P1 -> P2: POST …/tasks/{taskExecutionId}/complete\n{ finalState }
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: TransitionTaskAsync(Complete, finalStateJson)
+ref over P5, P7: Завантажити сесію й завдання; перевірити finalState\nдля Survey / обов’язкові кроки для External
+P5 -> P6: CompleteTask(): правила переходу; результат і час
+P5 -> P7: SaveChangesAsync()
+P7 -> P11: Записати зміни
+P11 --> P7: Збережено
+P7 --> P5: Успішно
+P5 -> P9: CalculateAsync(taskExecutionId)
+opt [завдання завершене/невдале; усі потоки Sealed/Revoked;\nнемає актуального результату]
+P9 -> P11: Завантажити контекст, телеметрію та еталон
+P11 --> P9: Вхідні дані
+P9 -> P10: Calculate(): метрики за протоколом
+P10 --> P9: Результати та ознаки якості
+P9 -> P11: Зберегти метрики й інтервали
+P11 --> P9: Збережено
+end
+P9 --> P5: Розрахунок завершено / відкладено / результат уже існує
+P5 --> P3: 200 OK: оновлений SessionPlan
+P3 --> P2: 200 OK: оновлений SessionPlan
+P2 --> P1: 200 OK: оновлений SessionPlan
+opt [обов’язкова самооцінка; завдання Completed]
+P1 -> P2: GET /assessment/{taskExecutionId}
+P2 --> P1: Форма Raw NASA-TLX
+P0 -> P1: Заповнити шість шкал і надіслати
+P1 -> P2: POST форми самооцінки (antiforgery)
+P2 -> P3: POST …/tasks/{taskExecutionId}/raw-nasa-tlx
+ref over P3, P11: IPostTaskAssessmentService.SubmitAsync(): перевірити діапазони,\nзберегти самооцінку та raw score в PostgreSQL
+P3 --> P2: 200 OK: самооцінку збережено
+end
+end
+opt [External: завершення збору поточного інтерфейсу]
+ref over P1, P11: Розширення / агент: зупинка, доставка залишку та закриття потоків.\nМетрики відкладаються, поки потоки не Sealed / Revoked.
+end
+ref over P1, P3: Завершення інтерфейсу ініціює браузер або AssessmentModel\nпісля самооцінки; обидва шляхи проходять через ParticipantWeb
+P1 -> P2: POST …/interfaces/{executionId}/complete
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: CompleteInterfaceAsync()
+ref over P5, P11: EnsureRequiredAssessmentsAsync(): усі потрібні самооцінки наявні
+P5 -> P6: CompleteInterface(): перевірити стан завдань
+P5 -> P7: SaveChangesAsync()
+P7 -> P11: Записати зміни
+P11 --> P7: Збережено
+P7 --> P5: Успішно
+loop [завдання Completed / Failed]
+ref over P5, P11: IReferenceSetupService.EvaluateParticipantExecutionAsync():\nоцінити проходження відносно еталону
+P5 -> P9: CalculateAsync(): перерахувати за потреби
+P9 --> P5: Результат / пропуск повторного розрахунку
+end
+P5 --> P3: 200 OK: оновлений SessionPlan
+P3 --> P2: 200 OK: оновлений SessionPlan
+P2 --> P1: 200 OK: оновлений SessionPlan
+end
+P1 -> P2: POST …/sessions/{sessionId}/complete
+P2 -> P3: HTTPS: внутрішній API; передати облікові дані
+P3 -> P5: CompleteSessionAsync()
+ref over P5, P11: Перевірити обов’язкові самооцінки для всіх інтерфейсів
+P5 -> P6: Complete(now): перевірити завершення сесії
+P5 -> P7: SaveChangesAsync()
+P7 -> P11: Записати зміни
+P11 --> P7: Збережено
+P7 --> P5: Успішно
+P5 --> P3: 200 OK: SessionPlan зі статусом Completed
+P3 --> P2: 200 OK: SessionPlan зі статусом Completed
+P2 --> P1: 200 OK: SessionPlan зі статусом Completed
+P1 --> P0: Показати завершення / повернути до /join
+else [умови участі не виконано]
+P4 --> P3: 401 / 403 / 400: повідомлення; сесію не створено
+P3 --> P2: 401 / 403 / 400: повідомлення; сесію не створено
+P2 --> P1: 401 / 403 / 400: повідомлення; сесію не створено
+end
+else [посилання недоступне]
+P5 --> P3: 404 / 410: доступ неможливий
+P3 --> P2: 404 / 410: доступ неможливий
+P2 --> P1: 404 / 410: доступ неможливий
+end
+note over P1,P3: Браузер не викликає внутрішній API напряму.
+Lifecycle-запити захищені SessionCredentialFilter; telemetry — producer credential.
+note over P5,P11: Repository/UoW — згруповані учасники. ref — деталізація допоміжної взаємодії.
+@enduml

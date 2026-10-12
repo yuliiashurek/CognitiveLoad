@@ -5,6 +5,7 @@ using CognitiveLoad.Application.HostedInterfaces;
 using CognitiveLoad.Domain.Common;
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Infrastructure.Persistence;
+using CognitiveLoad.Infrastructure.Telemetry;
 using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Experiments;
@@ -121,6 +122,8 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
         var actions = events.Where(x => x.EventType == "meaningful-interaction")
             .Select(x => JsonText(x.Payload, "action") ?? "configured-action").ToArray();
+        if (actions.Length == 0)
+            actions = ExternalReferenceActions.LegacyClicks(events).Select(_ => "control-click").ToArray();
         if (actions.Length == 0)
             throw new DomainRuleViolationException("Configure significant action selectors and repeat the researcher execution before recording a reference.");
         var navigation = events.Where(x => x.EventType is "state-changed" or "page-navigation")
@@ -351,7 +354,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
     }
 
     private static double JsonNumber(JsonElement root, string property, double fallback = 0) =>
-        root.TryGetProperty(property, out var value) && value.TryGetDouble(out var number) ? number : fallback;
+        root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) ? number : fallback;
 
     private async Task PersistExternalStepArtifactsAsync(Guid taskId, Guid referenceExecutionId,
         IReadOnlyCollection<CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent> events, CancellationToken ct)
@@ -360,6 +363,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             .Select(x => x.Id).ToArrayAsync(ct);
         if (stepIds.Length == 0) return;
         var captures = new List<StepCapture>();
+        var legacyClicks = ExternalReferenceActions.LegacyClicks(events);
         foreach (var telemetryEvent in events.Where(x => x.EventType == "state-changed"))
         {
             try
@@ -375,6 +379,11 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
                 var signatureJson = root.TryGetProperty("detectedSignature", out var detected)
                     && detected.TryGetProperty("rule", out var rule) ? rule.GetRawText() : "{}";
                 var durationMs = JsonNumber(root, "durationMs");
+                if (actionsJson == "[]" && legacyClicks.Count > 0)
+                    actionsJson = JsonSerializer.Serialize(legacyClicks.Where(click =>
+                        click.ClientWallClockAt >= telemetryEvent.ClientWallClockAt.AddMilliseconds(-durationMs)
+                        && click.ClientWallClockAt <= telemetryEvent.ClientWallClockAt)
+                        .Select(_ => new { action = "control-click" }));
                 captures.Add(new StepCapture(stepId, pathIndex, telemetryEvent.ClientWallClockAt,
                     before.GetRawText(), after.GetRawText(), actionsJson, signatureJson, durationMs));
             }

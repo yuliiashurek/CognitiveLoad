@@ -1,6 +1,6 @@
 using System.Text;
 using CognitiveLoad.Application.Sessions;
-using CognitiveLoad.Contracts;
+using CognitiveLoad.Application.Models;
 using CognitiveLoad.Domain.Common;
 using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Sessions;

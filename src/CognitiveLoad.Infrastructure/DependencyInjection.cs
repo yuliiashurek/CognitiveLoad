@@ -1,3 +1,5 @@
+using CognitiveLoad.Application.Accounts;
+using CognitiveLoad.Infrastructure.Accounts;
 using CognitiveLoad.Application.Common;
 using CognitiveLoad.Application.Experiments;
 using CognitiveLoad.Application.Sessions;
@@ -46,6 +48,12 @@ public static class DependencyInjection
         services.AddScoped<ITaskMetricService, TaskMetricService>();
         services.AddScoped<IExperimentDatasetService, ExperimentDatasetService>();
 
+        services.AddScoped<IAccountService,AccountService>();
+        services.AddScoped<IInvitationService,InvitationService>();
+        services.AddScoped<IExperimentAudienceService,ExperimentAudienceService>();
+        services.AddScoped<IParticipantAccountService,ParticipantAccountService>();
+        services.AddScoped<IAccountAccessService,AccountAccessService>();
+        services.AddScoped<ISessionStartService,SessionStartService>();
         return services;
     }
 }

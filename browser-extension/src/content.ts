@@ -16,6 +16,8 @@ let clockProbeInterval: number | undefined;
 let completionObserver: MutationObserver | undefined;
 let completionClickListener: ((event: Event) => void) | undefined;
 let completionSent = false;
+let referenceMode = false;
+let currentReferenceStepRecorded = false;
 let activeTaskExecutionId = "";
 let completionRule: { type: string; configuration: Record<string, unknown> } | undefined;
 let overlayHost: HTMLElement | undefined;
@@ -68,6 +70,7 @@ async function initialize(): Promise<void> {
         }
 
         activeTaskExecutionId = String(attachResponse.sessionTaskExecutionId ?? "");
+        referenceMode = attachResponse.trackingMode === "verification" || attachResponse.trackingMode === "reference";
         completionRule = attachResponse.completionRule as typeof completionRule;
         significantActions = Array.isArray(attachResponse.significantActions) ? attachResponse.significantActions as typeof significantActions : [];
         errorDefinitions = Array.isArray(attachResponse.errorDefinitions) ? attachResponse.errorDefinitions as typeof errorDefinitions : [];
@@ -112,12 +115,13 @@ async function attachToActiveExecution(documentInstanceId: string): Promise<Reco
     return response;
 }
 
-function publishBrowserEvent(event: CapturedBrowserEvent): void {
-    void sendMessage({ type: "CAPTURE_EVENT", ...event });
+function publishBrowserEvent(event: CapturedBrowserEvent): Promise<void> {
+    const delivery = sendMessage({ type: "CAPTURE_EVENT", ...event });
     if (["click", "scroll", "page-navigation"].includes(event.eventType)) {
         appendOverlayActivity(event.eventType);
     }
     if (event.eventType === "page-navigation") checkUrlCompletion();
+    return delivery.then(() => undefined);
 }
 
 function publishDomFeatureSnapshot(snapshot: CapturedDomFeatureSnapshot): void {
@@ -181,11 +185,13 @@ function stopCapture(): void {
 
 function installSemanticRules(): void {
     semanticClickListener = event => {
-        const target = event.target instanceof Element ? event.target : null;
+        const path = event.composedPath();
+        if (path.some(item => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
+        const target = path.find(item => item instanceof Element) as Element | undefined;
         if (!target || !tracker) return;
         const documentInstanceId = tracker.documentInstanceId;
         if (target.closest("[data-cognitive-load-overlay]")) return;
-        if (isSemanticInteractive(target)) publishAutomaticSemanticEvent(target, "control-click", documentInstanceId);
+        publishAutomaticSemanticEvent(target, "control-click", documentInstanceId);
         void publishConfiguredSemanticEvents(target, documentInstanceId);
     };
     document.addEventListener("click", semanticClickListener, true);
@@ -199,10 +205,6 @@ function installSemanticRules(): void {
     };
     document.addEventListener("change", semanticChangeListener, true);
     document.addEventListener("submit", semanticSubmitListener, true);
-}
-
-function isSemanticInteractive(target: Element): boolean {
-    return Boolean(target.closest("button,a[href],input,select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio]"));
 }
 
 function publishAutomaticSemanticEvent(target: Element, action: string, documentInstanceId: string): void {
@@ -221,7 +223,7 @@ function publishPrivacySafeBrowserEvent(eventType: CapturedBrowserEvent["eventTy
     semanticPublishTail = semanticPublishTail.then(async () => {
         if (!tracker || tracker.documentInstanceId !== documentInstanceId) return;
         const page = await createPrivacySafePageContext(location.href);
-        publishBrowserEvent({ documentInstanceId, eventType, clientTimestamp, payload: { ...page, ...payload } });
+        await publishBrowserEvent({ documentInstanceId, eventType, clientTimestamp, payload: { ...page, ...payload } });
     });
 }
 
@@ -277,12 +279,47 @@ function checkUrlCompletion(): void {
 }
 
 function signalCompletion(rule: string): void {
+    // Reference recording must remain open for alternative paths until the
+    // researcher explicitly finishes it, even if a normal completion rule fires.
+    if (referenceMode) return;
     if (completionSent || !activeTaskExecutionId) return;
     completionSent = true;
     void sendMessage({ type: "COMPLETION_SIGNAL", rule, sessionTaskExecutionId: activeTaskExecutionId,
         url: `${location.origin}${location.pathname}`,
         completedStepIds: taskSteps.length > 0 ? taskSteps.slice(0, currentStepIndex).map(step => step.id) : [] });
     appendOverlayActivity(`completed:${rule}`);
+}
+
+async function finishReference(button: HTMLButtonElement, status: HTMLElement): Promise<void> {
+    if (completionSent || !activeTaskExecutionId) return;
+    const completedCount = Math.min(taskSteps.length,
+        currentStepIndex + (currentReferenceStepRecorded ? 1 : 0));
+    if (taskSteps.length > 0 && completedCount < taskSteps.length) {
+        status.textContent = "Спочатку зафіксуйте всі пункти еталона.";
+        return;
+    }
+    button.disabled = true;
+    button.textContent = "Зберігаємо еталон…";
+    await semanticPublishTail;
+    const response = await sendMessage({ type: "COMPLETION_SIGNAL", rule: "ReferenceFinished",
+        sessionTaskExecutionId: activeTaskExecutionId,
+        url: `${location.origin}${location.pathname}`,
+        completedStepIds: taskSteps.slice(0, completedCount).map(step => step.id) });
+    if (response?.ok !== true || response.accepted === false) {
+        button.disabled = false;
+        button.textContent = "Завершити еталон";
+        status.textContent = response?.error
+            ? `Не вдалося завершити еталон: ${String(response.error)}`
+            : "Не вдалося передати завершення. Перевірте, чи відкрито сторінку керування та чи не перезавантажувалося розширення.";
+        return;
+    }
+    completionSent = true;
+    // Background retains the completion signal and queued data. ParticipantWeb
+    // requests stop/flush/seal and completes the reference through the API.
+    overlayIntegrityObserver?.disconnect();
+    overlayDocumentReadyListener && document.removeEventListener("DOMContentLoaded", overlayDocumentReadyListener);
+    overlayHost?.remove();
+    overlayHost = undefined;
 }
 
 function stringConfiguration(name: string): string {
@@ -321,11 +358,17 @@ function installStepOverlay(context: Record<string, unknown>): void {
     const list = document.createElement("ol"); list.className = "all";
     const actions = document.createElement("div"); actions.className = "actions";
     const complete = document.createElement("button");
+    complete.dataset.referenceCheckpoint = "true";
     complete.textContent = researcher ? "✓ Пункт виконано" : "Перевірити результат";
     const cancel = document.createElement("button"); cancel.className = "secondary"; cancel.textContent = "Скасувати запис";
     const alternative = document.createElement("button"); alternative.className = "secondary"; alternative.textContent = "+ Альтернативний шлях"; alternative.hidden = true;
     const next = document.createElement("button"); next.className = "secondary"; next.textContent = "Наступний пункт"; next.hidden = true;
+    next.dataset.nextReferenceStep = "true";
     const status = document.createElement("div"); status.className = "status";
+    const finish = document.createElement("button");
+    finish.textContent = "Завершити еталон";
+    finish.dataset.finishReference = "true";
+    finish.disabled = currentStepIndex < taskSteps.length;
     const debug = document.createElement("div"); debug.className = "debug";
     let verificationAttempt = 0;
     overlayActivity = document.createElement("ol");
@@ -335,7 +378,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
         debug.append(overlayGazeStatus, overlayActivity);
     }
     actions.append(complete);
-    if (researcher) actions.append(cancel, alternative, next);
+    if (researcher) actions.append(cancel, alternative, next, finish);
     panel.append(collapse, title, meta, instruction, list, actions, status);
     if (researcher) panel.append(debug);
     shadow.append(style, panel);
@@ -346,7 +389,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
         meta.textContent = researcher
             ? `Пункт ${currentStepIndex + 1} із ${taskSteps.length} · Path ${currentPathIndex}`
             : `Пункт ${currentStepIndex + 1} із ${taskSteps.length}`;
-        instruction.textContent = step?.instruction ?? "";
+        instruction.textContent = step?.instruction ?? "Усі пункти зафіксовано. Натисніть «Завершити еталон».";
         list.hidden = instructionMode !== "FullTask";
         list.replaceChildren(...taskSteps.map((item, index) => {
             const li = document.createElement("li"); li.textContent = item.instruction;
@@ -354,8 +397,12 @@ function installStepOverlay(context: Record<string, unknown>): void {
             return li;
         }));
         complete.disabled = !step;
+        currentReferenceStepRecorded = false;
+        finish.disabled = currentStepIndex < taskSteps.length;
         alternative.hidden = true; next.hidden = true;
-        status.textContent = researcher ? "Виконайте пункт на сайті та зафіксуйте правильний стан." : "Після виконання натисніть перевірку.";
+        status.textContent = researcher
+            ? step ? "Виконайте пункт на сайті та зафіксуйте правильний стан." : "Запис готовий до збереження."
+            : "Після виконання натисніть перевірку.";
         stepStartState = captureSanitizedPageState();
         stepMeaningfulActions = [];
         stepStartedAt = performance.now();
@@ -387,6 +434,8 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     durationMs: Math.max(0, performance.now() - stepStartedAt), detectedSignature: detected });
             status.textContent = `Еталонний шлях #${currentPathIndex} записано. Completion condition detected (${detected.summary}).`;
             complete.disabled = true; alternative.hidden = false; next.hidden = false;
+            currentReferenceStepRecorded = true;
+            finish.disabled = currentStepIndex + 1 < taskSteps.length;
         } else if (matchesCompletionSignature(after, step.completionSignatureJson)) {
             publishPrivacySafeBrowserEvent("state-changed", { kind: "participant-step-completed", logicalStateId: `step:${step.id}`, stepId: step.id,
                     semanticActions: stepMeaningfulActions });
@@ -408,6 +457,8 @@ function installStepOverlay(context: Record<string, unknown>): void {
             return;
         }
         currentPathIndex += 1;
+        currentReferenceStepRecorded = false;
+        finish.disabled = true;
         void persistTaskStepProgress();
         complete.disabled = false;
         stepStartState = captureSanitizedPageState();
@@ -425,6 +476,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
         next.disabled = true;
         void advanceStep(render).finally(() => { next.disabled = false; });
     });
+    finish.addEventListener("click", () => { void finishReference(finish, status); });
 
     if (researcher) {
         gazePoint = document.createElement("div");
@@ -438,6 +490,7 @@ async function advanceStep(render: () => void): Promise<void> {
     currentStepIndex += 1;
     await persistTaskStepProgress();
     if (currentStepIndex >= taskSteps.length) {
+        render();
         signalCompletion("TaskSteps");
         if (overlayActivity) appendOverlayActivity("all-steps-completed");
         return;
@@ -476,9 +529,7 @@ function installResearchOverlay(context: Record<string, unknown>): void {
         right: "12px", top: "12px", pointerEvents: "none" });
     const shadow = overlayHost.attachShadow({ mode: "closed" });
     const panel = document.createElement("section");
-    const manualCompletionButton = completionRule?.type === "Manual"
-        ? `<button type="button" class="finish" data-complete-task>Завершити завдання</button>`
-        : "";
+    const manualCompletionButton = `<button type="button" class="finish" data-complete-task data-finish-reference>Завершити еталон</button><div data-finish-status></div>`;
     panel.innerHTML = `<button type="button" class="collapse" data-collapse>−</button><strong>CognitiveLoad Research Mode</strong>
         <dl><dt>Tracking</dt><dd>Active</dd><dt>Gaze</dt><dd data-gaze-status>Unavailable</dd>
         <dt>Task</dt><dd>${escapeHtml(String(context.experimentTaskId ?? "—"))}</dd>
@@ -496,9 +547,8 @@ function installResearchOverlay(context: Record<string, unknown>): void {
     });
     const finishButton = panel.querySelector("[data-complete-task]") as HTMLButtonElement | null;
     finishButton?.addEventListener("click", () => {
-        finishButton.disabled = true;
-        finishButton.textContent = "Завершуємо…";
-        signalCompletion("Manual");
+        const status = panel.querySelector("[data-finish-status]") as HTMLElement;
+        void finishReference(finishButton, status);
     });
     gazePoint = document.createElement("div");
     Object.assign(gazePoint.style, { display: "none", position: "fixed", width: "12px", height: "12px",

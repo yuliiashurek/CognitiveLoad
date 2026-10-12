@@ -1,7 +1,9 @@
 import type { BrowserEventEnvelope } from "./telemetry-model";
 import type { CapturedDomFeatureSnapshot, DomFeatureSnapshot } from "./dom-feature-model";
 
-export const API_ORIGIN = "https://localhost:7234";
+declare const __PARTICIPANT_WEB_ORIGIN__: string;
+export const WEB_GATEWAY_ORIGIN = typeof __PARTICIPANT_WEB_ORIGIN__ === "undefined"
+    ? "https://localhost:7016" : __PARTICIPANT_WEB_ORIGIN__;
 export const MAX_QUEUE_EVENTS = 2000;
 export const MAX_QUEUE_BYTES = 2 * 1024 * 1024;
 export const BATCH_SIZE = 50;
@@ -138,14 +140,19 @@ export function retryDelay(failures: number, random = Math.random()): number {
     return Math.min(30000, 1000 * 2 ** Math.min(failures, 5)) * (0.75 + random * 0.5);
 }
 export class TransportError extends Error {
-    constructor(public readonly status: number) { super("Telemetry HTTP " + status); }
+    constructor(public readonly status: number, detail?: string) {
+        super("Telemetry HTTP " + status + (detail ? ": " + detail.slice(0, 300) : ""));
+    }
 }
 export async function post(connection: ProducerConnection, path: string, body: unknown): Promise<any> {
-    const response = await fetch(API_ORIGIN + "/api/telemetry/streams/" + connection.producerStreamId + "/" + path, {
+    const response = await fetch(WEB_GATEWAY_ORIGIN + "/api/telemetry/streams/" + connection.producerStreamId + "/" + path, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + connection.rawToken },
         body: JSON.stringify(body), credentials: "omit", redirect: "error", cache: "no-store",
         signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) throw new TransportError(response.status);
+    if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        throw new TransportError(response.status, typeof problem?.detail === "string" ? problem.detail : undefined);
+    }
     return response.json();
 }

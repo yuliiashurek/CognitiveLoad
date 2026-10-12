@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\AccountCookies.cs" Link="AccountCookies.cs" />
     <Compile Include="..\Shared\AccountWeb.cs" Link="AccountWeb.cs" />
+    <Compile Include="..\Shared\ApiGateway.cs" Link="ApiGateway.cs" />
     <Content Include="..\Shared\Account.cshtml" Link="Pages\Account.cshtml" />
     <Content Include="..\Shared\RoleSwitch.cshtml" Link="Pages\Shared\_RoleSwitch.cshtml" />
     <Content Include="..\Shared\AuthLayout.cshtml" Link="Pages\Shared\_AuthLayout.cshtml" />

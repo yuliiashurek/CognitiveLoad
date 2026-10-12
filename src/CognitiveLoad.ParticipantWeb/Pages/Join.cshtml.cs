@@ -11,8 +11,7 @@ public sealed class JoinModel(IConfiguration configuration) : PageModel
     public Microsoft.AspNetCore.Mvc.IActionResult OnGet()
     {
         if (Request.Query["mode"] == "reference" && !User.IsInRole("Administrator")) return Redirect("/Account?screen=login&ReturnUrl=" + Uri.EscapeDataString(Request.Path+Request.QueryString));
-        ApiBaseUrl = configuration["Api:BaseUrl"]?.TrimEnd('/')
-            ?? throw new InvalidOperationException("Api:BaseUrl is not configured.");
+        ApiBaseUrl = Request.Scheme + "://" + Request.Host;
         ExtensionId = configuration["Extension:Id"] ?? string.Empty;
         return Page();
     }

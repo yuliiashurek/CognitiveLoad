@@ -5,6 +5,8 @@
     const sessionStorageKey = "cognitive-load.session-credential";
     let sessionCredential = JSON.parse(sessionStorage.getItem(sessionStorageKey) || "null");
     let finishing = false;
+    let finishRequest = null;
+    let stopAcknowledged = false;
     const accessTokenStorageKey = "cognitive-load.bootstrap-token";
     const extensionIdStorageKey = "cognitive-load.extension-id";
     const root = document.querySelector("#participant-flow");
@@ -44,6 +46,9 @@
         list.scrollTop = list.scrollHeight;
     };
     const humanError = message => {
+        if (/Configure significant action selectors/.test(message)) return "Записані дані збережені, але еталон ще не створено: на цьому сайті не розпізнано значущих дій. Потрібно налаштувати, які натискання зараховувати. Повторення проходження без зміни налаштувань не допоможе.";
+        if (/Extension handshake timed out|not installed or not reachable|extension messaging is unavailable/i.test(message)) return "Втрачено зв’язок із розширенням. Залиште цю сторінку відкритою: завершення буде повторено після відновлення зв’язку. Перевірте, чи розширення ввімкнене.";
+        if (/Дані ще не збережено:/.test(message)) return message;
         if (/seal-current-stream-first/.test(message)) return "Розширення підключене, але ще зберігає попереднє проходження. Завершіть його у попередній вкладці або натисніть «Завершити попередній запис» нижче.";
         if (/sender-not-allowed/.test(message)) return "Розширення не дозволяє підключення з цієї адреси. Відкрийте сторінку учасника на https://localhost:7016.";
         if (/cannot-adopt-stream-with-local-events|execution-context-conflict/.test(message)) return "У розширенні є дані іншого запису. Поверніться до попереднього проходження та завершіть його, щоб зберегти дані.";
@@ -76,7 +81,7 @@
     byId("enable-external-gaze").addEventListener("click",async()=>{try{await createAgentBundle();byId("external-gaze-bundle").value=byId("connection-bundle").value;byId("external-gaze-bundle").hidden=false;byId("external-gaze-help").hidden=false;setTimeout(()=>{byId("external-gaze-bundle").value="";},120000);}catch(error){setMessage(error.message,true);}});
     byId("agent-bundle").addEventListener("click", () => void createAgentBundle().catch(error => setMessage(error.message, true)));
     byId("clear-bundle").addEventListener("click", () => { byId("connection-bundle").value = ""; });
-    byId("finish-interface").addEventListener("click", () => void finishInterface().catch(error => { finishing = false; setMessage(error.message, true); }));
+    byId("finish-interface").addEventListener("click", () => void finishInterface().catch(error => { setMessage(error.message, true); }));
     byId("replay-batch").addEventListener("click", async () => {
         const button = byId("replay-batch");
         button.disabled = true;
@@ -249,7 +254,26 @@
             const targetUrl = new URL(selectedInterface.externalStartUrl);
             const activeTask = selectedInterface.tasks.find(task => task.status === 2)
                 || selectedInterface.tasks.find(task => task.status === 1);
-            if (!activeTask) throw new Error("No active task is available for this interface.");
+            if (!activeTask) {
+                const state = await sendExtension({ type: "GET_STATE", requestId: crypto.randomUUID(), protocolVersion });
+                if (state.context?.sessionId !== session.sessionId
+                    || state.context?.sessionInterfaceExecutionId !== selectedInterface.executionId)
+                    throw new Error("execution-context-conflict");
+                updateExtensionState(state);
+                if (state.transportError && !state.sealed) {
+                    const streams = await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams`);
+                    const existing = streams.find(item => item.producerStreamId === state.producerStreamId
+                        && item.sessionInterfaceExecutionId === selectedInterface.executionId
+                        && !["Sealed", "Revoked"].includes(item.status));
+                    if (!existing) throw new Error("execution-context-conflict");
+                    const connection = await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams/${existing.producerStreamId}/credentials`, { method: "POST" });
+                    await sendExtension({ type: "CONNECT_PRODUCER", requestId: crypto.randomUUID(), protocolVersion, connection,
+                        highestAcceptedSequence: existing.highestAcceptedSequence || 0,
+                        highestAcceptedDomSnapshotSequence: existing.highestAcceptedDomSnapshotSequence || 0 });
+                }
+                await finishInterface();
+                return;
+            }
             const prepared = await sendExtension({
                 type: "PREPARE_SESSION_CONTEXT",
                 requestId: crypto.randomUUID(),
@@ -425,7 +449,10 @@
 
     function startPolling() {
         if (pollingTimer !== null) return;
+        let pollingInFlight = false;
         pollingTimer = window.setInterval(async () => {
+            if (pollingInFlight) return;
+            pollingInFlight = true;
             try {
                 const state = await sendExtension({
                     type: "GET_STATE",
@@ -436,15 +463,22 @@
                 byId("request-permission").disabled = state.permissionGranted === true;
                 byId("open-interface").disabled = state.permissionGranted !== true || state.activated === true || finishing || state.sealed;
                 setText("ingestion-status", `Browser queued: ${state.queued}; committed sequence: ${state.highestCommitted}; dropped: ${state.dropped}; sealed: ${state.sealed}; ${state.transportError || ""}`);
-                if (finishing) await tryCompleteInterface();
+                if (state.transportError)
+                    setMessage(`Дані ще не збережено: ${state.transportError}. Черга залишається в розширенні.`, true);
+                if (finishing) {
+                    await finishInterface();
+                    await tryCompleteInterface();
+                }
                 if (state.completionSignal && !autoCompleting) await completeFromRule(state.completionSignal);
                 if (state.activated) {
                     await loadRecentEvents();
                     await relayLatestGaze();
                 }
                 if ((state.nextDomFeatureSnapshotSequence || 1) - 1 > lastDomSnapshotSequenceNumber) await loadDomFeatureSnapshots();
-            } catch {
-                // A sleeping or reloading extension will be retried by the next poll.
+            } catch (error) {
+                if (finishing || error.status === 409) setMessage(error.message, true);
+            } finally {
+                pollingInFlight = false;
             }
         }, 1000);
     }
@@ -462,7 +496,12 @@
             selectedInterface = session.interfaces.find(item => item.executionId === selectedInterface.executionId);
             renderTasks(selectedInterface.tasks);
             log(`Task completed automatically by ${signal.rule}`);
-            await finishInterface();
+            if (selectedInterface.tasks.every(item => item.status >= 3)) {
+                await finishInterface();
+            } else {
+                autoCompleting = false;
+                setMessage("Завдання збережено. Почніть наступне завдання.");
+            }
         } catch (error) {
             autoCompleting = false;
             setMessage(error.message, true);
@@ -582,14 +621,18 @@
             for (const transition of ["start", "complete", "fail", "skip"]) {
                 const button = document.createElement("button");
                 button.className = `button ${transition === "start" || transition === "complete" ? "button-primary" : "button-quiet"}`;
-                button.textContent = ({ start: "Почати", complete: "Завершити", fail: "Не вдалося виконати", skip: "Пропустити" })[transition];
+                button.textContent = ({ start: "Почати", complete: session.isVerification ? "Завершити еталон" : "Завершити", fail: "Не вдалося виконати", skip: "Пропустити" })[transition];
                 button.disabled = !interfaceStarted || task.status >= 3 || (transition === "start" ? task.status !== 1 : transition !== "skip" && task.status !== 2);
                 button.addEventListener("click", async () => {
                     try {
-                        session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/tasks/${task.executionId}/${transition}`, { method: "POST" });
+                        session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/tasks/${task.executionId}/${transition}`, {
+                            method: "POST", body: JSON.stringify({}) });
                         selectedInterface = session.interfaces.find(x => x.executionId === selectedInterface.executionId);
                         renderTasks(selectedInterface.tasks);
                         log(`Task ${task.executionId} → ${transition}`);
+                        if (session.isVerification && transition === "complete"
+                            && selectedInterface.tasks.every(item => item.status >= 3))
+                            await finishInterface();
                     } catch (error) { setMessage(error.message, true); }
                 });
                 item.append(button);
@@ -615,20 +658,29 @@
     }
     async function finishInterface() {
         if (selectedInterface.tasks.some(x => x.status < 3)) throw new Error("Complete, fail or skip each task before finishing.");
-        await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/telemetry-stop`, { method: "POST" });
         finishing = true;
-        await sendExtension({ type: "STOP_TELEMETRY", requestId: crypto.randomUUID(), protocolVersion });
-        setMessage("Stopping capture and waiting for both producers to flush and seal. Keep the Agent running.");
         startPolling();
+        if (stopAcknowledged) return;
+        if (finishRequest) return finishRequest;
+        finishRequest = (async () => {
+            await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/telemetry-stop`, { method: "POST" });
+            await sendExtension({ type: "STOP_TELEMETRY", requestId: crypto.randomUUID(), protocolVersion });
+            stopAcknowledged = true;
+            setMessage(session.isVerification
+                ? "Зберігаємо еталон: передаємо дані та закриваємо потоки. Не закривайте сторінку."
+                : "Зберігаємо дані та закриваємо потоки. Не закривайте сторінку й залиште агент запущеним.");
+        })();
+        try { await finishRequest; }
+        finally { finishRequest = null; }
     }
     async function tryCompleteInterface() {
         const streams = await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams`);
-        if (streams.filter(x => x.sessionInterfaceExecutionId === selectedInterface.executionId).some(x => x.status !== "Sealed")) return;
-        finishing = false;
+        if (streams.filter(x => x.sessionInterfaceExecutionId === selectedInterface.executionId).some(x => x.status !== "Sealed" && x.status !== "Revoked")) return;
         const pendingAssessment = session.requiresPostTaskAssessment
             ? selectedInterface.tasks.find(task => task.status === 3 && !task.assessmentCompleted)
             : null;
         if (pendingAssessment) {
+            finishing = false;
             const response = await fetch("/api/hosted/access", {
                 method: "POST", credentials: "same-origin", cache: "no-store",
                 headers: { "Content-Type": "application/json" },
@@ -639,12 +691,28 @@
             window.location.assign(`/assessment/${pendingAssessment.executionId}`);
             return;
         }
-        session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/complete`, { method: "POST" });
+        try {
+            session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/complete`, { method: "POST" });
+        } catch (error) {
+            // A rejected reference needs a configuration/data fix, not one identical request per second.
+            if (error.status === 409) {
+                finishing = false;
+                autoCompleting = true;
+            }
+            throw error;
+        }
         if (session.interfaces.every(x => x.status >= 3)) {
-            await apiFetch(`/api/public/sessions/${session.sessionId}/complete`, { method: "POST" });
+            session = await apiFetch(`/api/public/sessions/${session.sessionId}/complete`, { method: "POST" });
             clearInterval(pollingTimer); pollingTimer = null;
-            setMessage("Session completed. Both telemetry streams are sealed in PostgreSQL.");
+            finishing = false;
+            await loadSession(session.sessionId);
+            setMessage(session.isVerification
+                ? "Еталон збережено. Поверніться до панелі дослідника, щоб переглянути та підтвердити його."
+                : "Проходження завершено. Дані збережено.");
         } else {
+            finishing = false;
+            stopAcknowledged = false;
+            autoCompleting = false;
             lastSequenceNumber = 0;
             lastDomSnapshotSequenceNumber = 0;
             domFeatureSnapshots = [];
@@ -664,7 +732,9 @@
         const response = await fetch(`${apiBaseUrl}${path}`, { ...options, credentials: "include", headers });
         if (!response.ok) {
             const problem = await response.json().catch(() => null);
-            throw new Error(problem?.detail || `API request failed with HTTP ${response.status}.`);
+            const error = new Error(problem?.detail || `API request failed with HTTP ${response.status}.`);
+            error.status = response.status;
+            throw error;
         }
         return response.json();
     }

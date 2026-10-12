@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace CognitiveLoad.ParticipantWeb.Pages;
 
 public sealed class RunModel(
-    IConfiguration configuration,
     HostedRunnerAuthorizationService authorization) : PageModel
 {
     public string ApiBaseUrl { get; private set; } = string.Empty;
@@ -65,8 +64,7 @@ public sealed class RunModel(
             }
         }
 
-        ApiBaseUrl = configuration["Api:BaseUrl"]?.TrimEnd('/')
-            ?? throw new InvalidOperationException("Api:BaseUrl is not configured.");
+        ApiBaseUrl = Request.Scheme + "://" + Request.Host;
         InterfaceName = result.Execution!.Name;
         var task = result.Execution.Tasks.OrderBy(x => x.PresentationOrder).FirstOrDefault();
         TaskTitle = task?.Title ?? result.Execution.Name;
