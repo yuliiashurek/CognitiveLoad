@@ -22,4 +22,19 @@ test("gaze sequence is monotonic, retry keeps IDs, and stop releases camera befo
  await callback!(sample);await callback!(sample);await assert.rejects(adapter.flush());const ids=sent[0].map(x=>x.id);await adapter.flush();
  assert.deepEqual(sent[1].map(x=>x.id),ids);assert.deepEqual(sent[1].map(x=>x.sequenceNumber),[1,2]);
  await adapter.stopFlushSeal();assert.deepEqual(lifecycle,["camera-stop","seal"]);
+ // External camera uses the target viewport, never the hidden Join page rectangle.
+ let measurement={active:false,width:1000,height:800,scrollX:0,scrollY:0};
+ const external=new HostedGazeAdapter(credential,execution,transport,runtime,calibration,{},undefined,()=>measurement);
+ await external.prepare();external.start();
+ await callback!(sample);
+ measurement={...measurement,active:true};await callback!(sample);
+ measurement={...measurement,height:1200};await callback!(sample);
+ await external.flush();
+ const measured=sent.at(-1)!;
+ assert.equal(measured[0].isInsideMeasuredArea,false);
+ assert.equal(measured[1].isInsideMeasuredArea,true);
+ assert.equal(measured[1].zone2x2,"1:1");
+ assert.equal(measured[2].isInsideMeasuredArea,false,"resized target must not reuse incompatible calibration");
+ await external.stopFlushSeal();
+ const count=sent.length;await callback!(sample);await external.flush();assert.equal(sent.length,count,"late inference after stop must not append rows after seal");
 });

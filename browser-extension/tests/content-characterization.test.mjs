@@ -414,7 +414,7 @@ test("content script characterization remains stable across core extraction", as
             assert.equal(result.privateTextStored, false);
         });
 
-        await t.test("participant advances automatically after a stable same-URL DOM transition", async () => {
+        await t.test("participant stays on a recognized result until explicitly finishing the step", async () => {
             await navigate(cdp, `${fixtureOrigin}/auto-steps`);
             await evaluate(cdp, automaticBundle);
             await new Promise(resolve => setTimeout(resolve, 600));
@@ -432,6 +432,12 @@ test("content script characterization remains stable across core extraction", as
             await new Promise(resolve => setTimeout(resolve, 2000));
             assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
             await evaluate(cdp, `document.querySelector('main').innerHTML='<div>Attachments</div><div>Preview document</div><div>Download report42.pdf</div>'`);
+            await new Promise(resolve => setTimeout(resolve, 1800));
+            assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
+            const tree = await cdp.send("DOM.getDocument", {depth:-1,pierce:true});
+            const button = findNodeByAttribute(tree.root,"data-reference-checkpoint");
+            const resolved = await cdp.send("DOM.resolveNode", {nodeId:button.nodeId});
+            await cdp.send("Runtime.callFunctionOn",{objectId:resolved.object.objectId,functionDeclaration:"function(){this.click();}"});
             await waitFor(cdp, `globalThis.__clMessages.some(m=>m.type==='COMPLETION_SIGNAL')`, 6000);
             const completed = (await messages(cdp, "CAPTURE_EVENT", "state-changed")).filter(x=>x.payload.kind==='participant-step-completed');
             assert.equal(completed.length, 1);

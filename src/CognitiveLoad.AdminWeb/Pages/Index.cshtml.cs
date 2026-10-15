@@ -215,6 +215,28 @@ public sealed class IndexModel(
         if (External.Steps.Count == 0) ModelState.AddModelError("External.Steps", "Додайте хоча б один пункт завдання.");
         if (!new[] { "FullTask", "StepByStep" }.Contains(External.InstructionMode))
             ModelState.AddModelError("External.InstructionMode", "Оберіть коректний режим інструкції.");
+        var variants = new List<ExternalVariantInput>
+        {
+            new() { Name = External.DisplayName, StartUrl = External.StartUrl, Instructions = External.Instructions,
+                StepsText = string.Join('\n', External.Steps) }
+        };
+        if (External.Comparison)
+        {
+            variants.AddRange(External.Variants);
+            if (variants.Count < 2) ModelState.AddModelError(string.Empty, "Додайте щонайменше два варіанти.");
+        }
+        if (string.IsNullOrWhiteSpace(External.Title) || External.Title.Length > 200)
+            ModelState.AddModelError(string.Empty, "Вкажіть назву експерименту до 200 символів.");
+        foreach (var variant in variants)
+        {
+            if (string.IsNullOrWhiteSpace(variant.Name) || variant.Name.Length > 200
+                || !Uri.TryCreate(variant.StartUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")
+                || string.IsNullOrWhiteSpace(variant.Instructions) || variant.Instructions.Length > 8000
+                || variant.Steps.Length == 0 || variant.Steps.Any(s => s.Length > 2000))
+                ModelState.AddModelError(string.Empty, "Для кожного варіанта заповніть назву, HTTP(S) посилання, інструкцію та пункти (до 2000 символів кожен).");
+        }
+        if (variants.Select(v => v.Name?.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count)
+            ModelState.AddModelError(string.Empty, "Назви варіантів мають бути різними.");
         if (!ModelState.IsValid) return Page();
 
         var client = clients.CreateClient("CognitiveLoadApi");
@@ -232,23 +254,28 @@ public sealed class IndexModel(
             createdExperimentId = experiment.Id;
             await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/gaze-policy", new { Policy = External.GazePolicy }, cancellationToken);
             await PutAsync(client, $"api/admin/experiments/{experiment.Id:D}/assessment-policy", new { Policy = External.ResearchDatasetMode ? "AfterEachTask" : "Disabled" }, cancellationToken);
+            for (var variantIndex = 0; variantIndex < variants.Count; variantIndex++)
+            {
+            var variant = variants[variantIndex];
             var withInterface = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces", new
             {
-                Name = External.DisplayName,
+                Name = variant.Name.Trim(),
                 Description = "Зовнішній web-сайт без proxy або iframe.",
                 DeliveryMode = "External",
-                External.StartUrl,
-                AllowedOrigin = string.IsNullOrWhiteSpace(External.AllowedOrigin) ? startUri!.GetLeftPart(UriPartial.Authority) : External.AllowedOrigin.Trim().TrimEnd('/'),
+                StartUrl = variant.StartUrl,
+                AllowedOrigin = variantIndex == 0 && !string.IsNullOrWhiteSpace(External.AllowedOrigin)
+                    ? External.AllowedOrigin.Trim().TrimEnd('/') : new Uri(variant.StartUrl).GetLeftPart(UriPartial.Authority),
                 HostedTemplateKey = (string?)null,
                 TrackingEnabled = true,
                 VersionLabel = "external-v1",
-                DefaultPresentationOrder = 1
+                DefaultPresentationOrder = variantIndex + 1,
+                ConditionCode = External.Comparison ? $"V{variantIndex + 1}" : null
             }, cancellationToken);
-            var interfaceId = withInterface.Interfaces.Single().Id;
+            var interfaceId = withInterface.Interfaces.Last().Id;
             var withTask = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new
             {
                 Title = External.TaskTitle,
-                Instructions = External.Instructions,
+                Instructions = variant.Instructions,
                 DefaultPresentationOrder = 1,
                 CompletionMode = 2,
                 CompletionRuleType = "Manual",
@@ -257,10 +284,11 @@ public sealed class IndexModel(
                 ErrorDefinitionsJson = "[]",
                 InstructionMode = External.InstructionMode
             }, cancellationToken);
-            var taskId = withTask.Interfaces.Single().Tasks.Single().Id;
-            for (var index = 0; index < External.Steps.Count; index++)
+            var taskId = withTask.Interfaces.Single(i => i.Id == interfaceId).Tasks.Single().Id;
+            for (var index = 0; index < variant.Steps.Length; index++)
                 await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/tasks/{taskId:D}/steps", new
-                    { Order = index + 1, Instruction = External.Steps[index], IsRequired = true }, cancellationToken);
+                    { Order = index + 1, Instruction = variant.Steps[index], IsRequired = true }, cancellationToken);
+            }
             await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/publish", new { }, cancellationToken);
             return Redirect($"/PilotSetup?experimentId={experiment.Id:D}");
         }
@@ -517,7 +545,7 @@ public sealed class IndexModel(
                 _ => "Mixed"
             };
             return new ExperimentDashboardRow(summary.Id, summary.Title, summary.Status,
-                detail?.IsPilot == true ? "A/B пілот" : "Дослідження",
+                detail?.IsPilot == true ? "A/B пілот" : summary.InterfaceCount > 1 ? "Порівняння" : "Дослідження",
                 deliveryMode, summary.InterfaceCount,
                 detail?.Interfaces.Sum(item => item.Tasks.Count) ?? 0,
                 summary.CreatedAt);
@@ -647,6 +675,8 @@ public sealed class SurveyPilotExperimentInput
 }
 public sealed class ExternalExperimentInput
 {
+    public bool Comparison { get; set; }
+    public List<ExternalVariantInput> Variants { get; set; } = [];
     public bool IsPublic { get; set; }
     public bool AllowRepeatParticipation { get; set; }
     [Required, StringLength(200)] public string Title { get; set; } = "External Website experiment";
@@ -660,6 +690,14 @@ public sealed class ExternalExperimentInput
     public List<string> Steps { get; set; } = ["Виконайте перший пункт завдання."];
     [Required] public string GazePolicy { get; set; } = "Optional";
     public bool ResearchDatasetMode { get; set; } = true;
+}
+public sealed class ExternalVariantInput
+{
+    public string Name { get; set; } = "";
+    public string StartUrl { get; set; } = "";
+    public string Instructions { get; set; } = "";
+    public string StepsText { get; set; } = "";
+    public string[] Steps => (StepsText ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 }
 public sealed record ExperimentSetupView(Guid Id, IReadOnlyList<InterfaceSetupView> Interfaces);
 public sealed record InterfaceSetupView(Guid Id, IReadOnlyList<TaskSetupView> Tasks);

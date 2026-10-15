@@ -14,6 +14,49 @@ public sealed class ExperimentalCollectionApiTests(ApiFixture fixture)
     private readonly HttpClient _client = fixture.CreateClient();
 
     [Fact]
+    public async Task Three_external_variants_keep_separate_steps_and_require_their_own_references()
+    {
+        var experiment = await JsonAsync(await _client.PostAsJsonAsync("/api/admin/experiments",
+            new { title = "External comparison", requiresPostTaskAssessment = true }));
+        var id = experiment.GetProperty("id").GetGuid();
+        var taskIds = new List<Guid>();
+        for (var index = 1; index <= 3; index++)
+        {
+            var definition = await JsonAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{id}/interfaces",
+                new { name = $"Variant {index}", deliveryMode = "External", startUrl = $"https://example.org/{index}",
+                    versionLabel = "v1", defaultPresentationOrder = index, conditionCode = $"V{index}" }));
+            var interfaceId = definition.GetProperty("interfaces")[index - 1].GetProperty("id").GetGuid();
+            definition = await JsonAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{id}/interfaces/{interfaceId}/tasks",
+                new { title = "Task", instructions = $"Instructions {index}", defaultPresentationOrder = 1,
+                    completionMode = 2, instructionMode = "StepByStep" }));
+            var taskId = definition.GetProperty("interfaces")[index - 1].GetProperty("tasks")[0].GetProperty("id").GetGuid();
+            taskIds.Add(taskId);
+            for (var step = 1; step <= index; step++)
+                await SuccessAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{id}/tasks/{taskId}/steps",
+                    new { order = step, instruction = $"Variant {index}, step {step}", isRequired = true }));
+        }
+        await SuccessAsync(await _client.PostAsync($"/api/admin/experiments/{id}/publish", null));
+        foreach (var taskId in taskIds)
+        {
+            var reference = await JsonAsync(await _client.GetAsync($"/api/admin/tasks/{taskId}/reference"));
+            Assert.False(reference.GetProperty("ready").GetBoolean());
+            Assert.Equal(taskId, reference.GetProperty("experimentTaskId").GetGuid());
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync($"/api/admin/experiments/{id}/access-links",
+            new { isVerification = false })).StatusCode);
+        var link = await JsonAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{id}/access-links", new { isVerification = true }));
+        var session = await StartSessionAsync(link.GetProperty("rawToken").GetString()!);
+        var plan = await GetPlanAsync(session.GetProperty("sessionId").GetGuid());
+        var variants = plan.GetProperty("interfaces").EnumerateArray().ToArray();
+        Assert.Equal(3, variants.Length);
+        for (var index = 0; index < variants.Length; index++)
+        {
+            Assert.Equal($"V{index + 1}", variants[index].GetProperty("interfaceCondition").GetString());
+            Assert.Equal(index + 1, variants[index].GetProperty("tasks")[0].GetProperty("steps").GetArrayLength());
+        }
+    }
+
+    [Fact]
     public async Task Two_sessions_counterbalance_and_one_session_exports_two_assessed_rows()
     {
         var experiment = await JsonAsync(await _client.PostAsJsonAsync("/api/admin/experiments",

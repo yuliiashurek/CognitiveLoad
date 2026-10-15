@@ -243,7 +243,16 @@ async function handleExternalMessage(message: unknown, sender: chrome.runtime.Me
                 const state = await readRequiredState();
                 const current = { ...state, permissionGranted: await containsTargetPermission(state) };
                 await writeState(current);
-                return stateResponse(request.requestId, current);
+                const target = current.targetTabId === undefined ? null : await chrome.tabs.get(current.targetTabId).catch(() => null);
+                const targetWindow = target ? await chrome.windows.get(target.windowId).catch(() => null) : null;
+                const participant = current.participantTabId === undefined ? null : await chrome.tabs.get(current.participantTabId).catch(() => null);
+                const viewport = [...current.recentEvents].reverse().find(event =>
+                    typeof event.payload.viewportWidth === "number" && typeof event.payload.viewportHeight === "number")?.payload;
+                return { ...stateResponse(request.requestId, current), targetMeasurement: {
+                    active: !!target?.active && !!targetWindow?.focused && target.windowId === participant?.windowId && !!current.activated && !current.outbox.stopping,
+                    width: viewport?.viewportWidth ?? 0, height: viewport?.viewportHeight ?? 0,
+                    scrollX: viewport?.scrollX ?? 0, scrollY: viewport?.scrollY ?? 0
+                } };
             });
 
         case "ACTIVATE_AND_OPEN":
@@ -587,7 +596,7 @@ async function unregisterDynamicContentScript(): Promise<void> {
     }
 }
 
-function stateResponse(requestId: string, state: ExtensionSessionState): unknown {
+function stateResponse(requestId: string, state: ExtensionSessionState): Record<string, unknown> {
     return {
         ok: true,
         requestId,

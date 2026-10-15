@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { build } from 'esbuild';
+
+const bundle = build({entryPoints:['src/external-gaze.ts'],bundle:true,write:false,format:'iife',plugins:[{
+    name:'gaze-fixture',setup(builder) {
+        builder.onResolve({filter:/browser-gaze-core|gaze-calibration|gaze-adapter|hosted-api/}, args=>({path:args.path,namespace:'fixture'}));
+        builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
+            export class BrowserGazeRuntime { cameraActive=true; async initialize(){ globalThis.calls.push('camera'); if(globalThis.denied)throw Error('denied'); } stop(){this.cameraActive=false;globalThis.calls.push('release');} }
+            export class CalibrationController { async run(){globalThis.calls.push('calibration');return {viewportWidth:1000,viewportHeight:800};} }
+            export class HostedGazeAdapter { async prepare(){globalThis.calls.push('prepare');} start(){globalThis.calls.push('start');} async stopFlushSeal(){globalThis.calls.push('seal');} }
+            export class FetchHostedTransport {}
+        `,loader:'js'}));
+    }
+}]}).then(result=>result.outputFiles[0].text);
+async function fixture(denied=false) {
+    const elements=new Map(); const calls=[];
+    const context=vm.createContext({calls,denied,performance:{now:()=>1000},Event:class {},
+        document:{getElementById(id){if(!elements.has(id))elements.set(id,{hidden:false,disabled:false});return elements.get(id);}},
+        window:{addEventListener(){},dispatchEvent(){}}});
+    vm.runInContext(await bundle,context);
+    return {api:context.window.cognitiveLoadExternalGaze,elements,calls};
+}
+const execution={executionId:'execution',tasks:[{executionId:'task',status:1}]};
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('required camera is requested immediately; task cannot start before web calibration',async()=>{
+    const {api,calls,elements}=await fixture();
+    api.configure({sessionId:'session'},execution,'Required','https://localhost');await tick();
+    assert.deepEqual(calls,['camera']); assert.equal(api.ready(),false);
+    await assert.rejects(api.prepare());
+    assert.equal(elements.get('external-skip-gaze').hidden,true);
+    elements.get('external-calibrate').onclick();await tick();
+    assert.equal(api.ready(),true);await api.prepare();api.start();await api.stop();
+    assert.deepEqual(calls,['camera','calibration','prepare','start','seal']);
+});
+test('denied required camera blocks; optional camera can be skipped; disabled does not request access',async()=>{
+    const required=await fixture(true);required.api.configure({},execution,'Required','');await tick();
+    assert.equal(required.api.ready(),false);await assert.rejects(required.api.prepare());
+    const optional=await fixture(true);optional.api.configure({},execution,'Optional','');await tick();
+    optional.elements.get('external-skip-gaze').onclick();assert.equal(optional.api.ready(),true);await optional.api.prepare();
+    assert.equal(optional.calls.includes('prepare'),false);
+    const disabled=await fixture();disabled.api.configure({},execution,'Disabled','');await tick();
+    assert.deepEqual(disabled.calls,[]);assert.equal(disabled.api.ready(),true);
+});

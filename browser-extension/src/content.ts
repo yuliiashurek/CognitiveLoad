@@ -386,7 +386,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
     const actions = document.createElement("div"); actions.className = "actions";
     const complete = document.createElement("button");
     complete.dataset.referenceCheckpoint = "true";
-    complete.textContent = researcher ? "✓ Пункт виконано" : "Перевірити результат";
+    complete.textContent = researcher ? "✓ Пункт виконано" : "Завершити пункт";
     const cancel = document.createElement("button"); cancel.className = "secondary"; cancel.textContent = "Скасувати запис";
     const alternative = document.createElement("button"); alternative.className = "secondary"; alternative.textContent = "+ Альтернативний шлях"; alternative.hidden = true;
     const next = document.createElement("button"); next.className = "secondary"; next.textContent = "Наступний пункт"; next.hidden = true;
@@ -439,7 +439,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
         alternative.hidden = true; next.hidden = true;
         status.textContent = researcher
             ? step ? "Виконайте пункт на сайті та зафіксуйте правильний стан." : "Запис готовий до збереження."
-            : "Результат перевіряється автоматично під час роботи.";
+            : "Виконайте дії та натисніть «Завершити пункт».";
         review.replaceChildren();
         stepStartState = restoredBaseline ? Promise.resolve(restoredBaseline) : captureVerificationState(document, false);
         restoredBaseline = undefined;
@@ -525,10 +525,21 @@ function installStepOverlay(context: Record<string, unknown>): void {
             matchingSamples = outcome === "matched" ? matchingSamples + 1 : 0;
             if (!stillCurrent()) return;
             if (outcome === "matched") {
+                if (!manual) {
+                    return;
+                }
+                if (matchingSamples < 2 || stableSamples < 2) {
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    const confirmed = await captureVerificationState(document, !evidence);
+                    if (!stillCurrent() || !confirmed.ready || !confirmed.screen
+                        || (evaluateAutomaticJson(step.completionSignatureJson, confirmed.origin, confirmed.screen, actionKeys)?.outcome
+                            ?? evaluateResult(confirmed, step.completionSignatureJson)) !== "matched") return;
+                    matchingSamples = 2; stableSamples = 2;
+                }
                 if (matchingSamples < 2 || stableSamples < 2) return;
                 publishPrivacySafeBrowserEvent("state-changed", { kind: "participant-step-completed", stepId: step.id,
                     verificationMethod: evidence?.method ?? "reviewed-assertions", verificationScore: evidence?.score ?? 1 });
-                status.textContent = "✓ Результат розпізнано.";
+                status.textContent = "Пункт завершено.";
                 // Flush the proof before signalling the final task completion.
                 await semanticPublishTail;
                 if (stillCurrent()) await advanceStep(render);

@@ -47,7 +47,7 @@ public sealed class ParticipantSessionService(
             await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
         var conditionInterfaces = grant.Experiment.Interfaces
             .OrderBy(item => item.DefaultPresentationOrder).ToArray();
-        var isCounterbalanced = conditionInterfaces.Length == 2
+        var isCounterbalanced = !grant.AccessLink.IsVerification && conditionInterfaces.Length >= 2
             && conditionInterfaces.All(item => item.ConditionCode is not null);
         var order = !isCounterbalanced && command.InterfacePresentationOrder is { Count: > 0 }
             ? command.InterfacePresentationOrder

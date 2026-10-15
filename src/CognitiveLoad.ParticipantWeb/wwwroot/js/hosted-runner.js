@@ -12420,6 +12420,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     get stats() {
       return this.statsValue;
     }
+    get cameraActive() {
+      return !!this.stream?.active && this.stream.getVideoTracks().some((track) => track.readyState === "live");
+    }
     async initialize() {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("camera-unavailable");
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
@@ -12476,6 +12479,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
     async infer() {
       const started = performance.now();
+      if (!this.cameraActive) return invalid(started, "camera-unavailable");
       const width = this.video.videoWidth, height = this.video.videoHeight;
       if (!width || !height) return invalid(started, "video-not-ready");
       this.frameCanvas.width = width;
@@ -12576,17 +12580,18 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
   };
   var CalibrationController = class {
-    constructor(runtime, overlay, dot2, prompt, onProgress) {
+    constructor(runtime, overlay, dot2, prompt, onProgress, fullscreen = true) {
       this.runtime = runtime;
       this.overlay = overlay;
       this.dot = dot2;
       this.prompt = prompt;
       this.onProgress = onProgress;
+      this.fullscreen = fullscreen;
     }
     samples = null;
     async run() {
-      await this.overlay.requestFullscreen?.();
       this.overlay.hidden = false;
+      if (this.fullscreen) await this.overlay.requestFullscreen?.();
       const all = [];
       let rejected = 0, repeats = 0;
       this.runtime.start((value) => {
@@ -12660,7 +12665,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         this.runtime.pause();
         this.samples = null;
         this.overlay.hidden = true;
-        if (document.fullscreenElement) await document.exitFullscreen().catch(() => void 0);
+        if (this.fullscreen && document.fullscreenElement === this.overlay) await document.exitFullscreen().catch(() => void 0);
       }
     }
     place(x, y) {
@@ -12674,7 +12679,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
 
   // src/gaze-adapter.ts
   var HostedGazeAdapter = class {
-    constructor(credential, execution, transport, runtime, calibration, callbacks = {}, measuredRoot) {
+    constructor(credential, execution, transport, runtime, calibration, callbacks = {}, measuredRoot, externalMeasurement) {
       this.credential = credential;
       this.execution = execution;
       this.transport = transport;
@@ -12682,6 +12687,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.calibration = calibration;
       this.callbacks = callbacks;
       this.measuredRoot = measuredRoot;
+      this.externalMeasurement = externalMeasurement;
     }
     connection;
     streamId = crypto.randomUUID();
@@ -12692,6 +12698,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     pump;
     timer;
     sealed = false;
+    stopping = false;
+    capturing = false;
     async prepare() {
       this.callbacks.onStatus?.("preparing");
       const streams = await this.transport.listStreams(this.credential);
@@ -12728,26 +12736,31 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.callbacks.onStatus?.("preparing", this.connection.producerStreamId);
     }
     start(onSample) {
+      if (this.capturing || this.stopping || this.sealed) return;
+      this.capturing = true;
       this.runtime.start(async (sample) => {
-        if (this.sealed) return;
+        if (this.sealed || this.stopping) return;
         const calibrated = sample.valid ? predict(this.calibration.model, sample.yawRadians, sample.pitchRadians) : null;
-        const viewportWidth = globalThis.innerWidth, viewportHeight = globalThis.innerHeight;
+        const external = this.externalMeasurement?.();
+        const viewportWidth = external?.width || globalThis.innerWidth, viewportHeight = external?.height || globalThis.innerHeight;
         const rect = this.measuredRoot?.getBoundingClientRect();
         const clientX = calibrated ? calibrated.x * viewportWidth : null, clientY = calibrated ? calibrated.y * viewportHeight : null;
-        const inside = !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
-        const measuredX = inside ? (clientX - rect.left) / rect.width : null, measuredY = inside ? (clientY - rect.top) / rect.height : null;
+        const inside = this.externalMeasurement ? !!(external?.active && calibrated && calibrated.x >= 0 && calibrated.x <= 1 && calibrated.y >= 0 && calibrated.y <= 1 && Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth < 0.1 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight < 0.1) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
+        const measuredX = inside ? external ? calibrated.x : (clientX - rect.left) / rect.width : null, measuredY = inside ? external ? calibrated.y : (clientY - rect.top) / rect.height : null;
         const quadrant = inside ? `${measuredX >= 0.5 ? 1 : 0}:${measuredY >= 0.5 ? 1 : 0}` : null;
         const sequence = this.sequence++;
-        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: (/* @__PURE__ */ new Date()).toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: globalThis.scrollX, scrollY: globalThis.scrollY });
+        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: (/* @__PURE__ */ new Date()).toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: external?.scrollX ?? globalThis.scrollX, scrollY: external?.scrollY ?? globalThis.scrollY });
         if (this.queue.length > 500) this.queue.shift();
         onSample?.(sample);
         this.callbacks.onSample?.(sample, calibrated, sequence);
-        if (this.queue.length >= 25) await this.flush();
+        if (this.queue.length >= 25) await this.flush().catch(() => void 0);
       });
       this.callbacks.onStatus?.("capturing", this.connection?.producerStreamId);
-      this.timer = globalThis.setInterval(() => void this.flush(), 1e3);
+      this.timer = globalThis.setInterval(() => void this.flush().catch(() => void 0), 1e3);
     }
     async stopFlushSeal() {
+      if (this.sealed) return;
+      this.stopping = true;
       this.callbacks.onStatus?.("stopping", this.connection?.producerStreamId);
       this.runtime.stop();
       if (this.timer !== void 0) globalThis.clearInterval(this.timer);
@@ -13402,6 +13415,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         resolve(null);
       };
       skip.addEventListener("click", finishWithout, { once: true });
+      queueMicrotask(() => allow.click());
       allow.addEventListener("click", async () => {
         allow.disabled = true;
         allow.textContent = "\u041F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u043A\u0430\u043C\u0435\u0440\u0438\u2026";

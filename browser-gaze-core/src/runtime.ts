@@ -27,6 +27,7 @@ export class BrowserGazeRuntime {
 
     public constructor(private readonly video: HTMLVideoElement, private readonly options: BrowserGazeRuntimeOptions) { }
     public get stats(): Readonly<RuntimeStats> { return this.statsValue; }
+    public get cameraActive(): boolean { return !!this.stream?.active && this.stream.getVideoTracks().some(track => track.readyState === "live"); }
 
     public async initialize(): Promise<void> {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("camera-unavailable");
@@ -83,6 +84,7 @@ export class BrowserGazeRuntime {
 
     private async infer(): Promise<RawGazeObservation> {
         const started = performance.now();
+        if (!this.cameraActive) return invalid(started, "camera-unavailable");
         const width = this.video.videoWidth, height = this.video.videoHeight;
         if (!width || !height) return invalid(started, "video-not-ready");
         this.frameCanvas.width = width; this.frameCanvas.height = height;

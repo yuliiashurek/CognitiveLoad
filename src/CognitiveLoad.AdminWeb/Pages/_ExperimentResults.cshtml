@@ -11,6 +11,11 @@
     <div class="results-panel-body">
         <div class="summary-strip compact-summary"><div class="summary-tile"><strong>@(dataset?.ParticipantCount ?? 0)</strong><span>учасники</span></div><div class="summary-tile"><strong>@(dataset?.CompletedCount ?? 0)</strong><span>завершено</span></div><div class="summary-tile"><strong>@(dataset?.TechnicalFailureCount ?? 0)</strong><span>технічні помилки</span></div><div class="summary-tile"><strong>@(dataset?.AssessmentCompletedCount ?? 0)</strong><span>NASA‑TLX</span></div></div>
         <div class="result-tabs" role="tablist"><button class="active" type="button" data-result-tab="executions">Проходження</button><button type="button" data-result-tab="metrics">Показники</button><button type="button" data-result-tab="raw">Дані та CSV</button></div>
+        @if (selected.Interfaces.Count > 1)
+        {
+            <button type="button" class="btn btn-secondary" data-result-tab="comparison">Порівняння варіантів</button>
+            <div data-result-panel="comparison" class="result-panel" hidden><partial name="_ExperimentComparison" model="Model" /></div>
+        }
         <div data-result-panel="executions" class="result-panel">
             @{ var executionRows = dataset?.Rows.Take(30).ToArray() ?? []; }
             <div class="execution-toolbar"><button class="btn btn-secondary btn-compact" type="button" data-toggle-execution-details disabled="@(executionRows.Length == 0)"><span aria-hidden="true">◧</span> Деталі проходжень</button><form method="post" asp-page-handler="OpenRun" asp-route-experimentId="@selected.Id" asp-route-verification="false" target="_blank"><button class="btn btn-primary btn-compact" type="submit"><span aria-hidden="true">↗</span> Відкрити тестове проходження</button></form></div>

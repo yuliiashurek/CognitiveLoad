@@ -14,7 +14,7 @@
 <div class="admin-page admin-page-wide @(Model.CurrentView is "create" or "edit" ? "create-page" : Model.FocusedView ? "focused-experiment-page" : "dashboard-page")"
      data-experiment-title="@selected?.Title">
     @if (Model.ResultMessage is not null) { <div class="notice success" role="status">✓ @Model.ResultMessage</div> }
-    <div asp-validation-summary="ModelOnly" class="notice error"></div>
+    <div asp-validation-summary="All" class="notice error"></div>
     @if (Model.ParticipantLink is not null) { <section class="admin-card featured"><p class="eyebrow">Посилання готове</p><h2>Запросіть учасника</h2><p>Сирий access token відображається лише зараз.</p><div class="copy-row"><input id="participant-link" class="form-control" value="@Model.ParticipantLink" readonly><button class="btn btn-secondary" type="button" onclick="navigator.clipboard.writeText(document.querySelector('#participant-link').value)">Копіювати</button><a class="btn btn-primary" href="@Model.ParticipantLink" target="_blank" rel="noopener">Відкрити</a></div></section> }
 
     @if (Model.CurrentView == "edit" && selected is not null)
@@ -55,6 +55,8 @@
                 <p class="eyebrow">External Website</p><h2>Дослідження на сторонньому сайті</h2>
                 <p>Сайт відкриється напряму в новій вкладці, а browser extension збере privacy-safe telemetry.</p>
                 <form method="post" asp-page-handler="CreateExternal" asp-route-view="create" class="form-grid">
+                    <label class="checkbox-field full"><input asp-for="External.Comparison" type="checkbox" id="comparison-enabled"> Порівняти два або більше варіантів</label>
+                    <p class="full">Нижче — перший варіант. Для порівняння додайте інші сайти або версії інтерфейсу. Для кожного буде окремий еталон. Учасник пройде всі варіанти; їхній порядок чергуватиметься між учасниками.</p>
                     <label>Назва експерименту<input asp-for="External.Title" class="form-control"></label>
                     <label>Назва інтерфейсу<input asp-for="External.DisplayName" class="form-control"></label>
                     <label class="full">Опис<textarea asp-for="External.Description" class="form-control"></textarea></label>
@@ -66,6 +68,23 @@
                     <fieldset class="full task-steps-editor" data-task-steps-editor><legend>Пункти завдання</legend><p class="field-hint">Не вводьте selectors або технічні правила — вони сформуються з еталонного проходження.</p><div data-task-steps-list>
                         @for (var i = 0; i < Model.External.Steps.Count; i++) { <div class="task-step-row" data-task-step><span class="step-order">@(i + 1)</span><input class="form-control" name="External.Steps[@i]" value="@Model.External.Steps[i]" required maxlength="2000"><button type="button" class="icon-button" data-step-up title="Вище">↑</button><button type="button" class="icon-button" data-step-down title="Нижче">↓</button><button type="button" class="icon-button danger" data-step-delete title="Видалити">×</button></div> }
                     </div><button type="button" class="btn btn-secondary btn-compact" data-step-add>＋ Додати пункт</button></fieldset>
+                    <fieldset class="full" id="comparison-variants" hidden="@(!Model.External.Comparison)">
+                        <legend>Інші варіанти порівняння</legend>
+                        <div data-variant-list>
+                        @for (var i = 0; i < Model.External.Variants.Count; i++)
+                        {
+                            <section class="admin-card form-grid" data-variant>
+                                <h3 class="full" data-variant-title>Варіант @(i + 2)</h3>
+                                <label>Назва<input name="External.Variants[@i].Name" value="@Model.External.Variants[i].Name" data-field="Name" class="form-control" required maxlength="200"></label>
+                                <label>Посилання<input name="External.Variants[@i].StartUrl" value="@Model.External.Variants[i].StartUrl" data-field="StartUrl" class="form-control" type="url" required maxlength="2048"></label>
+                                <label class="full">Інструкція<textarea name="External.Variants[@i].Instructions" data-field="Instructions" class="form-control" required maxlength="8000">@Model.External.Variants[i].Instructions</textarea></label>
+                                <label class="full">Пункти — кожен з нового рядка<textarea name="External.Variants[@i].StepsText" data-field="StepsText" class="form-control" rows="5" required>@Model.External.Variants[i].StepsText</textarea></label>
+                                <button class="btn btn-secondary" type="button" data-variant-remove>Видалити варіант</button>
+                            </section>
+                        }
+                        </div>
+                        <button type="button" class="btn btn-secondary" data-variant-add>＋ Додати варіант</button>
+                    </fieldset>
                     <label>Відстеження погляду<select asp-for="External.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label>
                     <label class="checkbox-field"><input asp-for="External.ResearchDatasetMode" type="checkbox"> Збирати дані для дослідницького датасету <small>Показує Raw NASA‑TLX після завдання.</small></label>
                     <label class="checkbox-field"><input asp-for="External.IsPublic" type="checkbox"> Показувати у списку всіх експериментів</label>
@@ -124,4 +143,4 @@
         }
     }
 </div>
-@section Scripts { <script src="~/js/experiment-audience.js" asp-append-version="true"></script> <script src="~/js/admin-dashboard.js" asp-append-version="true"></script> }
+@section Scripts { <script src="~/js/experiment-audience.js" asp-append-version="true"></script> <script src="~/js/admin-dashboard.js" asp-append-version="true"></script><script src="~/js/comparison-editor.js" asp-append-version="true"></script> }

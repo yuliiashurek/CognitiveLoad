@@ -1,6 +1,6 @@
-# Automatic external result assessment — extension 0.6.0
+# Automatic external result assessment — extension 0.6.1
 
-This is an optimistic, reference-trained screen recognizer. The researcher demonstrates a correct result once and marks the end of each reference step; no selectors or assertion checkboxes are required. Participants are checked automatically. It does not infer arbitrary task meaning from the instruction or execute website button code.
+This is an optimistic, reference-trained screen recognizer. The researcher demonstrates a correct result once and marks the end of each reference step; no selectors or assertion checkboxes are required. Participants are checked automatically, but advance only after clicking the finish-step button. It does not infer arbitrary task meaning from the instruction or execute website button code.
 
 ## Design evidence and choice
 
@@ -26,7 +26,7 @@ The evaluator first looks for changed control state and newly introduced text, t
 
 When the reference itself has no observable screen effect, a matching action plus screen context can count as `action-inferred`. The same fallback is allowed when both expected and actual content are opaque. It does not accept a random click on a visibly different, fully observable screen. A reference already in the target state with no recorded actions may match by a sufficiently rich, similar final screen.
 
-Participants are sampled every 500 ms when visible, after a short action quiet period; captures never overlap. Two consecutive matches and a stable screen are required before advancement. Failed/missing evidence means waiting, not a participant error. The end-of-step proof is queued before task completion. Reference recording samples for stabilization before saving. Baseline and action fingerprints are persisted with execution-scoped step progress to support full-document transitions; abrupt unload before delivery can still lose the latest action.
+Participants are sampled every 500 ms when visible, after a short action quiet period; captures never overlap. A stable matching result is reported while waiting. Advancement additionally requires an explicit finish-step click; background checks never advance. Failed/missing evidence means waiting, not a participant error. The end-of-step proof is queued before task completion. Reference recording samples for stabilization before saving. Baseline and action fingerprints are persisted with execution-scoped step progress to support full-document transitions; abrupt unload before delivery can still lose the latest action.
 
 ## Case analysis and limits
 
@@ -55,6 +55,15 @@ Stable logical screen visits are emitted independently of step number and URL so
 
 ## Validation and updating
 
-Tests cover actual browser rendering of generic div screens at one URL, dynamic dates, correct/wrong selected rows, shadow roots/frames, automatic participant advancement, automatic reference capture and retained explicit reference finish; unit tests cover optimistic action inference, unchanged/wrong screens, dialog removal, legacy rules, delayed/transient matches and normalization. API tests exercise the new hashed screen schema and reject raw text in fingerprints. Architecture tests cover versioned rules and alternatives.
+Tests cover actual browser rendering of generic div screens at one URL, dynamic dates, correct/wrong selected rows, shadow roots/frames, participant-controlled advancement after automatic assessment, automatic reference capture and retained explicit reference finish; unit tests cover optimistic action inference, unchanged/wrong screens, dialog removal, legacy rules, delayed/transient matches and normalization. API tests exercise the new hashed screen schema and reject raw text in fingerprints. Architecture tests cover versioned rules and alternatives.
 
-Reload the unpacked extension after building (manifest/protocol version 0.6.0), reload the target page, then record and confirm a fresh reference. The previous database recordings are retained: missing visible content cannot be reconstructed retrospectively from old filtered snapshots. Local server updates must accompany the extension because the older API rejects the new fields.
+Reload the unpacked extension after building (manifest/protocol version 0.6.1), reload the target page, then record and confirm a fresh reference. The previous database recordings are retained: missing visible content cannot be reconstructed retrospectively from old filtered snapshots. Local server updates must accompany the extension because the older API rejects the new fields.
+
+
+## Browser camera (0.6.1)
+
+External tasks now use the same local browser gaze model and web calibration as hosted tasks, with no connection bundle or desktop agent. The Join page requests camera permission as soon as preparation begins for an enabled policy. Required camera blocks task start until calibration succeeds; Optional allows an explicit skip. Reference recording does not require gaze. Camera/model initialization failures offer retry. Browser permission itself always remains the participant's choice.
+
+External calibration uses the normal viewport (not fullscreen) to match the target tab. Keep Join open and the target in the same browser window. The extension reports whether the target is active in the focused window and its viewport. Samples are included in target-area gaze metrics only with recent target evidence and compatible viewport geometry; inactive tabs, significant resize or window movement do not invent valid target coordinates. Background browser throttling can reduce sampling frequency. The implementation uses local model inference and sends gaze observations/calibration, not video frames.
+
+Task completion stops the browser runtime, releases camera tracks, flushes gaze and seals the eye-tracking stream before interface completion. Page close stops camera access; closing before saving can still lose the in-memory gaze queue, so the UI asks participants to leave Join open. Browser-camera accuracy remains approximate; tests validate lifecycle and coordinate handling with fixtures, not this user's physical camera or actual calibration accuracy.

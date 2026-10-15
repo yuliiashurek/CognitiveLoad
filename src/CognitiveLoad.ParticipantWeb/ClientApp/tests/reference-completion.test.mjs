@@ -15,6 +15,7 @@ function controller() {
         selectedInterface: { executionId: 'execution', tasks: [{ executionId: 'task', status: 2 }] },
         autoCompleting: false, finishing: false, pollingTimer: 123, finishRequest: null, stopAcknowledged: false,
         crypto: webcrypto, protocolVersion: 2,
+        window: { cognitiveLoadExternalGaze: { async stop() {}, measurement() {}, ready() { return true; } } },
         clearInterval() {}, startPolling() {}, renderTasks() {}, log() {},
         setMessage(message) { notices.push(message); },
         async loadSession() {},

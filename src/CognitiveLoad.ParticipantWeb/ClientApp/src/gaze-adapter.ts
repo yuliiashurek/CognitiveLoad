@@ -32,6 +32,7 @@ export interface GazeAdapterCallbacks {
     onSample?(sample:RawGazeObservation,calibrated:CalibratedPoint|null,sequence:number):void;
     onBatch?(accepted:number,duplicates:number):void;
 }
+export interface ExternalGazeMeasurement { active: boolean; width: number; height: number; scrollX: number; scrollY: number }
 
 export class HostedGazeAdapter {
     private connection?: ProducerConnection;
@@ -43,11 +44,13 @@ export class HostedGazeAdapter {
     private pump?:Promise<void>;
     private timer?:ReturnType<typeof globalThis.setInterval>;
     private sealed=false;
+    private stopping=false;
+    private capturing=false;
 
     public constructor(private readonly credential:SessionCredential, private readonly execution:SessionInterface,
         private readonly transport:GazeTransport, private readonly runtime:GazeRuntime,
         private readonly calibration:BrowserCalibration, private readonly callbacks:GazeAdapterCallbacks={},
-        private readonly measuredRoot?:Element) {}
+        private readonly measuredRoot?:Element, private readonly externalMeasurement?:()=>ExternalGazeMeasurement|null) {}
 
     public async prepare():Promise<void>{
         this.callbacks.onStatus?.("preparing");
@@ -69,21 +72,29 @@ export class HostedGazeAdapter {
     }
 
     public start(onSample?:(sample:RawGazeObservation)=>void):void{
-        this.runtime.start(async sample=>{ if(this.sealed)return; const calibrated=sample.valid?predict(this.calibration.model,sample.yawRadians!,sample.pitchRadians!):null;
-            const viewportWidth=globalThis.innerWidth,viewportHeight=globalThis.innerHeight;
+        if(this.capturing||this.stopping||this.sealed)return;
+        this.capturing=true;
+        this.runtime.start(async sample=>{ if(this.sealed||this.stopping)return; const calibrated=sample.valid?predict(this.calibration.model,sample.yawRadians!,sample.pitchRadians!):null;
+            const external=this.externalMeasurement?.();
+            const viewportWidth=external?.width||globalThis.innerWidth,viewportHeight=external?.height||globalThis.innerHeight;
             const rect=this.measuredRoot?.getBoundingClientRect();
             const clientX=calibrated?calibrated.x*viewportWidth:null,clientY=calibrated?calibrated.y*viewportHeight:null;
-            const inside=!!(rect&&clientX!==null&&clientY!==null&&rect.width>0&&rect.height>0&&clientX>=rect.left&&clientX<=rect.right&&clientY>=rect.top&&clientY<=rect.bottom);
-            const measuredX=inside?(clientX!-rect!.left)/rect!.width:null,measuredY=inside?(clientY!-rect!.top)/rect!.height:null;
+            const inside=this.externalMeasurement ? !!(external?.active && calibrated && calibrated.x>=0 && calibrated.x<=1 && calibrated.y>=0 && calibrated.y<=1
+                && Math.abs(viewportWidth-this.calibration.viewportWidth)/this.calibration.viewportWidth<.1
+                && Math.abs(viewportHeight-this.calibration.viewportHeight)/this.calibration.viewportHeight<.1)
+                : !!(rect&&clientX!==null&&clientY!==null&&rect.width>0&&rect.height>0&&clientX>=rect.left&&clientX<=rect.right&&clientY>=rect.top&&clientY<=rect.bottom);
+            const measuredX=inside?(external?calibrated!.x:(clientX!-rect!.left)/rect!.width):null,measuredY=inside?(external?calibrated!.y:(clientY!-rect!.top)/rect!.height):null;
             const quadrant=inside?`${measuredX!>=.5?1:0}:${measuredY!>=.5?1:0}`:null;
             const sequence=this.sequence++;
-            this.queue.push({id:crypto.randomUUID(),sequenceNumber:sequence,clockEpochId:this.epochId,clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:Math.round(performance.now()*1000),frameSequenceNumber:this.frameSequence++,gazeYawRadians:sample.yawRadians,gazePitchRadians:sample.pitchRadians,faceConfidence:sample.faceConfidence,rawIsValid:sample.valid,invalidReason:sample.invalidReason??null,inferenceLatencyMs:sample.inferenceLatencyMs,calibrationRunId:sample.valid?this.calibration.id:null,screenXNormalized:calibrated?.x??null,screenYNormalized:calibrated?.y??null,calibratedIsValid:sample.valid?true:null,zone2x2:quadrant,zone3x3:null,sessionTaskExecutionId:this.execution.tasks.find(task=>task.status===2)?.executionId??this.execution.tasks[0]?.executionId,measuredXNormalized:measuredX,measuredYNormalized:measuredY,isInsideMeasuredArea:sample.valid?inside:null,viewportWidth,viewportHeight,scrollX:globalThis.scrollX,scrollY:globalThis.scrollY});
-            if(this.queue.length>500)this.queue.shift(); onSample?.(sample); this.callbacks.onSample?.(sample,calibrated,sequence); if(this.queue.length>=25)await this.flush(); });
+            this.queue.push({id:crypto.randomUUID(),sequenceNumber:sequence,clockEpochId:this.epochId,clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:Math.round(performance.now()*1000),frameSequenceNumber:this.frameSequence++,gazeYawRadians:sample.yawRadians,gazePitchRadians:sample.pitchRadians,faceConfidence:sample.faceConfidence,rawIsValid:sample.valid,invalidReason:sample.invalidReason??null,inferenceLatencyMs:sample.inferenceLatencyMs,calibrationRunId:sample.valid?this.calibration.id:null,screenXNormalized:calibrated?.x??null,screenYNormalized:calibrated?.y??null,calibratedIsValid:sample.valid?true:null,zone2x2:quadrant,zone3x3:null,sessionTaskExecutionId:this.execution.tasks.find(task=>task.status===2)?.executionId??this.execution.tasks[0]?.executionId,measuredXNormalized:measuredX,measuredYNormalized:measuredY,isInsideMeasuredArea:sample.valid?inside:null,viewportWidth,viewportHeight,scrollX:external?.scrollX??globalThis.scrollX,scrollY:external?.scrollY??globalThis.scrollY});
+            if(this.queue.length>500)this.queue.shift(); onSample?.(sample); this.callbacks.onSample?.(sample,calibrated,sequence); if(this.queue.length>=25)await this.flush().catch(()=>undefined); });
         this.callbacks.onStatus?.("capturing",this.connection?.producerStreamId);
-        this.timer=globalThis.setInterval(()=>void this.flush(),1000);
+        this.timer=globalThis.setInterval(()=>void this.flush().catch(()=>undefined),1000);
     }
 
     public async stopFlushSeal():Promise<void>{
+        if(this.sealed)return;
+        this.stopping=true;
         this.callbacks.onStatus?.("stopping",this.connection?.producerStreamId);
         this.runtime.stop();
         if(this.timer!==undefined)globalThis.clearInterval(this.timer);

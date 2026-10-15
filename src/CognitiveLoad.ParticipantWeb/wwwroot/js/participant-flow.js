@@ -78,9 +78,7 @@
     byId("request-permission").addEventListener("click", requestPermission);
     byId("open-interface").addEventListener("click", openInterface);
     byId("open-hosted-interface").addEventListener("click", openHostedInterface);
-    byId("enable-external-gaze").addEventListener("click",async()=>{try{await createAgentBundle();byId("external-gaze-bundle").value=byId("connection-bundle").value;byId("external-gaze-bundle").hidden=false;byId("external-gaze-help").hidden=false;setTimeout(()=>{byId("external-gaze-bundle").value="";},120000);}catch(error){setMessage(error.message,true);}});
-    byId("agent-bundle").addEventListener("click", () => void createAgentBundle().catch(error => setMessage(error.message, true)));
-    byId("clear-bundle").addEventListener("click", () => { byId("connection-bundle").value = ""; });
+    window.addEventListener("external-gaze-ready", () => { if (session && selectedInterface) void checkExtension(); });
     byId("finish-interface").addEventListener("click", () => void finishInterface().catch(error => { setMessage(error.message, true); }));
     byId("replay-batch").addEventListener("click", async () => {
         const button = byId("replay-batch");
@@ -198,7 +196,7 @@
                 : null;
             byId("open-hosted-interface").textContent = pendingAssessment ? "Заповнити оцінку після завдання" : "Почати завдання";
             show("session-section");
-            byId("agent-bundle").hidden=session.isVerification||session.gazeTrackingPolicy==="Disabled";
+            if (!isHosted) window.cognitiveLoadExternalGaze.configure(sessionCredential, selectedInterface, session.isVerification || selectedInterface.tasks.every(task => task.status >= 3) ? "Disabled" : session.gazeTrackingPolicy, apiBaseUrl);
             byId("external-gaze-offer").hidden=isHosted||session.gazeTrackingPolicy==="Disabled"||session.isVerification;
             setText("external-gaze-description",session.gazeTrackingPolicy==="Required"?"Для цього дослідження потрібна камера й калібрування.":"Ви можете увімкнути камеру для вимірювання погляду або продовжити без неї. Це необов’язково.");
             byId("hosted-section").hidden = !isHosted;
@@ -260,6 +258,7 @@
                     || state.context?.sessionInterfaceExecutionId !== selectedInterface.executionId)
                     throw new Error("execution-context-conflict");
                 updateExtensionState(state);
+                window.cognitiveLoadExternalGaze.measurement(state.targetMeasurement ?? null);
                 if (state.transportError && !state.sealed) {
                     const streams = await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams`);
                     const existing = streams.find(item => item.producerStreamId === state.producerStreamId
@@ -324,7 +323,7 @@
                     highestAcceptedDomSnapshotSequence: existing?.highestAcceptedDomSnapshotSequence || 0 });
             }
             byId("request-permission").disabled = prepared.permissionGranted === true;
-            byId("open-interface").disabled = prepared.permissionGranted !== true || prepared.activated || prepared.sealed || prepared.stopping;
+            byId("open-interface").disabled = prepared.permissionGranted !== true || prepared.activated || prepared.sealed || prepared.stopping || !window.cognitiveLoadExternalGaze.ready();
             finishing = prepared.stopping;
             startPolling();
             setMessage("Extension handshake completed.");
@@ -377,6 +376,7 @@
     async function openInterface() {
         byId("open-interface").disabled = true;
         try {
+            await window.cognitiveLoadExternalGaze.prepare();
             if (!interfaceStarted) {
                 session = await apiFetch(
                     `/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/start`,
@@ -393,12 +393,14 @@
                 selectedInterface = session.interfaces.find(item => item.executionId === selectedInterface.executionId);
                 renderTasks(selectedInterface.tasks);
             }
+            window.cognitiveLoadExternalGaze.update(selectedInterface);
             const state = await sendExtension({
                 type: "ACTIVATE_AND_OPEN",
                 requestId: crypto.randomUUID(),
                 protocolVersion
             });
             updateExtensionState(state);
+            window.cognitiveLoadExternalGaze.start();
             show("events-section");
             startPolling();
             setMessage("Target opened. Interact with it, then return here to inspect events.");
@@ -460,8 +462,9 @@
                     protocolVersion
                 });
                 updateExtensionState(state);
+                window.cognitiveLoadExternalGaze.measurement(state.targetMeasurement ?? null);
                 byId("request-permission").disabled = state.permissionGranted === true;
-                byId("open-interface").disabled = state.permissionGranted !== true || state.activated === true || finishing || state.sealed;
+                byId("open-interface").disabled = state.permissionGranted !== true || state.activated === true || finishing || state.sealed || !window.cognitiveLoadExternalGaze.ready();
                 setText("ingestion-status", `Browser queued: ${state.queued}; committed sequence: ${state.highestCommitted}; dropped: ${state.dropped}; sealed: ${state.sealed}; ${state.transportError || ""}`);
                 if (state.transportError)
                     setMessage(`Дані ще не збережено: ${state.transportError}. Черга залишається в розширенні.`, true);
@@ -606,6 +609,7 @@
     }
 
     function renderTasks(tasks) {
+        window.cognitiveLoadExternalGaze.update(selectedInterface);
         const list = byId("task-list");
         list.replaceChildren(...tasks.map((task, index) => {
             const item = document.createElement("li");
@@ -625,6 +629,7 @@
                 button.disabled = !interfaceStarted || task.status >= 3 || (transition === "start" ? task.status !== 1 : transition !== "skip" && task.status !== 2);
                 button.addEventListener("click", async () => {
                     try {
+                        if (transition === "start") { await openInterface(); return; }
                         session = await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/tasks/${task.executionId}/${transition}`, {
                             method: "POST", body: JSON.stringify({}) });
                         selectedInterface = session.interfaces.find(x => x.executionId === selectedInterface.executionId);
@@ -642,20 +647,6 @@
     }
 
 
-    async function createAgentBundle() {
-        const streams = await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams`);
-        const previous = streams.find(x => x.sessionInterfaceExecutionId === selectedInterface.executionId && x.producerType === "EyeTracking" && !["Sealed", "Revoked"].includes(x.status));
-        const connection = previous
-            ? await apiFetch(`/api/public/sessions/${session.sessionId}/telemetry-streams/${previous.producerStreamId}/credentials`, { method: "POST" })
-            : await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/telemetry-streams`, {
-                method: "POST", body: JSON.stringify({ producerStreamId: crypto.randomUUID(), producerType: "EyeTracking", producerVersion: "agent-ingestion-v1" })
-            });
-        const task = selectedInterface.tasks.find(x => x.status === 2)
-            || selectedInterface.tasks.find(x => x.status < 3);
-        byId("connection-bundle").value = JSON.stringify({ apiBaseUrl, ...connection,
-            sessionTaskExecutionId: task?.executionId || null });
-        window.setTimeout(() => { byId("connection-bundle").value = ""; }, 120000);
-    }
     async function finishInterface() {
         if (selectedInterface.tasks.some(x => x.status < 3)) throw new Error("Complete, fail or skip each task before finishing.");
         finishing = true;
@@ -665,10 +656,11 @@
         finishRequest = (async () => {
             await apiFetch(`/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/telemetry-stop`, { method: "POST" });
             await sendExtension({ type: "STOP_TELEMETRY", requestId: crypto.randomUUID(), protocolVersion });
+            await window.cognitiveLoadExternalGaze.stop();
             stopAcknowledged = true;
             setMessage(session.isVerification
                 ? "Зберігаємо еталон: передаємо дані та закриваємо потоки. Не закривайте сторінку."
-                : "Зберігаємо дані та закриваємо потоки. Не закривайте сторінку й залиште агент запущеним.");
+                : "Зберігаємо дані та закриваємо потоки. Не закривайте сторінку до завершення збереження.");
         })();
         try { await finishRequest; }
         finally { finishRequest = null; }

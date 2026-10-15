@@ -213,6 +213,8 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
         let previewTimer:ReturnType<typeof globalThis.setInterval>|undefined;
         const finishWithout=()=>{if(previewTimer!==undefined)globalThis.clearInterval(previewTimer);runtime?.stop();diagnostics.camera("skipped");setup.hidden=true;container.hidden=false;resolve(null);};
         skip.addEventListener("click",finishWithout,{once:true});
+        // Request browser permission immediately on entering camera preparation.
+        queueMicrotask(()=>allow.click());
         allow.addEventListener("click",async()=>{
             allow.disabled=true; allow.textContent="Підключення камери…"; message.textContent="Завантажуємо моделі та підключаємо камеру…"; diagnostics.camera("connecting");
             try{
