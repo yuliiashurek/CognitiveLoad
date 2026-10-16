@@ -441,6 +441,25 @@ test("content script characterization remains stable across core extraction", as
             const tree = await cdp.send("DOM.getDocument", {depth:-1,pierce:true});
             const button = findNodeByAttribute(tree.root,"data-reference-checkpoint");
             const resolved = await cdp.send("DOM.resolveNode", {nodeId:button.nodeId});
+            const participantPanel = await cdp.send("Runtime.callFunctionOn", {objectId:resolved.object.objectId, returnByValue:true,
+                functionDeclaration:`function(){
+                    const root=this.getRootNode(), panel=root.querySelector('.participant-panel');
+                    const menu=root.querySelector('.developer-menu'), boxes=menu.querySelectorAll('input');
+                    const collapsed=!menu.open, eventsHidden=menu.querySelector('ol').hidden;
+                    boxes[0].click(); boxes[1].click();
+                    globalThis.__clContentListeners.forEach(l=>l({type:'UPDATE_GAZE_POINT',x:.3,y:.4,visible:true}));
+                    const marker=[...root.children].find(n=>n.style?.position==='fixed');
+                    const gazeVisible=marker.style.display==='block';boxes[0].click();
+                    return {collapsed, eventsHidden, gazeVisible, gazeHidden:marker.style.display==='none',
+                        eventsVisible:!menu.querySelector('ol').hidden, grips:root.querySelectorAll('[data-resize-corner]').length,
+                        instructionHeight:root.querySelector('.overview').getBoundingClientRect().height,
+                        handleCursor:root.querySelector('strong').style.cursor,
+                        bottomGap:panel.getBoundingClientRect().bottom-root.querySelector('.actions').getBoundingClientRect().bottom};
+                }`});
+            assert.deepEqual(Object.fromEntries(Object.entries(participantPanel.result.value).filter(([key])=>!['instructionHeight','bottomGap'].includes(key))),
+                {collapsed:true,eventsHidden:true,gazeVisible:true,gazeHidden:true,eventsVisible:true,grips:8,handleCursor:'move'});
+            assert.ok(participantPanel.result.value.instructionHeight>100);
+            assert.ok(participantPanel.result.value.bottomGap<25);
             await cdp.send("Runtime.callFunctionOn",{objectId:resolved.object.objectId,functionDeclaration:"function(){this.click();}"});
             await waitFor(cdp, `globalThis.__clMessages.some(m=>m.type==='COMPLETION_SIGNAL')`, 6000);
             const completed = (await messages(cdp, "CAPTURE_EVENT", "state-changed")).filter(x=>x.payload.kind==='participant-step-completed');
@@ -733,6 +752,30 @@ test("content script characterization remains stable across core extraction", as
             assert.equal((await messages(cdp,'CAPTURE_EVENT','error')).length,1);
         });
 
+        await t.test("comparison tabs retain values, reindex removal and cap interfaces at five", async () => {
+            await navigate(cdp, 'about:blank');
+            await evaluate(cdp, `document.body.innerHTML='<form><input id="comparison-enabled" type="checkbox"><label><input name="External.Title"></label>'+
+                ['DisplayName','StartUrl','AllowedOrigin','TaskTitle','InstructionMode','Instructions'].map(n=>'<label><input name="External.'+n+'"></label>').join('')+
+                '<fieldset><div data-task-steps-list></div></fieldset><fieldset id="comparison-variants"><legend>Variants</legend><div data-variant-list></div><button data-variant-add></button></fieldset><div class="form-action"></div></form>'`);
+            const css=await readFile(path.join(extensionRoot,'../src/CognitiveLoad.AdminWeb/wwwroot/css/site.css'),'utf8');
+            await evaluate(cdp, `document.head.append(Object.assign(document.createElement('style'),{textContent:${JSON.stringify(css)}}))`);
+            await evaluate(cdp, await readFile(path.join(extensionRoot,'../src/CognitiveLoad.AdminWeb/wwwroot/js/comparison-editor.js'),'utf8'));
+            const state=await evaluate(cdp, `(() => {
+                document.querySelector('#comparison-enabled').click();
+                for(let i=0;i<4;i++)document.querySelector('.interface-tabs button:last-child').click();
+                const cards=[...document.querySelectorAll('[role=tabpanel]')];
+                const cap=document.querySelector('.interface-tabs button:last-child').disabled;
+                cards[4].querySelector('[data-field=Name]').value='Fifth';
+                document.querySelector('.interface-tabs button').click();
+                const visible=cards.filter(c=>getComputedStyle(c).display!=='none').length;
+                const retained=cards[4].querySelector('[data-field=Name]').value;
+                cards[1].querySelector('[data-variant-remove]').click();
+                return {count:cards.length,cap,visible,retained,
+                    finalName:cards[4].querySelector('[data-field=Name]').name,
+                    addEnabled:!document.querySelector('.interface-tabs button:last-child').disabled};
+            })()`);
+            assert.deepEqual(state,{count:5,cap:true,visible:1,retained:'Fifth',finalName:'External.Variants[2].Name',addEnabled:true});
+        });
     } finally {
         cdp?.close();
         chrome.kill();

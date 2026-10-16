@@ -168,6 +168,28 @@ public sealed class ExperimentalCollectionApiTests(ApiFixture fixture)
         var taskExecutionIds = rows.Select(row => row.GetProperty("sessionTaskExecutionId").GetGuid()).ToArray();
         Assert.Equal(2, await db.PostTaskWorkloadAssessments.CountAsync(x =>
             taskExecutionIds.Contains(x.SessionTaskExecutionId)));
+
+        var selectedCsv = await _client.GetStringAsync(
+            $"/api/admin/experiments/{experimentId}/dataset/csv?population=Pilot&executionIds={taskExecutionIds[0]}");
+        Assert.Equal(2, selectedCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Contains(taskExecutionIds[0].ToString(), selectedCsv);
+        Assert.DoesNotContain(taskExecutionIds[1].ToString(), selectedCsv);
+        var unknownCsv = await _client.GetStringAsync(
+            $"/api/admin/experiments/{experimentId}/dataset/csv?population=Pilot&executionIds={Guid.NewGuid()}");
+        Assert.Single(unknownCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+
+        var participantId = rows[0].GetProperty("participantId").GetGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE participants SET anonymous_code = 'P-SYNTHDEMO01' WHERE id = {participantId}");
+        var realDataset = await JsonAsync(await _client.GetAsync(
+            $"/api/admin/experiments/{experimentId}/dataset?population=All"));
+        Assert.DoesNotContain(realDataset.GetProperty("rows").EnumerateArray(),
+            row => row.GetProperty("sessionId").GetGuid() == firstSessionId);
+        var syntheticDataset = await JsonAsync(await _client.GetAsync(
+            $"/api/admin/experiments/{experimentId}/dataset?population=Synthetic"));
+        Assert.Equal(2, syntheticDataset.GetProperty("rows").GetArrayLength());
+        Assert.All(syntheticDataset.GetProperty("rows").EnumerateArray(),
+            row => Assert.True(row.GetProperty("isSynthetic").GetBoolean()));
     }
 
     private async Task<JsonElement> StartSessionAsync(string token)

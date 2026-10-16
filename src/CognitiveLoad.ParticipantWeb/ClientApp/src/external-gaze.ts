@@ -1,4 +1,4 @@
-import { FrameGazeRuntime } from "@cognitive-load/browser-gaze-core";
+import { FrameGazeRuntime, projectToScreen } from "@cognitive-load/browser-gaze-core";
 import { CalibrationController, calibrationFailureMessage } from "./gaze-calibration";
 import { HostedGazeAdapter, type BrowserCalibration, type ExternalGazeMeasurement } from "./gaze-adapter";
 import { FetchHostedTransport } from "./hosted-api";
@@ -86,6 +86,12 @@ const api = {
         if (adapter || policy === "Disabled" || skipped) return;
         if (!execution || !runtime || !calibration) throw new Error("camera-not-ready");
         adapter = new HostedGazeAdapter(credential, execution, transport, runtime, calibration, {
+            onSample: (_sample, calibrated) => {
+                const point = projectToScreen(calibrated);
+                window.dispatchEvent(new CustomEvent("external-gaze-point", {
+                    detail: { x: point?.x ?? 0, y: point?.y ?? 0, visible: !!point && !!target?.active }
+                }));
+            },
             onStatus: status => { if (status === "error") message("Передача даних затримується. Залиште сторінку відкритою для повторної спроби."); }
         }, undefined, () => performance.now() - targetAt < 3000 && Math.abs(window.screenX - calibratedWindowX) < 20
             && Math.abs(window.screenY - calibratedWindowY) < 20 ? target : null);
@@ -96,7 +102,10 @@ const api = {
         for (const id of ["enable-external-gaze", "external-calibrate", "external-skip-gaze"])
             element<HTMLButtonElement>(id).disabled = true;
     },
-    async stop(): Promise<void> { if (adapter) await adapter.stopFlushSeal(); else runtime?.stop(); }
+    async stop(): Promise<void> {
+        window.dispatchEvent(new CustomEvent("external-gaze-point", { detail: { x: 0, y: 0, visible: false } }));
+        if (adapter) await adapter.stopFlushSeal(); else runtime?.stop();
+    }
 };
 Object.assign(window, { cognitiveLoadExternalGaze: api });
 window.addEventListener("pagehide", () => runtime?.stop());

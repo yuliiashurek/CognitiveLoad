@@ -12,9 +12,9 @@ internal static class ExperimentDatasetEndpoints
         group.MapGet("/", async (Guid experimentId, string? population,
             IExperimentDatasetService service, CancellationToken ct) =>
             Results.Ok(ToContract(await service.GetAsync(experimentId, Parse(population), ct))));
-        group.MapGet("/csv", async (Guid experimentId, string? population,
+        group.MapGet("/csv", async (Guid experimentId, string? population, [Microsoft.AspNetCore.Mvc.FromQuery] Guid[]? executionIds,
             IExperimentDatasetService service, CancellationToken ct) =>
-            Results.File(await service.ExportCsvAsync(experimentId, Parse(population), ct),
+            Results.File(await service.ExportCsvAsync(experimentId, Parse(population), ct, executionIds),
                 "text/csv; charset=utf-8", $"experiment-{experimentId:D}-dataset.csv"));
         return endpoints;
     }

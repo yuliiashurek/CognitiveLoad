@@ -218,18 +218,20 @@ public sealed class IndexModel(
         var variants = new List<ExternalVariantInput>
         {
             new() { Name = External.DisplayName, StartUrl = External.StartUrl, Instructions = External.Instructions,
-                StepsText = string.Join('\n', External.Steps) }
+                TaskTitle = External.TaskTitle, AllowedOrigin = External.AllowedOrigin, InstructionMode = External.InstructionMode, StepsText = string.Join('\n', External.Steps) }
         };
         if (External.Comparison)
         {
             variants.AddRange(External.Variants);
+            if (variants.Count > 5) ModelState.AddModelError(string.Empty, "Максимум 5 інтерфейсів.");
             if (variants.Count < 2) ModelState.AddModelError(string.Empty, "Додайте щонайменше два варіанти.");
         }
         if (string.IsNullOrWhiteSpace(External.Title) || External.Title.Length > 200)
             ModelState.AddModelError(string.Empty, "Вкажіть назву експерименту до 200 символів.");
         foreach (var variant in variants)
         {
-            if (string.IsNullOrWhiteSpace(variant.Name) || variant.Name.Length > 200
+            if (string.IsNullOrWhiteSpace(variant.TaskTitle) || variant.TaskTitle.Length > 200 || variant.InstructionMode is not ("FullTask" or "StepByStep")
+                || string.IsNullOrWhiteSpace(variant.Name) || variant.Name.Length > 200
                 || !Uri.TryCreate(variant.StartUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")
                 || string.IsNullOrWhiteSpace(variant.Instructions) || variant.Instructions.Length > 8000
                 || variant.Steps.Length == 0 || variant.Steps.Any(s => s.Length > 2000))
@@ -263,8 +265,8 @@ public sealed class IndexModel(
                 Description = "Зовнішній web-сайт без proxy або iframe.",
                 DeliveryMode = "External",
                 StartUrl = variant.StartUrl,
-                AllowedOrigin = variantIndex == 0 && !string.IsNullOrWhiteSpace(External.AllowedOrigin)
-                    ? External.AllowedOrigin.Trim().TrimEnd('/') : new Uri(variant.StartUrl).GetLeftPart(UriPartial.Authority),
+                AllowedOrigin = !string.IsNullOrWhiteSpace(variant.AllowedOrigin)
+                    ? variant.AllowedOrigin.Trim().TrimEnd('/') : new Uri(variant.StartUrl).GetLeftPart(UriPartial.Authority),
                 HostedTemplateKey = (string?)null,
                 TrackingEnabled = true,
                 VersionLabel = "external-v1",
@@ -274,7 +276,7 @@ public sealed class IndexModel(
             var interfaceId = withInterface.Interfaces.Last().Id;
             var withTask = await PostAsync<ExperimentSetupView>(client, $"api/admin/experiments/{experiment.Id:D}/interfaces/{interfaceId:D}/tasks", new
             {
-                Title = External.TaskTitle,
+                Title = variant.TaskTitle,
                 Instructions = variant.Instructions,
                 DefaultPresentationOrder = 1,
                 CompletionMode = 2,
@@ -282,7 +284,7 @@ public sealed class IndexModel(
                 CompletionRuleJson = "{}",
                 SignificantActionsJson = "[]",
                 ErrorDefinitionsJson = "[]",
-                InstructionMode = External.InstructionMode
+                InstructionMode = variant.InstructionMode
             }, cancellationToken);
             var taskId = withTask.Interfaces.Single(i => i.Id == interfaceId).Tasks.Single().Id;
             for (var index = 0; index < variant.Steps.Length; index++)
@@ -693,6 +695,9 @@ public sealed class ExternalExperimentInput
 }
 public sealed class ExternalVariantInput
 {
+    public string TaskTitle { get; set; } = "Виконайте завдання на сайті";
+    public string? AllowedOrigin { get; set; }
+    public string InstructionMode { get; set; } = "FullTask";
     public string Name { get; set; } = "";
     public string StartUrl { get; set; } = "";
     public string Instructions { get; set; } = "";

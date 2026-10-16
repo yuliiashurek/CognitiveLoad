@@ -17,6 +17,12 @@
     let rawToken = readBootstrapToken();
     let session = null;
     let selectedInterface = null;
+    window.addEventListener("external-gaze-point", event => {
+        if (!selectedInterface || selectedInterface.deliveryMode !== "External") return;
+        const point = event.detail;
+        void sendExtension({ type: "UPDATE_GAZE_POINT", requestId: crypto.randomUUID(), protocolVersion,
+            x: point.x, y: point.y, visible: point.visible }).catch(() => {});
+    });
     let extensionId = sessionStorage.getItem(extensionIdStorageKey) || configuredExtensionId;
     let extensionCompatible = false;
     let interfaceStarted = false;

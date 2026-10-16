@@ -11464,6 +11464,12 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       if (adapter || policy === "Disabled" || skipped) return;
       if (!execution || !runtime || !calibration) throw new Error("camera-not-ready");
       adapter = new HostedGazeAdapter(credential, execution, transport, runtime, calibration, {
+        onSample: (_sample, calibrated) => {
+          const point = projectToScreen(calibrated);
+          window.dispatchEvent(new CustomEvent("external-gaze-point", {
+            detail: { x: point?.x ?? 0, y: point?.y ?? 0, visible: !!point && !!target?.active }
+          }));
+        },
         onStatus: (status) => {
           if (status === "error") message("\u041F\u0435\u0440\u0435\u0434\u0430\u0447\u0430 \u0434\u0430\u043D\u0438\u0445 \u0437\u0430\u0442\u0440\u0438\u043C\u0443\u0454\u0442\u044C\u0441\u044F. \u0417\u0430\u043B\u0438\u0448\u0442\u0435 \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0443 \u0432\u0456\u0434\u043A\u0440\u0438\u0442\u043E\u044E \u0434\u043B\u044F \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E\u0457 \u0441\u043F\u0440\u043E\u0431\u0438.");
         }
@@ -11481,6 +11487,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         element(id2).disabled = true;
     },
     async stop() {
+      window.dispatchEvent(new CustomEvent("external-gaze-point", { detail: { x: 0, y: 0, visible: false } }));
       if (adapter) await adapter.stopFlushSeal();
       else runtime?.stop();
     }

@@ -41,7 +41,7 @@
     else if (Model.CurrentView == "create")
     {
         <div class="breadcrumbs"><a href="/">Експерименти</a><span>›</span><span>Новий експеримент</span></div>
-        <header class="page-heading compact-heading"><div><p class="eyebrow">Нове дослідження</p><h1>Додати експеримент</h1><p>Оберіть тип — форма покаже тільки потрібні для нього поля.</p></div></header>
+        <header class="page-heading compact-heading"><div><p class="eyebrow">Нове дослідження</p><h1>Додати експеримент</h1></div></header>
 
         <section class="admin-card create-experiment-card">
             <label class="type-picker">Тип експерименту
@@ -53,19 +53,19 @@
 
             <div id="external-experiment-form" class="create-form-panel">
                 <p class="eyebrow">External Website</p><h2>Дослідження на сторонньому сайті</h2>
-                <p>Сайт відкриється напряму в новій вкладці, а browser extension збере privacy-safe telemetry.</p>
+
                 <form method="post" asp-page-handler="CreateExternal" asp-route-view="create" class="form-grid">
                     <label class="checkbox-field full"><input asp-for="External.Comparison" type="checkbox" id="comparison-enabled"> Порівняти два або більше варіантів</label>
-                    <p class="full">Нижче — перший варіант. Для порівняння додайте інші сайти або версії інтерфейсу. Для кожного буде окремий еталон. Учасник пройде всі варіанти; їхній порядок чергуватиметься між учасниками.</p>
+
                     <label>Назва експерименту<input asp-for="External.Title" class="form-control"></label>
                     <label>Назва інтерфейсу<input asp-for="External.DisplayName" class="form-control"></label>
                     <label class="full">Опис<textarea asp-for="External.Description" class="form-control"></textarea></label>
-                    <label class="full">Посилання на сайт<input asp-for="External.StartUrl" type="url" class="form-control"><small>Extension отримає доступ лише до цього origin.</small></label>
+                    <label class="full">Посилання на сайт<input asp-for="External.StartUrl" type="url" class="form-control"></label>
                     <label class="full">Дозволений origin/domain<input asp-for="External.AllowedOrigin" class="form-control" placeholder="Автоматично зі Start URL"><small>Залиште порожнім для автоматичного визначення.</small></label>
                     <label>Назва завдання<input asp-for="External.TaskTitle" class="form-control"></label>
                     <label>Показ інструкції<select asp-for="External.InstructionMode" class="form-select"><option value="FullTask">Усі пункти одразу (рекомендовано)</option><option value="StepByStep">По одному пункту</option></select></label>
                     <label class="full">Коротка загальна інструкція<textarea asp-for="External.Instructions" class="form-control" rows="3"></textarea></label>
-                    <fieldset class="full task-steps-editor" data-task-steps-editor><legend>Пункти завдання</legend><p class="field-hint">Не вводьте selectors або технічні правила — вони сформуються з еталонного проходження.</p><div data-task-steps-list>
+                    <fieldset class="full task-steps-editor" data-task-steps-editor><legend>Пункти завдання</legend><div data-task-steps-list>
                         @for (var i = 0; i < Model.External.Steps.Count; i++) { <div class="task-step-row" data-task-step><span class="step-order">@(i + 1)</span><input class="form-control" name="External.Steps[@i]" value="@Model.External.Steps[i]" required maxlength="2000"><button type="button" class="icon-button" data-step-up title="Вище">↑</button><button type="button" class="icon-button" data-step-down title="Нижче">↓</button><button type="button" class="icon-button danger" data-step-delete title="Видалити">×</button></div> }
                     </div><button type="button" class="btn btn-secondary btn-compact" data-step-add>＋ Додати пункт</button></fieldset>
                     <fieldset class="full" id="comparison-variants" hidden="@(!Model.External.Comparison)">
@@ -77,6 +77,9 @@
                                 <h3 class="full" data-variant-title>Варіант @(i + 2)</h3>
                                 <label>Назва<input name="External.Variants[@i].Name" value="@Model.External.Variants[i].Name" data-field="Name" class="form-control" required maxlength="200"></label>
                                 <label>Посилання<input name="External.Variants[@i].StartUrl" value="@Model.External.Variants[i].StartUrl" data-field="StartUrl" class="form-control" type="url" required maxlength="2048"></label>
+                                <label class="full">Дозволений origin/domain<input name="External.Variants[@i].AllowedOrigin" value="@Model.External.Variants[i].AllowedOrigin" data-field="AllowedOrigin" class="form-control"></label>
+                                <label>Назва завдання<input name="External.Variants[@i].TaskTitle" value="@Model.External.Variants[i].TaskTitle" data-field="TaskTitle" class="form-control" required maxlength="200"></label>
+                                <label>Показ інструкції<select name="External.Variants[@i].InstructionMode" data-field="InstructionMode" class="form-select"><option value="FullTask" selected="@(Model.External.Variants[i].InstructionMode == "FullTask")">Усі пункти</option><option value="StepByStep" selected="@(Model.External.Variants[i].InstructionMode == "StepByStep")">По одному пункту</option></select></label>
                                 <label class="full">Інструкція<textarea name="External.Variants[@i].Instructions" data-field="Instructions" class="form-control" required maxlength="8000">@Model.External.Variants[i].Instructions</textarea></label>
                                 <label class="full">Пункти — кожен з нового рядка<textarea name="External.Variants[@i].StepsText" data-field="StepsText" class="form-control" rows="5" required>@Model.External.Variants[i].StepsText</textarea></label>
                                 <button class="btn btn-secondary" type="button" data-variant-remove>Видалити варіант</button>
@@ -95,7 +98,7 @@
 
             <div id="pilot-experiment-form" class="create-form-panel" hidden>
                 <p class="eyebrow">Hosted A/B</p><h2>Пілот «Конструктор анкет»</h2>
-                <p>Два варіанти одного завдання, counterbalancing, telemetry та Raw NASA‑TLX.</p>
+
                 <form method="post" asp-page-handler="CreateSurveyPilot" asp-route-view="create" class="form-grid">
                     <label>Назва експерименту<input asp-for="SurveyPilot.Title" class="form-control"></label>
                     <label>Відстеження погляду<select asp-for="SurveyPilot.GazePolicy" class="form-select"><option value="Required">Обов’язкове</option><option value="Optional">Необов’язкове</option><option value="Disabled">Вимкнене</option></select></label>

@@ -40,6 +40,7 @@ let overlayDocumentReadyListener: (() => void) | undefined;
 let overlayIntegrityObserver: MutationObserver | undefined;
 let overlayActivity: HTMLElement | undefined;
 let gazePoint: HTMLElement | undefined;
+let developerGazeEnabled = false;
 let overlayGazeStatus: HTMLElement | undefined;
 let semanticClickListener: ((event: Event) => void) | undefined;
 let semanticChangeListener: ((event: Event) => void) | undefined;
@@ -498,6 +499,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
     style.textContent += `.status:empty{display:none}.review-footer button{font-size:12px;white-space:nowrap;padding:5px 7px}[data-result-review]{min-height:120px}.debug{max-height:45px}.debug ol{max-height:18px}.tabs legend{display:none}`;
     style.textContent += `[data-result-review].editing{display:flex;flex-direction:column;overflow:hidden;min-height:120px}.tabs{position:static;flex:none;border-bottom:1px solid #ffffff45!important;gap:0}.tabs button{border:0;border-radius:0;background:transparent!important;color:#cfc6bd;border-bottom:3px solid transparent;padding:7px 12px}.tabs button[aria-selected=true]{color:#f4c95d;border-bottom-color:#f4c95d;background:#ffffff08!important}.tabs button:focus-visible{outline:2px solid #f4c95d;outline-offset:-2px}.result-pane{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}.action-pane{flex:1;min-height:0;overflow:auto}.result-tools{flex:none;margin:5px 0}.result-scroll{flex:1;min-height:0;overflow:auto}.review-footer{position:static;flex:none;margin-top:4px}`;
     const panel = document.createElement("section");
+    panel.classList.toggle("participant-panel", !researcher);
     const collapse = document.createElement("button");
     collapse.className = "collapse"; collapse.textContent = "−";
     const title = document.createElement("strong");
@@ -576,8 +578,21 @@ function installStepOverlay(context: Record<string, unknown>): void {
         panel.addEventListener("pointerenter", () => setReferencePause("panel", true));
         panel.addEventListener("pointerleave", () => setReferencePause("panel", false));
     }
+    if (!researcher) {
+        style.textContent += `.participant-panel{height:65vh;max-height:calc(100vh - 24px);box-sizing:border-box}.participant-panel .overview{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}.participant-panel .instruction{flex:1;max-height:none;min-height:0;overflow:auto;white-space:pre-wrap}.participant-panel .overview:has(.all:not([hidden])) .instruction{flex:0 1 auto;max-height:35%}.participant-panel .all{flex:1;max-height:none;min-height:0;overflow:auto}.participant-panel .actions{order:5;flex:none}.participant-panel .status{order:3;flex:none}.developer-menu{order:4;flex:none;font-size:11px}.developer-menu label{display:block}.developer-menu ol{max-height:65px;overflow:auto;margin:4px 0}`;
+        const developer = document.createElement("details"); developer.className="developer-menu";
+        const summary=document.createElement("summary");summary.textContent="Для розробника";
+        const gazeLabel=document.createElement("label"), eventsLabel=document.createElement("label");
+        const gazeToggle=document.createElement("input"), eventsToggle=document.createElement("input");
+        gazeToggle.type=eventsToggle.type="checkbox";
+        gazeLabel.append(gazeToggle," Показати точку погляду"); eventsLabel.append(eventsToggle," Показати поточні події");
+        overlayActivity!.hidden=true;developerGazeEnabled=false;
+        gazeToggle.onchange=()=>{developerGazeEnabled=gazeToggle.checked;if(!developerGazeEnabled&&gazePoint)gazePoint.style.display="none";};
+        eventsToggle.onchange=()=>{overlayActivity!.hidden=!eventsToggle.checked;};
+        developer.append(summary,gazeLabel,eventsLabel,overlayActivity!);panel.append(developer);
+    }
     shadow.append(style, panel);
-    if (researcher) makePanelMovable(overlayHost, panel, title, active => setReferencePause("panel-resize", active));
+    makePanelMovable(overlayHost, panel, title, active => { if(researcher)setReferencePause("panel-resize", active); });
     mountOverlayForDocumentLifecycle();
 
     const render = (): void => {
@@ -1022,7 +1037,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
     });
     finish.addEventListener("click", () => { void finishReference(finish, status); });
 
-    if (researcher) {
+    {
         gazePoint = document.createElement("div");
         Object.assign(gazePoint.style, { display: "none", position: "fixed", width: "12px", height: "12px",
             margin: "-6px", borderRadius: "50%", background: "#ff4f64", boxShadow: "0 0 0 3px #fff8", pointerEvents: "none" });
@@ -1146,7 +1161,7 @@ function appendOverlayActivity(kind: string): void {
 function updateGazePoint(message: Record<string, unknown>): void {
     if (!gazePoint) return;
     const x = Number(message.x), y = Number(message.y);
-    const visible = message.visible === true && Number.isFinite(x) && Number.isFinite(y);
+    const visible = (referenceMode || developerGazeEnabled) && message.visible === true && Number.isFinite(x) && Number.isFinite(y);
     if (overlayGazeStatus) overlayGazeStatus.textContent = visible ? "Active" : "Unavailable";
     gazePoint.style.display = visible ? "block" : "none";
     if (visible) {

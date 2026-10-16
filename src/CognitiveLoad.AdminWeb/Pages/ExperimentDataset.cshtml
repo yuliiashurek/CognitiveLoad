@@ -5,10 +5,11 @@
     <div class="breadcrumbs"><a href="/">Експерименти</a><span>›</span><a href="/PilotSetup?experimentId=@Model.ExperimentId">Підготовка</a><span>›</span><span>Результати</span></div>
     <header class="page-heading"><div><p class="eyebrow">Дані експерименту</p><h1>Результати та експорт</h1><p>Переглядайте проходження, метрики й оцінки NASA‑TLX в одному місці.</p></div><a class="btn btn-secondary" href="/PilotSetup?experimentId=@Model.ExperimentId">До підготовки</a></header>
     @if (Model.Error is not null) { <div class="notice error">@Model.Error</div> }
+    @if (Model.Population == "Synthetic") { <p class="notice">Штучні тестові дані. Не використовувати для висновків про учасників або навчання показника навантаження.</p> }
     @if (Model.Dataset is { } dataset) {
         <section class="admin-card">
             <form method="get" class="filter-row"><input type="hidden" asp-for="ExperimentId" />
-                <label>Набір <select asp-for="Population"><option value="All">Усі</option><option value="Pilot">Пілотні</option><option value="Main">Основні</option><option value="Normal">Учасники</option><option value="Verification">Контрольні</option></select></label>
+                <label>Набір <select asp-for="Population"><option value="All">Усі реальні</option><option value="Synthetic">Синтетичні (тестові)</option><option value="Pilot">Пілотні</option><option value="Main">Основні</option><option value="Normal">Учасники</option><option value="Verification">Контрольні</option></select></label>
                 <button class="btn btn-secondary">Показати</button>
                 <a class="btn btn-primary" asp-page-handler="Export" asp-route-experimentId="@Model.ExperimentId" asp-route-population="@Model.Population">Завантажити CSV для Excel</a>
             </form>

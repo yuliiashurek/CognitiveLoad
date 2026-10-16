@@ -225,7 +225,7 @@ async function handleExternalMessage(message: unknown, sender: chrome.runtime.Me
 
         case "UPDATE_GAZE_POINT": {
             const state = await readRequiredState();
-            if (state.context.trackingMode === "participant" || state.targetTabId === undefined)
+            if (state.targetTabId === undefined)
                 return { ok: true, visible: false };
             void chrome.tabs.sendMessage(state.targetTabId, {
                 type: "UPDATE_GAZE_POINT", x: request.x, y: request.y, visible: request.visible

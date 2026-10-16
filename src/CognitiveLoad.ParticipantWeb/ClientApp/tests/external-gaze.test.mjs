@@ -9,22 +9,34 @@ const bundle = build({entryPoints:['src/external-gaze.ts'],bundle:true,write:fal
         builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
             export class FrameGazeRuntime { cameraActive=true; async initialize(){ globalThis.calls.push('camera'); if(globalThis.denied)throw Error('denied'); } stop(){this.cameraActive=false;globalThis.calls.push('release');} }
             export class CalibrationController { async run(){globalThis.calls.push('calibration');if(globalThis.calibrationError)throw Error('quality');return {viewportWidth:1000,viewportHeight:800};} }
-            export class HostedGazeAdapter { async prepare(){globalThis.calls.push('prepare');} start(){globalThis.calls.push('start');} async stopFlushSeal(){globalThis.calls.push('seal');} }
+            export class HostedGazeAdapter { constructor(a,b,c,d,e,callbacks){globalThis.sampleCallback=callbacks.onSample;} async prepare(){globalThis.calls.push('prepare');} start(){globalThis.calls.push('start');} async stopFlushSeal(){globalThis.calls.push('seal');} }
             export function calibrationFailureMessage(){return "specific calibration failure";}
+            export function projectToScreen(point){return point;}
             export class FetchHostedTransport {}
         `,loader:'js'}));
     }
 }]}).then(result=>result.outputFiles[0].text);
 async function fixture(denied=false,calibrationError=false) {
-    const elements=new Map(); const calls=[];
-    const context=vm.createContext({calls,denied,calibrationError,console:{error(){}},performance:{now:()=>1000},Event:class {},
+    const elements=new Map(); const calls=[], events=[];
+    const context=vm.createContext({calls,denied,calibrationError,console:{error(){}},performance:{now:()=>1000},Event:class {},CustomEvent:class {constructor(type,options){this.type=type;this.detail=options.detail;}},
         document:{getElementById(id){if(!elements.has(id))elements.set(id,{hidden:false,disabled:false});return elements.get(id);}},
-        window:{addEventListener(){},dispatchEvent(){}}});
+        window:{addEventListener(){},dispatchEvent(event){events.push(event);}}});
     vm.runInContext(await bundle,context);
-    return {api:context.window.cognitiveLoadExternalGaze,elements,calls};
+    return {api:context.window.cognitiveLoadExternalGaze,elements,calls,events,context};
 }
 const execution={executionId:'execution',tasks:[{executionId:'task',status:1}]};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('debug point is relayed directly from a camera sample and hidden on stop',async()=>{
+    const {api,elements,events,context}=await fixture();
+    api.configure({},execution,'Required','');await tick();
+    elements.get('external-calibrate').onclick();await tick();await api.prepare();
+    api.measurement({active:true,width:1000,height:800});
+    context.sampleCallback({}, {x:.3,y:.6}, 1);
+    assert.equal(events.at(-1).type,'external-gaze-point');
+    assert.deepEqual(JSON.parse(JSON.stringify(events.at(-1).detail)),{x:.3,y:.6,visible:true});
+    await api.stop();assert.equal(events.at(-1).detail.visible,false);
+});
 test('required camera is requested immediately; task cannot start before web calibration',async()=>{
     const {api,calls,elements}=await fixture();
     api.configure({sessionId:'session'},execution,'Required','https://localhost');await tick();

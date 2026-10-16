@@ -31,6 +31,8 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
                 && (population != DatasetPopulation.Normal || !s.IsVerification)
                 && (population != DatasetPopulation.Verification || s.IsVerification))
             .ToListAsync(ct);
+        var syntheticIds = await db.Participants.AsNoTracking().Where(p => p.AnonymousCode.StartsWith("P-SYNTH")).Select(p => p.Id).ToListAsync(ct);
+        sessionRows = sessionRows.Where(s => population == DatasetPopulation.Synthetic ? syntheticIds.Contains(s.ParticipantId) : !syntheticIds.Contains(s.ParticipantId)).ToList();
         var sessionIds = sessionRows.Select(x => x.Id).ToArray();
         var participantIds = sessionRows.Select(x => x.ParticipantId).ToArray();
         var participants = await db.Participants.AsNoTracking().Where(x => participantIds.Contains(x.Id))
@@ -173,8 +175,11 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
             ordered.Count(x => x.AssessmentVersion is not null), ordered);
     }
 
-    public async Task<byte[]> ExportCsvAsync(Guid experimentId, DatasetPopulation population, CancellationToken ct) =>
-        ExperimentDatasetCsv.Write((await GetAsync(experimentId, population, ct)).Rows);
+    public async Task<byte[]> ExportCsvAsync(Guid experimentId, DatasetPopulation population, CancellationToken ct, Guid[]? executionIds = null)
+    {
+        var rows = (await GetAsync(experimentId, population, ct)).Rows;
+        return ExperimentDatasetCsv.Write(executionIds is {Length: > 0} ? rows.Where(x => executionIds.Contains(x.SessionTaskExecutionId)).ToArray() : rows);
+    }
 
     private static string? ReadSeverity(string payload)
     {
@@ -218,7 +223,7 @@ public static class ExperimentDatasetCsv
     private static readonly string[] Columns =
     [
         nameof(ExperimentDatasetRow.ParticipantId), nameof(ExperimentDatasetRow.AnonymousCode), nameof(ExperimentDatasetRow.SessionId),
-        nameof(ExperimentDatasetRow.IsVerification),
+        nameof(ExperimentDatasetRow.IsVerification), nameof(ExperimentDatasetRow.IsSynthetic),
         nameof(ExperimentDatasetRow.SessionTaskExecutionId), nameof(ExperimentDatasetRow.ExperimentId),
         nameof(ExperimentDatasetRow.ExperimentInterfaceId), nameof(ExperimentDatasetRow.InterfaceCondition),
         nameof(ExperimentDatasetRow.ExperimentTaskId), nameof(ExperimentDatasetRow.TaskKey),

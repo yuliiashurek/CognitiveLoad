@@ -24,3 +24,8 @@
 .overview-panel-body .audience-section { padding: 1rem 0; border-top: 1px solid var(--border-color, #e7ded5); }
 .overview-panel-body .page-heading { gap: 1rem; flex-wrap: wrap; }
 .overview-panel-body .page-heading h3 { margin: .25rem 0; }
+.interface-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid #ded8d3;margin:16px 0}
+.interface-tabs button{border:0;border-radius:8px 8px 0 0;padding:10px 16px;background:#eee9e4;white-space:nowrap}
+.interface-tabs button[aria-selected=true]{background:#fff;border-bottom:3px solid #a4512c;font-weight:600}
+.interface-settings[hidden]{display:none!important}
+.interface-settings{padding:16px 0}

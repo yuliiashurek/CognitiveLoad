@@ -9,13 +9,14 @@ public sealed class ExperimentDatasetModel(IHttpClientFactory clients) : PageMod
 {
     [BindProperty(SupportsGet = true)] public Guid ExperimentId { get; set; }
     [BindProperty(SupportsGet = true)] public string Population { get; set; } = "All";
+    [BindProperty(SupportsGet = true)] public Guid[] ExecutionIds { get; set; } = [];
     public ExperimentDatasetPreview? Dataset { get; private set; }
     public string? Error { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
         if (ExperimentId == Guid.Empty) { Error = "Оберіть Experiment."; return; }
-        if (Population is not ("All" or "Pilot" or "Main" or "Normal" or "Verification")) { Error = "Невідомий фільтр."; return; }
+        if (Population is not ("All" or "Pilot" or "Main" or "Normal" or "Verification" or "Synthetic")) { Error = "Невідомий фільтр."; return; }
         using var response = await clients.CreateClient("CognitiveLoadApi").GetAsync(
             $"api/admin/experiments/{ExperimentId:D}/dataset?population={Population}", ct);
         if (response.IsSuccessStatusCode)
@@ -25,9 +26,9 @@ public sealed class ExperimentDatasetModel(IHttpClientFactory clients) : PageMod
 
     public async Task<IActionResult> OnGetExportAsync(CancellationToken ct)
     {
-        if (ExperimentId == Guid.Empty || Population is not ("All" or "Pilot" or "Main" or "Normal" or "Verification")) return BadRequest();
+        if (ExperimentId == Guid.Empty || Population is not ("All" or "Pilot" or "Main" or "Normal" or "Verification" or "Synthetic")) return BadRequest();
         using var response = await clients.CreateClient("CognitiveLoadApi").GetAsync(
-            $"api/admin/experiments/{ExperimentId:D}/dataset/csv?population={Population}", ct);
+            $"api/admin/experiments/{ExperimentId:D}/dataset/csv?population={Population}{string.Concat(ExecutionIds.Distinct().Select(id => $"&executionIds={id:D}"))}", ct);
         if (!response.IsSuccessStatusCode) return StatusCode((int)response.StatusCode);
         return File(await response.Content.ReadAsByteArrayAsync(ct), "text/csv; charset=utf-8",
             $"experiment-{ExperimentId:D}-dataset.csv");

@@ -2,6 +2,7 @@ namespace CognitiveLoad.Contracts;
 
 public sealed class ExperimentDatasetRow
 {
+    public bool IsSynthetic => AnonymousCode?.StartsWith("P-SYNTH", StringComparison.Ordinal) == true;
     public Guid ParticipantId { get; init; }
     public Guid SessionId { get; init; }
     public bool IsVerification { get; init; }

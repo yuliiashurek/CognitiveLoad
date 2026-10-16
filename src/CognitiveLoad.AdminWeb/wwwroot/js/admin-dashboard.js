@@ -150,3 +150,11 @@
         reindex();
     }
 })();
+
+document.querySelector('[data-select-all-executions]')?.addEventListener('change', event => {
+    for (const box of document.querySelectorAll('[data-export-execution]')) box.checked = event.target.checked;
+});
+for (const box of document.querySelectorAll('[data-export-execution]')) {
+    box.addEventListener('click', event => event.stopPropagation());
+    box.addEventListener('keydown', event => event.stopPropagation());
+}
