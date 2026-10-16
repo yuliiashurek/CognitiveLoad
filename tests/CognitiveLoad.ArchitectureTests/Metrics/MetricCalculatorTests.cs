@@ -194,12 +194,9 @@ public sealed class MetricCalculatorTests
     [Fact]
     public void Focus_loss_without_restore_closes_at_task_end_and_interrupts_gaze_dwell()
     {
-        var gaze = new[]
-        {
-            new GazeMetricSample(Start, true, true, .2, .2),
-            new GazeMetricSample(Start.AddSeconds(1), true, true, .2, .2),
-            new GazeMetricSample(Start.AddSeconds(3), true, true, .2, .2)
-        };
+        var gaze = new List<GazeMetricSample>();
+        AddDwell(gaze, Start, 1, .2, .2);
+        gaze.Add(new(Start.AddSeconds(3), true, true, .2, .2));
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(4), true, false,
             new(1, 1, 3000, false, GazeMinimumStableDurationMs: 0),
             [new(Start.AddSeconds(2), "focus-lost")], [], gaze));
@@ -298,7 +295,7 @@ public sealed class MetricCalculatorTests
     {
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(1), true, false,
             new(1, 1, 3000, false, GazeMinimumStableDurationMs: 0), [], [],
-            [new(Start, true, true, x, y), new(Start.AddSeconds(1), true, true, x, y)]));
+            [new(Start, true, true, x, y), new(Start.AddMilliseconds(100), true, true, x, y)]));
 
         Assert.Equal(quadrant, Assert.Single(result.GazeDwellIntervals).Quadrant);
     }
@@ -334,15 +331,16 @@ public sealed class MetricCalculatorTests
     }
 
     [Fact]
-    public void Pointer_path_uses_client_coordinates_even_when_scroll_and_viewport_change_events_exist()
+    public void Pointer_path_breaks_at_viewport_change()
     {
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(2), true, false,
             new(1, .5, 3000, false),
             [new(Start.AddMilliseconds(500), "scroll"), new(Start.AddMilliseconds(750), "viewport-change")],
             [Mouse(Start, 0, 0, 0, 0), Mouse(Start.AddSeconds(1), 3, 4, .3, .4)], []));
 
-        Assert.Equal(5, result.ActualMousePathLength);
-        Assert.Equal(0, result.RelativeMousePathLength);
+        Assert.Equal(0, result.ActualMousePathLength);
+        Assert.True(result.QualityFlags.HasFlag(MetricQualityFlag.DiscontinuousMouseData));
+        Assert.Null(result.RelativeMousePathLength);
     }
 
     [Theory]
@@ -495,7 +493,7 @@ public sealed class MetricCalculatorTests
             new(1, 1, 3000, false),
             [new(Start, "meaningful-interaction"), new(Start.AddMilliseconds(1), "error", ErrorSeverity: ErrorSeverity.Major)], [], []));
         var failed = _calculator.Calculate(new(Start, Start.AddSeconds(1), false, false,
-            new(1, 1, 3000, false), [new(Start, "meaningful-interaction")], [], []));
+            new(1, 1, 3000, false), [new(Start, "meaningful-interaction")], [], [], IncorrectResult: true));
 
         Assert.True(recovered.TaskSuccess);
         Assert.Equal(2, recovered.WeightedErrorSum);
@@ -512,7 +510,7 @@ public sealed class MetricCalculatorTests
             CognitiveLoad.Application.HostedInterfaces.SurveyReferenceProtocol.ExpectedFinalState,
             "{\"title\":\"Оцінка сервісу\"}"));
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(1), false, false,
-            new(1, 1, 3000, false), [new(Start, "meaningful-interaction")], [], []));
+            new(1, 1, 3000, false), [new(Start, "meaningful-interaction")], [], [], IncorrectResult: true));
 
         Assert.False(result.TaskSuccess);
         Assert.Equal(1, result.DerivedCriticalErrorCount);
@@ -522,13 +520,9 @@ public sealed class MetricCalculatorTests
     [Fact]
     public void Stable_q1_to_q2_transition_creates_two_dwell_intervals()
     {
-        var gaze = new[]
-        {
-            new GazeMetricSample(Start, true, true, .2, .2),
-            new GazeMetricSample(Start.AddSeconds(1), true, true, .2, .2),
-            new GazeMetricSample(Start.AddSeconds(2), true, true, .8, .2),
-            new GazeMetricSample(Start.AddSeconds(3), true, true, .8, .2)
-        };
+        var gaze = new List<GazeMetricSample>();
+        AddDwell(gaze, Start, 1, .2, .2);
+        AddDwell(gaze, Start.AddMilliseconds(1100), 1, .8, .2);
         var result = _calculator.Calculate(new(Start, Start.AddSeconds(3), true, false,
             new(1, 1, 3000, false, GazeMinimumStableDurationMs: 0), [], [], gaze));
 
@@ -547,7 +541,7 @@ public sealed class MetricCalculatorTests
 
     private static void AddDwell(List<GazeMetricSample> values, DateTimeOffset start, int seconds, double x, double y)
     {
-        for (var i = 0; i <= seconds; i++) values.Add(new(start.AddSeconds(i), true, true, x, y));
+        for (var i = 0; i <= seconds * 10; i++) values.Add(new(start.AddMilliseconds(i * 100), true, true, x, y));
     }
 
     private static MouseMetricSample Mouse(DateTimeOffset timestamp, double x, double y,

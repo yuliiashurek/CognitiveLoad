@@ -7,16 +7,17 @@ const bundle = build({entryPoints:['src/external-gaze.ts'],bundle:true,write:fal
     name:'gaze-fixture',setup(builder) {
         builder.onResolve({filter:/browser-gaze-core|gaze-calibration|gaze-adapter|hosted-api/}, args=>({path:args.path,namespace:'fixture'}));
         builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
-            export class BrowserGazeRuntime { cameraActive=true; async initialize(){ globalThis.calls.push('camera'); if(globalThis.denied)throw Error('denied'); } stop(){this.cameraActive=false;globalThis.calls.push('release');} }
-            export class CalibrationController { async run(){globalThis.calls.push('calibration');return {viewportWidth:1000,viewportHeight:800};} }
+            export class FrameGazeRuntime { cameraActive=true; async initialize(){ globalThis.calls.push('camera'); if(globalThis.denied)throw Error('denied'); } stop(){this.cameraActive=false;globalThis.calls.push('release');} }
+            export class CalibrationController { async run(){globalThis.calls.push('calibration');if(globalThis.calibrationError)throw Error('quality');return {viewportWidth:1000,viewportHeight:800};} }
             export class HostedGazeAdapter { async prepare(){globalThis.calls.push('prepare');} start(){globalThis.calls.push('start');} async stopFlushSeal(){globalThis.calls.push('seal');} }
+            export function calibrationFailureMessage(){return "specific calibration failure";}
             export class FetchHostedTransport {}
         `,loader:'js'}));
     }
 }]}).then(result=>result.outputFiles[0].text);
-async function fixture(denied=false) {
+async function fixture(denied=false,calibrationError=false) {
     const elements=new Map(); const calls=[];
-    const context=vm.createContext({calls,denied,performance:{now:()=>1000},Event:class {},
+    const context=vm.createContext({calls,denied,calibrationError,console:{error(){}},performance:{now:()=>1000},Event:class {},
         document:{getElementById(id){if(!elements.has(id))elements.set(id,{hidden:false,disabled:false});return elements.get(id);}},
         window:{addEventListener(){},dispatchEvent(){}}});
     vm.runInContext(await bundle,context);
@@ -42,4 +43,13 @@ test('denied required camera blocks; optional camera can be skipped; disabled do
     assert.equal(optional.calls.includes('prepare'),false);
     const disabled=await fixture();disabled.api.configure({},execution,'Disabled','');await tick();
     assert.deepEqual(disabled.calls,[]);assert.equal(disabled.api.ready(),true);
+});
+
+test('failed calibration keeps required flow blocked and displays the specific reason',async()=>{
+    const {api,elements}=await fixture(false,true);
+    api.configure({},execution,'Required','');await tick();
+    elements.get('external-calibrate').onclick();await tick();
+    assert.equal(api.ready(),false);await assert.rejects(api.prepare());
+    assert.equal(elements.get('external-camera-status').textContent,'specific calibration failure');
+    assert.equal(elements.get('external-calibrate').disabled,false);
 });

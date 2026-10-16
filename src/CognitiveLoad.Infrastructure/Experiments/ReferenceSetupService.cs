@@ -50,7 +50,6 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             .OrderBy(x => x.SequenceNumber).ToListAsync(ct);
         var success = new Dictionary<Guid, string>();
         var failures = new Dictionary<Guid, int>();
-        var unconfirmed = new HashSet<Guid>();
         foreach (var telemetryEvent in events.Where(x => x.EventType is "state-changed" or "error"))
         {
             try
@@ -61,9 +60,8 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
                 var kind = JsonText(root, "kind");
                 if (kind == "participant-step-completed")
                     success[stepId] = root.TryGetProperty("semanticActions", out var actions) ? actions.GetRawText() : "[]";
-                else if (kind == "failed-completion-attempt")
+                else if (kind is "failed-completion-attempt" or "verification-unconfirmed")
                     failures[stepId] = failures.GetValueOrDefault(stepId) + 1;
-                else if (kind == "verification-unconfirmed") unconfirmed.Add(stepId);
             }
             catch (JsonException) { }
         }
@@ -76,8 +74,12 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             var closest = referencePaths.Select(path => new { Path = path, Score = SemanticPathSimilarity(actualJson, path.SemanticActionsJson) })
                 .OrderByDescending(x => x.Score).FirstOrDefault();
             var failedAttempts = failures.GetValueOrDefault(step.Id);
-            var unknown = !succeeded && unconfirmed.Contains(step.Id);
-            var severity = unknown ? 0 : !succeeded && step.IsRequired ? 3 : failedAttempts > 0 ? 2 : 0;
+            var unknown = !succeeded && failedAttempts == 0;
+            // Failure to observe completion is not proof of a critical participant error.
+            var severity = events.Where(e => e.EventType == "error" && JsonText(e.Payload, "stepId") == step.Id.ToString())
+                .Select(e => JsonText(e.Payload, "severity") switch { "Critical" => 3, "Major" => 2, "Minor" => 1, _ => 0 })
+                .DefaultIfEmpty(0).Max();
+            severity = Math.Max(severity, failedAttempts >= 3 ? 2 : failedAttempts > 0 ? 1 : 0);
             db.SessionTaskStepResults.Add(SessionTaskStepResult.Create(sessionTaskExecutionId, step.Id,
                 succeeded ? StepOutcomeStatus.Succeeded : unknown ? StepOutcomeStatus.Pending : StepOutcomeStatus.Failed,
                 closest?.Path.Id, closest?.Score, failedAttempts, severity, actualJson, clock.GetUtcNow()));
@@ -124,8 +126,21 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
         var events = await db.Set<CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent>().AsNoTracking()
             .Where(x => x.SessionTaskExecutionId == sessionTaskExecutionId)
             .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
+        // One reviewed route per step forms the numerical baseline. Alternative recordings
+        // remain available for outcome recognition, but must not inflate reference actions/path.
+        var stepIds = await db.ExperimentTaskSteps.Where(x => x.ExperimentTaskId == taskId).Select(x => x.Id).ToArrayAsync(ct);
+        var checkpoints = events.Where(x => x.EventType == "state-changed").Select(x => {
+            using var doc = JsonDocument.Parse(x.Payload); var root = doc.RootElement;
+            if (JsonText(root, "kind") != "reference-step-checkpoint" || !Guid.TryParse(JsonText(root, "stepId"), out var stepId)
+                || !stepIds.Contains(stepId) || !root.TryGetProperty("semanticActions", out var semantic)) return null;
+            var ended = DateTimeOffset.TryParse(JsonText(root, "resultObservedAt"), out var at) ? at : x.ClientWallClockAt;
+            var actions = semantic.EnumerateArray().Select(action => JsonText(action, "action") ?? "configured-action").ToArray();
+            return new { StepId = stepId, Ended = ended, Started = ended.AddMilliseconds(-JsonNumber(root, "durationMs")), Actions = actions };
+        }).Where(x => x is not null).Select(x => x!).GroupBy(x => x.StepId)
+            .Select(group => group.OrderBy(x => x.Actions.Length).ThenBy(x => x.Ended).First()).ToArray();
         var actions = events.Where(x => x.EventType == "meaningful-interaction")
             .Select(x => JsonText(x.Payload, "action") ?? "configured-action").ToArray();
+        if (checkpoints.Length > 0) actions = checkpoints.OrderBy(x => x.Started).SelectMany(x => x.Actions).ToArray();
         if (actions.Length == 0)
             actions = ExternalReferenceActions.LegacyClicks(events).Select(_ => "control-click").ToArray();
         if (actions.Length == 0)
@@ -134,15 +149,24 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             .Select(x => JsonText(x.Payload, x.EventType == "state-changed" ? "logicalStateId" : "pageKey"))
             .Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
         if (navigation.Length == 0) navigation = ["external-task"];
-        var pointerEvents = events.Where(x => x.EventType == "pointer").Select(x =>
+        var interruptions = events.Where(e => e.EventType is "focus-lost" or "pointer-leave" or "document-stop" or "viewport-change").ToArray();
+        DateTimeOffset? previousPointerAt = null;
+        Guid? previousDocument = null;
+        var pointerEvents = events.Where(x => x.EventType == "pointer"
+            && (checkpoints.Length == 0 || checkpoints.Any(c => x.ClientWallClockAt >= c.Started && x.ClientWallClockAt <= c.Ended))).Select(x =>
         {
             using var document = JsonDocument.Parse(x.Payload);
             var root = document.RootElement;
+            var interrupted = previousPointerAt.HasValue && (previousDocument != x.DocumentInstanceId
+                || (checkpoints.Length > 0 && !checkpoints.Any(c => previousPointerAt.Value >= c.Started && x.ClientWallClockAt <= c.Ended))
+                || interruptions.Any(e => e.ClientWallClockAt > previousPointerAt.Value && e.ClientWallClockAt <= x.ClientWallClockAt
+                    && e.EventType is "focus-lost" or "pointer-leave" or "document-stop" or "viewport-change"));
+            previousPointerAt = x.ClientWallClockAt; previousDocument = x.DocumentInstanceId;
             return new ReferenceMousePoint(JsonNumber(root, "clientX"), JsonNumber(root, "clientY"),
                 JsonNumber(root, "normalizedX"), JsonNumber(root, "normalizedY"),
                 JsonNumber(root, "viewportWidth"), JsonNumber(root, "viewportHeight"),
                 JsonNumber(root, "devicePixelRatio", 1),
-                (x.ClientWallClockAt - events[0].ClientWallClockAt).TotalMilliseconds);
+                (x.ClientWallClockAt - events[0].ClientWallClockAt).TotalMilliseconds, interrupted);
         }).ToArray();
         var view = await RecordAsync(taskId, new RecordReferenceCommand(
             execution.FinalStateJson ?? "{\"completed\":true}", actions, navigation, pointerEvents), ct);
@@ -216,6 +240,9 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             var current = command.MouseTrajectory[i];
             if (current.OffsetMs < previous.OffsetMs)
                 throw new DomainRuleViolationException("Reference mouse timestamps must be monotonic.");
+            if (current.BreakBefore || current.OffsetMs - previous.OffsetMs > 2000
+                || current.ViewportWidth != previous.ViewportWidth || current.ViewportHeight != previous.ViewportHeight
+                || current.DevicePixelRatio != previous.DevicePixelRatio) continue;
             rawDistance += Math.Sqrt(Math.Pow(current.X - previous.X, 2) + Math.Pow(current.Y - previous.Y, 2));
             normalizedDistance += Math.Sqrt(Math.Pow(current.NormalizedX - previous.NormalizedX, 2)
                 + Math.Pow(current.NormalizedY - previous.NormalizedY, 2));
@@ -259,7 +286,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             var required = await db.ExperimentTaskSteps.Where(x => x.ExperimentTaskId == taskId)
                 .Select(x => x.Id).ToArrayAsync(ct);
             if (required.Any(id => !stepIds.Contains(id) || !proposed.Any(x => x.ExperimentTaskStepId == id
-                    && ExternalResultRules.IsUsable(x.RuleJson))))
+                    && ExternalResultRules.IsReviewed(x.RuleJson))))
                 throw new DomainRuleViolationException("Кожен пункт потребує записаного шляху та перевіреної умови результату. Старі або неповні знімки потрібно записати повторно.");
         }
         reference.Confirm(clock.GetUtcNow());
@@ -365,7 +392,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
     private static string ArtifactVersion(ExperimentInterface definition) =>
         SurveyReferenceProtocol.IsSurvey(definition.HostedTemplateKey)
             ? SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel)
-            : definition.VersionLabel;
+            : definition.VersionLabel + "|measurement-2";
 
     private static string? JsonText(string json, string property)
     {

@@ -32,6 +32,7 @@ const observedAttributes = [
 
 export class BrowserTracker {
     private readonly elementIdentity = new ElementIdentity();
+    private readonly activitySampler = new IntervalSampler(250);
     private readonly pointerSampler: IntervalSampler;
     private readonly navigationCheckIntervalMilliseconds: number;
     private readonly snapshotScheduler: SnapshotScheduler;
@@ -82,7 +83,7 @@ export class BrowserTracker {
         this.active = true;
         this.installObservers();
         this.publish("document-start", {
-            ...pagePayload(this.currentPage),
+            ...pagePayload(this.currentPage), kind: "measurement-2",
             viewportWidth: window.innerWidth,
             viewportHeight: window.innerHeight,
             readyState: document.readyState
@@ -93,6 +94,9 @@ export class BrowserTracker {
         if (!this.active) return;
         this.active = false;
         document.removeEventListener("DOMContentLoaded", this.onDocumentReady);
+        this.interactionRoot.removeEventListener("input", this.onInputActivity, { capture: true });
+        this.interactionRoot.removeEventListener("keydown", this.onInputActivity, { capture: true });
+        this.interactionRoot.removeEventListener("pointerleave", this.onPointerLeave, { capture: true });
         this.interactionRoot.removeEventListener("click", this.onClick as EventListener, { capture: true });
         document.removeEventListener("scroll", this.onScroll);
         this.interactionRoot.removeEventListener("pointermove", this.onPointerMove as EventListener);
@@ -117,6 +121,9 @@ export class BrowserTracker {
             this.onDocumentReady();
         }
 
+        this.interactionRoot.addEventListener("input", this.onInputActivity, { capture: true });
+        this.interactionRoot.addEventListener("keydown", this.onInputActivity, { capture: true });
+        this.interactionRoot.addEventListener("pointerleave", this.onPointerLeave, { capture: true });
         this.interactionRoot.addEventListener("click", this.onClick as EventListener, { capture: true });
         document.addEventListener("scroll", this.onScroll, { passive: true });
         this.interactionRoot.addEventListener("pointermove", this.onPointerMove as EventListener, { passive: true });
@@ -161,6 +168,16 @@ export class BrowserTracker {
             viewportHeight: window.innerHeight
         });
         this.scheduleSnapshot(this.initialSnapshotTrigger, true);
+    };
+
+    private readonly onInputActivity = (event: Event): void => {
+        if (event.composedPath().some(item => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
+        if (this.activitySampler.shouldSample(performance.now()))
+            this.publish("input-activity", { ...pagePayload(this.currentPage), kind: "input" });
+    };
+    private readonly onPointerLeave = (event: Event): void => {
+        if (event.target === this.interactionRoot || event.target === document.documentElement)
+            this.publish("pointer-leave", pagePayload(this.currentPage));
     };
 
     private readonly onClick = (event: MouseEvent): void => {
@@ -214,6 +231,7 @@ export class BrowserTracker {
     };
 
     private readonly onPointerMove = (event: PointerEvent): void => {
+        if (event.composedPath().some(item => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
         if (!this.pointerSampler.shouldSample(performance.now())) return;
         const viewportWidth = window.innerWidth;
         const viewportHeight = window.innerHeight;

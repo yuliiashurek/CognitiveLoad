@@ -1,6 +1,6 @@
 import type { BrowserCalibration } from "./gaze-adapter";
 
-const STORAGE_KEY = "cognitive-load.session-calibration.v1";
+const STORAGE_KEY = "cognitive-load.session-calibration.v2";
 
 interface StoredSessionCalibration {
     sessionId: string;
@@ -23,11 +23,11 @@ export function canReuseCalibration(
     const heightChange = Math.abs(calibration.viewportHeight - viewport.height) / Math.max(1, calibration.viewportHeight);
     return typeof calibration.id === "string"
         && typeof calibration.clientCreatedAt === "string"
-        // Calibration is collected in fullscreen, while tasks run below browser chrome.
-        // Reject a different display/orientation, but tolerate that expected viewport-height change.
-        && widthChange <= .1
-        && heightChange <= .3
+        // Calibration and measurement must use the same viewport geometry.
+        && widthChange <= .02
+        && heightChange <= .02
         && calibration.devicePixelRatio === viewport.devicePixelRatio
+        && calibration.quality?.schemaVersion === 2
         && Array.isArray(calibration.model?.xCoefficients)
         && Array.isArray(calibration.model?.yCoefficients);
 }

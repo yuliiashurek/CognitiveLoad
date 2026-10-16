@@ -211,3 +211,36 @@ export function evaluateAutomaticJson(json: string | null | undefined, origin: s
         return results.find(r => r.outcome === "matched") ?? results.sort((a, b) => b.score - a.score)[0];
     } catch { return null; }
 }
+
+// A reviewed action must identify one available control in its current page context.
+export async function verifiedActivationFingerprint(target: Element): Promise<string | null> {
+    const native="button,a[href],input[type=button],input[type=submit],input[type=reset],[role=button],[role=link],[role=tab],[role=menuitem]";
+    const selector=native+",[onclick],[tabindex],[title],[aria-label]";
+    const control=(el:Element)=>el.matches(native) || el.hasAttribute("onclick")
+        || (el.hasAttribute("tabindex") && Number(el.getAttribute("tabindex"))>=0)
+        || getComputedStyle(el).cursor==="pointer";
+    const label=(el:Element)=>(el.getAttribute("aria-label") || el.getAttribute("title")
+        || (el instanceof HTMLInputElement ? el.value : el.textContent) || "").replace(/\s+/g," ").trim();
+    const context=(el:Element):string => {
+        const parts:string[]=[];
+        for(let p=el.parentElement;p && p.tagName!=="BODY";p=p.parentElement){
+            const name=p.getAttribute("aria-label") || p.getAttribute("title")
+                || p.getAttribute("aria-labelledby")?.split(/\s+/).map(id=>document.getElementById(id)?.textContent || "").join(" ");
+            if(name) parts.push(name);
+            if(p.matches("dialog,[role=dialog],section,[role=tabpanel]")) {
+                const heading=p.querySelector("h1,h2,h3,[role=heading]");
+                if(heading) parts.push(heading.textContent || "");
+            }
+        }
+        return JSON.stringify(parts);
+    };
+    const available=(el:Element)=>control(el) && !el.closest("[data-cognitive-load-overlay],[inert],[aria-hidden=true]")
+        && !el.matches(":disabled,[aria-disabled=true]") && el.getBoundingClientRect().width>0
+        && el.getBoundingClientRect().height>0 && getComputedStyle(el).visibility==="visible";
+    if(!target.matches(selector) || !available(target) || !label(target)) return null;
+    const descriptor=(el:Element)=>JSON.stringify([el.tagName,el.getAttribute("role"),label(el),context(el)]);
+    const identity=descriptor(target);
+    if(Array.from(document.querySelectorAll(selector)).filter(el=>available(el)&&descriptor(el)===identity).length!==1) return null;
+    const page=location.pathname.replace(/\(S\([^/)]*\)\)/gi,"(session)").replace(/;jsessionid=[^/;]*/gi,";jsessionid=session");
+    return featureHash(`verified-activation|${location.origin}|${page}|${identity}`);
+}

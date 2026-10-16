@@ -14,50 +14,6 @@
     preprocessingVersion: "expanded-square-1.20-rgb-imagenet-nchw-448-v1",
     inputSize: 448
   };
-  var FACE_MODEL = {
-    id: "opencv-yunet-2023mar",
-    sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
-    // The OpenCV wrapper reshapes this graph to 320x320. Direct ORT execution
-    // must use the artifact's fixed 640x640 input dimensions.
-    inputSize: 640
-  };
-
-  // ../../../browser-gaze-core/src/preprocessing.ts
-  var MEAN = [0.485, 0.456, 0.406];
-  var STD = [0.229, 0.224, 0.225];
-  function expandedSquare(face, imageWidth, imageHeight) {
-    const side = Math.ceil(Math.max(face.width, face.height) * 1.2);
-    const centerX = Math.trunc(face.x + face.width / 2);
-    const centerY = Math.trunc(face.y + face.height / 2);
-    const left = Math.max(0, centerX - Math.trunc(side / 2));
-    const top = Math.max(0, centerY - Math.trunc(side / 2));
-    const right = Math.min(imageWidth, centerX - Math.trunc(side / 2) + side);
-    const bottom = Math.min(imageHeight, centerY - Math.trunc(side / 2) + side);
-    return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
-  }
-  function rgbaToImageNetNchw(rgba, width, height) {
-    const plane = width * height;
-    const output = new Float32Array(plane * 3);
-    for (let pixel = 0; pixel < plane; pixel++) {
-      const source = pixel * 4;
-      output[pixel] = (rgba[source] / 255 - MEAN[0]) / STD[0];
-      output[plane + pixel] = (rgba[source + 1] / 255 - MEAN[1]) / STD[1];
-      output[2 * plane + pixel] = (rgba[source + 2] / 255 - MEAN[2]) / STD[2];
-    }
-    return output;
-  }
-  function decodeAngle(logits) {
-    if (logits.length !== 90) throw new Error(`Expected 90 gaze logits, found ${logits.length}.`);
-    const max = Math.max(...logits);
-    let sum = 0;
-    let weighted = 0;
-    for (let index = 0; index < logits.length; index++) {
-      const probability = Math.exp(logits[index] - max);
-      sum += probability;
-      weighted += probability * index;
-    }
-    return (weighted / sum * 4 - 180) * Math.PI / 180;
-  }
 
   // ../../../browser-gaze-core/src/calibration.ts
   var AFFINE_ORDER = ["1", "yaw", "pitch"];
@@ -75,17 +31,17 @@
   }
   function predict(model, yaw, pitch) {
     const row = features(yaw, pitch, model.modelType === "polynomial2-v1");
-    const x = clamp(dot(row, model.xCoefficients));
-    const y = clamp(dot(row, model.yCoefficients));
+    const x = dot(row, model.xCoefficients);
+    const y = dot(row, model.yCoefficients);
     return {
       x,
       y,
-      zone2x2: `${Math.min(1, Math.floor(x * 2))}:${Math.min(1, Math.floor(y * 2))}`,
-      zone3x3: `${Math.min(2, Math.floor(x * 3))}:${Math.min(2, Math.floor(y * 3))}`
+      zone2x2: `${Math.min(1, Math.floor(clamp(x) * 2))}:${Math.min(1, Math.floor(clamp(y) * 2))}`,
+      zone3x3: `${Math.min(2, Math.floor(clamp(x) * 3))}:${Math.min(2, Math.floor(clamp(y) * 3))}`
     };
   }
   function evaluatePoint(samples) {
-    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null);
+    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
     const yaw = valid.map((value) => value.yawRadians);
     const pitch = valid.map((value) => value.pitchRadians);
     const yawStandardDeviation = standardDeviation(yaw);
@@ -102,7 +58,7 @@
     return { accepted: reasons.length === 0, validCount: valid.length, validFraction, meanConfidence, medianConfidence, yawStandardDeviation, pitchStandardDeviation, reasons };
   }
   function aggregatePoint(targetX, targetY, samples) {
-    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null);
+    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
     return { targetX, targetY, yawRadians: median(valid.map((value) => value.yawRadians)), pitchRadians: median(valid.map((value) => value.pitchRadians)) };
   }
   function validationError(model, observations) {
@@ -110,6 +66,7 @@
       const point = predict(model, value.yawRadians, value.pitchRadians);
       return Math.hypot(point.x - value.targetX, point.y - value.targetY);
     }).sort((a, b) => a - b);
+    if (!errors.length || errors.some((x) => !Number.isFinite(x))) return { mean: Infinity, median: Infinity, p95: Infinity };
     return { mean: errors.reduce((a, b) => a + b, 0) / Math.max(1, errors.length), median: median(errors), p95: errors[Math.min(errors.length - 1, Math.floor(errors.length * 0.95))] ?? Infinity };
   }
   function features(yaw, pitch, polynomial) {
@@ -156,6 +113,26 @@
       }
     }
     return right;
+  }
+  function acceptsValidation(metrics, points) {
+    return points === 5 && Number.isFinite(metrics.mean) && Number.isFinite(metrics.p95) && metrics.mean <= 0.15 && metrics.p95 <= 0.25;
+  }
+  function selectCalibration(observations) {
+    const affine = fitCalibration(observations);
+    if (observations.length < 9) return affine;
+    const score = (polynomial) => {
+      try {
+        const errors = observations.map((point, index) => validationError(
+          fitCalibration(observations.filter((_, i) => i !== index), polynomial),
+          [point]
+        ).mean);
+        return errors.every(Number.isFinite) ? Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length) : Infinity;
+      } catch {
+        return Infinity;
+      }
+    };
+    const linearError = score(false), curvedError = score(true);
+    return curvedError < linearError * 0.8 && linearError - curvedError > 0.01 ? fitCalibration(observations, true) : affine;
   }
 
   // ../../../browser-gaze-core/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
@@ -10879,179 +10856,124 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   Object.defineProperty(_e.versions, "web", { value: ds, enumerable: true });
 
-  // ../../../browser-gaze-core/src/runtime.ts
-  var BrowserGazeRuntime = class {
-    constructor(video, options) {
+  // ../../../browser-gaze-core/src/frame-runtime.ts
+  var FrameGazeRuntime = class {
+    constructor(video, options, workerUrl = "/js/gaze-frame-worker.js") {
       this.video = video;
       this.options = options;
+      this.workerUrl = workerUrl;
     }
-    frameCanvas = document.createElement("canvas");
-    modelCanvas = document.createElement("canvas");
-    frameContext = requiredContext(this.frameCanvas);
-    modelContext = requiredContext(this.modelCanvas);
-    faceSession;
-    gazeSession;
-    timer;
-    running = false;
-    inferenceRunning = false;
     stream;
+    worker;
+    callback;
+    generation = 0;
+    failed = false;
     statsValue = { attempts: 0, valid: 0, skipped: 0, startedAt: 0 };
     get stats() {
       return this.statsValue;
     }
     get cameraActive() {
-      return !!this.stream?.active && this.stream.getVideoTracks().some((track) => track.readyState === "live");
+      return !this.failed && !!this.stream?.active && this.stream.getVideoTracks().some((x) => x.readyState === "live");
     }
     async initialize() {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("camera-unavailable");
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-      this.video.srcObject = this.stream;
-      this.video.muted = true;
-      this.video.playsInline = true;
-      await this.video.play();
-      if (this.options.wasmPaths) _e.wasm.wasmPaths = this.options.wasmPaths;
-      _e.wasm.numThreads = 1;
-      [this.faceSession, this.gazeSession] = await Promise.all([
-        Pf.create(this.options.faceModelUrl, { executionProviders: ["wasm"] }),
-        Pf.create(this.options.gazeModelUrl, { executionProviders: ["wasm"] })
-      ]);
+      const Processor = globalThis.MediaStreamTrackProcessor;
+      if (!Processor || !globalThis.Worker || !globalThis.OffscreenCanvas) throw new Error("frame-worker-not-supported");
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
+        this.video.srcObject = this.stream;
+        this.video.muted = true;
+        this.video.playsInline = true;
+        await this.video.play();
+        const frames = new Processor({ track: this.stream.getVideoTracks()[0], maxBufferSize: 1 }).readable;
+        this.worker = new Worker(this.workerUrl);
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("frame-worker-initialization-timeout")), 6e4);
+          this.worker.onerror = () => {
+            clearTimeout(timeout);
+            this.failed = true;
+            reject(new Error("frame-worker-error"));
+            this.reportFailure();
+          };
+          this.worker.onmessage = (event) => {
+            const data = event.data;
+            if (data.type === "ready") {
+              clearTimeout(timeout);
+              resolve();
+            } else if (data.type === "fatal") {
+              clearTimeout(timeout);
+              this.failed = true;
+              reject(new Error(data.message));
+              this.reportFailure();
+            } else if (data.type === "observation" && data.generation === this.generation && this.callback) {
+              this.statsValue.attempts++;
+              if (data.observation.valid) this.statsValue.valid++;
+              void Promise.resolve(this.callback(data.observation)).catch(() => void 0);
+            }
+          };
+          this.worker.postMessage({ type: "initialize", frames, options: {
+            ...this.options,
+            faceModelUrl: new URL(this.options.faceModelUrl, location.href).href,
+            gazeModelUrl: new URL(this.options.gazeModelUrl, location.href).href,
+            wasmPaths: new URL(this.options.wasmPaths ?? "/js/ort/", location.href).href
+          } }, [frames]);
+        });
+      } catch (error) {
+        this.stop();
+        throw error;
+      }
     }
-    start(onObservation) {
-      if (!this.faceSession || !this.gazeSession) throw new Error("gaze-runtime-not-initialized");
-      if (this.running) return;
-      this.running = true;
+    start(callback, _mode) {
+      if (!this.worker || !this.cameraActive) throw new Error("frame-camera-not-ready");
+      this.callback = callback;
       this.statsValue = { attempts: 0, valid: 0, skipped: 0, startedAt: performance.now() };
-      const interval = 1e3 / Math.max(1, Math.min(15, this.options.samplesPerSecond ?? 8));
-      const tick = async () => {
-        if (!this.running) return;
-        const startedAt = performance.now();
-        if (this.inferenceRunning) this.statsValue.skipped++;
-        else {
-          this.inferenceRunning = true;
-          try {
-            const value = await this.infer();
-            this.statsValue.attempts++;
-            if (value.valid) this.statsValue.valid++;
-            await onObservation(value);
-          } finally {
-            this.inferenceRunning = false;
-          }
-        }
-        if (this.running) this.timer = globalThis.setTimeout(tick, Math.max(0, interval - (performance.now() - startedAt)));
-      };
-      void tick();
-    }
-    async sampleOnce() {
-      if (!this.faceSession || !this.gazeSession) throw new Error("gaze-runtime-not-initialized");
-      return this.infer();
+      this.worker.postMessage({ type: "start", generation: ++this.generation });
     }
     pause() {
-      this.running = false;
-      if (this.timer !== void 0) globalThis.clearTimeout(this.timer);
-      this.timer = void 0;
+      this.callback = void 0;
+      this.worker?.postMessage({ type: "pause", generation: ++this.generation });
     }
     stop() {
       this.pause();
+      this.worker?.terminate();
+      this.worker = void 0;
       for (const track of this.stream?.getTracks() ?? []) track.stop();
-      this.video.srcObject = null;
       this.stream = void 0;
+      this.video.srcObject = null;
     }
-    async infer() {
-      const started = performance.now();
-      if (!this.cameraActive) return invalid(started, "camera-unavailable");
-      const width = this.video.videoWidth, height = this.video.videoHeight;
-      if (!width || !height) return invalid(started, "video-not-ready");
-      this.frameCanvas.width = width;
-      this.frameCanvas.height = height;
-      this.frameContext.save();
-      this.frameContext.translate(width, 0);
-      this.frameContext.scale(-1, 1);
-      this.frameContext.drawImage(this.video, 0, 0, width, height);
-      this.frameContext.restore();
-      const faceStarted = performance.now();
-      const face = await this.detectFace(width, height);
-      const faceLatency = performance.now() - faceStarted;
-      if (!face) return invalid(started, "face-not-detected", faceLatency);
-      const crop = expandedSquare(face, width, height);
-      if (!crop.width || !crop.height) return invalid(started, "empty-face-crop", faceLatency, face.confidence);
-      const size = GAZE_MODEL.inputSize;
-      this.modelCanvas.width = size;
-      this.modelCanvas.height = size;
-      this.modelContext.drawImage(this.frameCanvas, crop.x, crop.y, crop.width, crop.height, 0, 0, size, size);
-      const rgba = this.modelContext.getImageData(0, 0, size, size).data;
-      const tensor = new je("float32", rgbaToImageNetNchw(rgba, size, size), [1, 3, size, size]);
-      const gazeStarted = performance.now();
-      const outputs = await this.gazeSession.run({ [this.gazeSession.inputNames[0]]: tensor });
-      const yawName = this.gazeSession.outputNames.find((name) => name.toLowerCase().includes("yaw")) ?? this.gazeSession.outputNames[0];
-      const pitchName = this.gazeSession.outputNames.find((name) => name.toLowerCase().includes("pitch")) ?? this.gazeSession.outputNames[1];
-      const yaw = decodeAngle(Array.from(outputs[yawName].data));
-      const pitch = decodeAngle(Array.from(outputs[pitchName].data));
-      return {
-        valid: Number.isFinite(yaw) && Number.isFinite(pitch),
-        yawRadians: yaw,
-        pitchRadians: pitch,
-        faceConfidence: face.confidence,
-        faceDetectionLatencyMs: faceLatency,
-        inferenceLatencyMs: performance.now() - gazeStarted
-      };
-    }
-    async detectFace(width, height) {
-      const size = FACE_MODEL.inputSize;
-      this.modelCanvas.width = size;
-      this.modelCanvas.height = size;
-      this.modelContext.drawImage(this.frameCanvas, 0, 0, width, height, 0, 0, size, size);
-      const rgba = this.modelContext.getImageData(0, 0, size, size).data;
-      const chw = new Float32Array(size * size * 3), plane = size * size;
-      for (let i = 0; i < plane; i++) {
-        const p = i * 4;
-        chw[i] = rgba[p + 2];
-        chw[plane + i] = rgba[p + 1];
-        chw[plane * 2 + i] = rgba[p];
-      }
-      const output = await this.faceSession.run({ [this.faceSession.inputNames[0]]: new je("float32", chw, [1, 3, size, size]) });
-      const candidates = [];
-      for (const stride of [8, 16, 32]) {
-        const cls = findOutput(output, `cls_${stride}`), obj = findOutput(output, `obj_${stride}`), bbox = findOutput(output, `bbox_${stride}`);
-        if (!cls || !obj || !bbox) continue;
-        const rows = size / stride, count = rows * rows;
-        for (let i = 0; i < count; i++) {
-          const score = Math.sqrt(Math.max(0, Number(cls.data[i])) * Math.max(0, Number(obj.data[i])));
-          if (score < (this.options.minimumFaceConfidence ?? 0.6)) continue;
-          const col = i % rows, row = Math.floor(i / rows), b = i * 4;
-          const w = Math.exp(Number(bbox.data[b + 2])) * stride, h = Math.exp(Number(bbox.data[b + 3])) * stride;
-          const cx = (col + Number(bbox.data[b])) * stride, cy2 = (row + Number(bbox.data[b + 1])) * stride;
-          candidates.push({ x: (cx - w / 2) * width / size, y: (cy2 - h / 2) * height / size, width: w * width / size, height: h * height / size, confidence: score });
-        }
-      }
-      return nonMaximumSuppression(candidates, 0.3)[0] ?? null;
+    reportFailure() {
+      void this.callback?.({ valid: false, yawRadians: null, pitchRadians: null, faceConfidence: null, inferenceLatencyMs: 0, faceDetectionLatencyMs: 0, invalidReason: "camera-stream-ended" });
     }
   };
-  function requiredContext(canvas) {
-    const value = canvas.getContext("2d", { willReadFrequently: true });
-    if (!value) throw new Error("canvas-2d-unavailable");
-    return value;
+
+  // ../../../browser-gaze-core/src/capture-quality.ts
+  function captureQuality(samples) {
+    const times = samples.map((x) => x.capturedAtEpochMs).filter((x) => Number.isFinite(x));
+    const gaps = times.slice(1).map((x, i) => x - times[i]).sort((a, b) => a - b);
+    const medianMs = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
+    const p90Ms = gaps.length ? gaps[Math.ceil(gaps.length * 0.9) - 1] : null;
+    const validFraction = samples.length ? samples.filter((x) => x.valid).length / samples.length : 0;
+    return {
+      sampleCount: samples.length,
+      medianMs,
+      p90Ms,
+      validFraction,
+      accepted: samples.length >= 30 && times.length === samples.length && gaps.every((x) => x > 0) && medianMs !== null && medianMs <= 200 && p90Ms !== null && p90Ms <= 250 && validFraction >= 0.8
+    };
   }
-  function findOutput(values, suffix) {
-    const key = Object.keys(values).find((name) => name.toLowerCase().includes(suffix));
-    return key ? values[key] : void 0;
-  }
-  function invalid(started, reason, faceDetectionLatencyMs = 0, faceConfidence = null) {
-    return { valid: false, yawRadians: null, pitchRadians: null, faceConfidence, inferenceLatencyMs: Math.max(0, performance.now() - started - faceDetectionLatencyMs), faceDetectionLatencyMs, invalidReason: reason };
-  }
-  function nonMaximumSuppression(values, threshold) {
-    const sorted = [...values].sort((a, b) => b.confidence - a.confidence), kept = [];
-    for (const value of sorted) if (kept.every((other) => iou(value, other) <= threshold)) kept.push(value);
-    return kept;
-  }
-  function iou(a, b) {
-    const left = Math.max(a.x, b.x), top = Math.max(a.y, b.y), right = Math.min(a.x + a.width, b.x + b.width), bottom = Math.min(a.y + a.height, b.y + b.height);
-    const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
-    return intersection / (a.width * a.height + b.width * b.height - intersection);
+
+  // ../../../browser-gaze-core/src/edge-projection.ts
+  var EDGE_PROJECTION_MARGIN = 0.15;
+  function projectToScreen(point) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    const x = Math.max(0, Math.min(1, point.x)), y = Math.max(0, Math.min(1, point.y));
+    if (Math.hypot(point.x - x, point.y - y) > EDGE_PROJECTION_MARGIN + 1e-12) return null;
+    return { x, y, clamped: x !== point.x || y !== point.y };
   }
 
   // src/gaze-calibration.ts
   var CALIBRATION_POINTS = [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1], [0.1, 0.5], [0.5, 0.5], [0.9, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]];
   var VALIDATION_POINTS = [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]];
+  var REFINEMENT_VALIDATION_POINTS = [[0.2, 0.2], [0.8, 0.2], [0.5, 0.6], [0.2, 0.8], [0.8, 0.8]];
   var CalibrationQualityError = class extends Error {
     constructor(detail) {
       super("calibration-quality-failed");
@@ -11059,13 +10981,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
   };
   var CalibrationController = class {
-    constructor(runtime2, overlay, dot2, prompt, onProgress, fullscreen = true) {
+    constructor(runtime2, overlay, dot2, prompt, onProgress, fullscreen = false, requireFrameQuality = false) {
       this.runtime = runtime2;
       this.overlay = overlay;
       this.dot = dot2;
       this.prompt = prompt;
       this.onProgress = onProgress;
       this.fullscreen = fullscreen;
+      this.requireFrameQuality = requireFrameQuality;
     }
     samples = null;
     async run() {
@@ -11073,7 +10996,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       if (this.fullscreen) await this.overlay.requestFullscreen?.();
       const all = [];
       let rejected = 0, repeats = 0;
+      const capture = [];
       this.runtime.start((value) => {
+        capture.push(value);
         this.samples?.push(value);
       });
       try {
@@ -11085,11 +11010,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             this.onProgress?.(`Calibration point ${index + 1}/9`, index + 1, 9);
             const [x, y] = CALIBRATION_POINTS[index];
             this.place(x, y);
-            await wait(800);
-            this.samples = [];
-            await wait(2800);
-            const captured = this.samples;
-            this.samples = null;
+            await wait(600);
+            const captured = await this.collect(1600);
             const quality = evaluatePoint(captured);
             accepted = quality.accepted;
             if (accepted) all.push(aggregatePoint(x, y, captured));
@@ -11106,21 +11028,25 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           }
           if (!accepted) throw new CalibrationQualityError(lastDetail);
         }
-        const model = fitCalibration(all);
-        const validation = [];
-        this.prompt.textContent = "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u044F\u0454\u043C\u043E \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F";
-        this.onProgress?.("Calibration validation");
-        for (const [x, y] of VALIDATION_POINTS) {
-          this.place(x, y);
-          await wait(500);
-          this.samples = [];
-          await wait(1600);
-          const captured = this.samples;
-          this.samples = null;
-          if (evaluatePoint(captured).validCount >= 5) validation.push(aggregatePoint(x, y, captured));
-        }
-        const metrics = validationError(model, validation);
-        if (validation.length < 3 || metrics.p95 > 0.65) throw new CalibrationQualityError(`validation: ${validation.length}/5 points; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}`);
+        const result = await validateAndRefineCalibration(all, async (points, refining) => {
+          const validation2 = [];
+          this.onProgress?.(refining ? "Calibration refinement validation" : "Calibration validation");
+          for (let index = 0; index < points.length; index++) {
+            const [x, y] = points[index];
+            this.prompt.textContent = `${refining ? "\u0423\u0442\u043E\u0447\u043D\u044E\u0454\u043C\u043E \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C" : "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u0442\u043E\u0447\u043D\u043E\u0441\u0442\u0456"}: \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 (${index + 1} \u0437 5)`;
+            this.place(x, y);
+            await wait(600);
+            const captured = await this.collect(1600);
+            const quality = evaluatePoint(captured);
+            if (!quality.accepted) throw new CalibrationQualityError(`\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430, \u0442\u043E\u0447\u043A\u0430 ${index + 1}: ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
+            validation2.push(aggregatePoint(x, y, captured));
+          }
+          return validation2;
+        });
+        const { model, metrics, validation, refined } = result;
+        if (!acceptsValidation(metrics, validation.length)) throw new CalibrationQualityError(`validation: ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean) ? metrics.mean.toFixed(3) : "n/a"}; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}; model=${model.modelType}; refined=${refined}`);
+        const acquisition = captureQuality(capture);
+        if (this.requireFrameQuality && !acquisition.accepted) throw new CalibrationQualityError("capture-rate");
         return {
           id: crypto.randomUUID(),
           clientCreatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -11130,8 +11056,10 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           viewportHeight: innerHeight,
           fullscreen: document.fullscreenElement === this.overlay,
           quality: {
-            schemaVersion: 1,
-            calibrationPoints: 9,
+            acquisition,
+            schemaVersion: 3,
+            calibrationPoints: refined ? 14 : 9,
+            refinementPasses: refined ? 1 : 0,
             validationPoints: validation.length,
             rejectedMeasurements: rejected,
             repeatedMeasurements: repeats,
@@ -11147,6 +11075,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         if (this.fullscreen && document.fullscreenElement === this.overlay) await document.exitFullscreen().catch(() => void 0);
       }
     }
+    async collect(minimumMs) {
+      this.samples = [];
+      try {
+        return await collectCalibrationSamples(() => this.samples, minimumMs);
+      } finally {
+        this.samples = null;
+      }
+    }
     place(x, y) {
       this.dot.style.left = `${x * 100}%`;
       this.dot.style.top = `${y * 100}%`;
@@ -11154,6 +11090,39 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   };
   function wait(ms2) {
     return new Promise((resolve) => globalThis.setTimeout(resolve, ms2));
+  }
+  async function collectCalibrationSamples(read, minimumMs, delay = wait) {
+    for (let elapsed = 0; elapsed < 8e3; ) {
+      await delay(200);
+      elapsed += 200;
+      const samples = read();
+      if (elapsed >= minimumMs && evaluatePoint(samples).validCount >= 16) return [...samples];
+    }
+    return [...read()];
+  }
+  function calibrationFailureMessage(error) {
+    if (!(error instanceof CalibrationQualityError)) return "\u0421\u0442\u0430\u043B\u0430\u0441\u044F \u0442\u0435\u0445\u043D\u0456\u0447\u043D\u0430 \u043F\u043E\u043C\u0438\u043B\u043A\u0430 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F. \u041F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u043A\u0430\u043C\u0435\u0440\u0438 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443.";
+    const detail = error.detail;
+    if (detail.includes("capture-rate")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u044C \u043D\u0435 \u0437\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0443\u0454 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0447\u0430\u0441\u0442\u043E\u0442\u0443: \u043D\u0435\u043E\u0431\u0445\u0456\u0434\u043D\u043E \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 5 \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C/\u0441 \u0442\u0430 80% \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u043D\u0438\u0445 \u043A\u0430\u0434\u0440\u0456\u0432. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0439 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0443 \u043F\u0435\u0440\u0435\u0434 \u0434\u043E\u0441\u043B\u0456\u0434\u0436\u0435\u043D\u043D\u044F\u043C.";
+    if (detail.includes("tracking-loss") || detail.includes("low-confidence")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u0432\u0430\u043B\u0430 \u043E\u0431\u043B\u0438\u0447\u0447\u044F. \u0420\u043E\u0437\u0442\u0430\u0448\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u043F\u043E\u0432\u043D\u0456\u0441\u0442\u044E \u0432 \u043A\u0430\u0434\u0440\u0456, \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0432\u0456\u0434\u0431\u043B\u0438\u0441\u043A\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
+    if (detail.includes("insufficient-valid-samples")) return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0437\u0456\u0431\u0440\u0430\u0442\u0438 \u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C. \u041E\u0431\u0440\u043E\u0431\u043A\u0430 \u043A\u0430\u043C\u0435\u0440\u0438 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0432\u0456\u043B\u044C\u043D\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
+    if (detail.includes("unstable-signal")) return "\u041D\u0430\u043F\u0440\u044F\u043C\u043E\u043A \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u0431\u0443\u0432 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u0438\u043C. \u0422\u0440\u0438\u043C\u0430\u0439\u0442\u0435 \u0433\u043E\u043B\u043E\u0432\u0443 \u043D\u0435\u0440\u0443\u0445\u043E\u043C\u043E \u0439 \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 \u0434\u043E \u0457\u0457 \u043F\u0435\u0440\u0435\u043C\u0456\u0449\u0435\u043D\u043D\u044F.";
+    const mean = /mean=([0-9.]+)/.exec(detail)?.[1], p95 = /p95=([0-9.]+)/.exec(detail)?.[1];
+    const measured = mean && p95 ? ` \u0421\u0435\u0440\u0435\u0434\u043D\u044F \u043F\u043E\u0445\u0438\u0431\u043A\u0430: ${Number(mean).toFixed(3)} (\u043C\u0435\u0436\u0430 0.150); \u043D\u0430\u0439\u0431\u0456\u043B\u044C\u0448\u0430 \u0437 5 \u0442\u043E\u0447\u043E\u043A: ${Number(p95).toFixed(3)} (\u043C\u0435\u0436\u0430 0.250).` : "";
+    return (detail.includes("refined=true") ? "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u043D\u0435 \u0443\u0442\u043E\u0447\u043D\u0435\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E, \u0430\u043B\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u0426\u0435 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043E\u0431\u043C\u0435\u0436\u0435\u043D\u043D\u044F\u043C \u043F\u043E\u0442\u043E\u0447\u043D\u043E\u0433\u043E \u0441\u0438\u0433\u043D\u0430\u043B\u0443 \u043A\u0430\u043C\u0435\u0440\u0438 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u0456; \u043F\u043E\u0432\u0442\u043E\u0440\u0435\u043D\u043D\u044F \u0442\u0438\u0445 \u0441\u0430\u043C\u0438\u0445 \u0434\u0456\u0439 \u043D\u0435 \u0433\u0430\u0440\u0430\u043D\u0442\u0443\u0454 \u043F\u043E\u043A\u0440\u0430\u0449\u0435\u043D\u043D\u044F." : "\u0422\u043E\u0447\u043A\u0438 \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u043E, \u0430\u043B\u0435 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430 \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043B\u0430 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443.") + measured;
+  }
+  async function validateAndRefineCalibration(training, capture) {
+    let model = selectCalibration(training);
+    let validation = await capture(VALIDATION_POINTS, false);
+    let metrics = validationError(model, validation);
+    let refined = false;
+    if (validation.length === 5 && !acceptsValidation(metrics, validation.length)) {
+      model = selectCalibration([...training, ...validation]);
+      refined = true;
+      validation = await capture(REFINEMENT_VALIDATION_POINTS, true);
+      metrics = validationError(model, validation);
+    }
+    return { model, validation, metrics, refined };
   }
 
   // src/gaze-adapter.ts
@@ -11187,7 +11156,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         this.sequence = open.highestAcceptedSequence + 1;
         this.frameSequence = this.sequence;
       }
-      this.connection = open ? await this.transport.rotateStream(this.credential, open.producerStreamId) : await this.transport.registerStream(this.credential, this.execution.executionId, this.streamId, "EyeTracking", "participant-web-browser-gaze/0.1.0");
+      this.connection = open ? await this.transport.rotateStream(this.credential, open.producerStreamId) : await this.transport.registerStream(this.credential, this.execution.executionId, this.streamId, "EyeTracking", "participant-web-browser-gaze/0.3.0");
       const now = /* @__PURE__ */ new Date();
       await this.transport.registerEpoch(this.connection, { id: this.epochId, kind: "agent-process", clientWallClockAt: now.toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), timeOriginUnixMs: performance.timeOrigin });
       await this.transport.registerCalibration(this.connection, {
@@ -11207,7 +11176,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         clientCreatedAt: this.calibration.clientCreatedAt,
         qualityMetadata: {
           ...this.calibration.quality,
-          coordinateSpace: "fullscreen-css-viewport-normalized",
+          edgeProjectionPolicy: "nearest-edge-distance-0.15-v1",
+          coordinateSpace: "css-viewport-normalized",
           devicePixelRatio: this.calibration.devicePixelRatio,
           fullscreen: this.calibration.fullscreen
         }
@@ -11220,20 +11190,22 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.runtime.start(async (sample) => {
         if (this.sealed || this.stopping) return;
         const calibrated = sample.valid ? predict(this.calibration.model, sample.yawRadians, sample.pitchRadians) : null;
+        const projected = projectToScreen(calibrated);
         const external = this.externalMeasurement?.();
         const viewportWidth = external?.width || globalThis.innerWidth, viewportHeight = external?.height || globalThis.innerHeight;
         const rect = this.measuredRoot?.getBoundingClientRect();
-        const clientX = calibrated ? calibrated.x * viewportWidth : null, clientY = calibrated ? calibrated.y * viewportHeight : null;
-        const inside = this.externalMeasurement ? !!(external?.active && calibrated && calibrated.x >= 0 && calibrated.x <= 1 && calibrated.y >= 0 && calibrated.y <= 1 && Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth < 0.1 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight < 0.1) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
-        const measuredX = inside ? external ? calibrated.x : (clientX - rect.left) / rect.width : null, measuredY = inside ? external ? calibrated.y : (clientY - rect.top) / rect.height : null;
+        const clientX = projected ? projected.x * viewportWidth : null, clientY = projected ? projected.y * viewportHeight : null;
+        const geometryCompatible = Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth <= 0.02 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight <= 0.02;
+        const inside = geometryCompatible && (this.externalMeasurement ? !!(external?.active && projected && Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth <= 0.02 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight <= 0.02) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom));
+        const measuredX = inside ? external ? projected.x : (clientX - rect.left) / rect.width : null, measuredY = inside ? external ? projected.y : (clientY - rect.top) / rect.height : null;
         const quadrant = inside ? `${measuredX >= 0.5 ? 1 : 0}:${measuredY >= 0.5 ? 1 : 0}` : null;
         const sequence = this.sequence++;
-        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: (/* @__PURE__ */ new Date()).toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: external?.scrollX ?? globalThis.scrollX, scrollY: external?.scrollY ?? globalThis.scrollY });
+        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: new Date(sample.capturedAtUnixMs ?? Date.now()).toISOString(), clientMonotonicMicroseconds: Math.round(((sample.capturedAtEpochMs ?? performance.timeOrigin + performance.now()) - performance.timeOrigin) * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: external?.scrollX ?? globalThis.scrollX, scrollY: external?.scrollY ?? globalThis.scrollY });
         if (this.queue.length > 500) this.queue.shift();
         onSample?.(sample);
         this.callbacks.onSample?.(sample, calibrated, sequence);
-        if (this.queue.length >= 25) await this.flush().catch(() => void 0);
-      });
+        if (this.queue.length >= 25) void this.flush().catch(() => void 0);
+      }, "measurement");
       this.callbacks.onStatus?.("capturing", this.connection?.producerStreamId);
       this.timer = globalThis.setInterval(() => void this.flush().catch(() => void 0), 1e3);
     }
@@ -11395,7 +11367,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       runtime?.stop();
       calibration = void 0;
       message("\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u044F\u0454\u043C\u043E \u0434\u043E\u0441\u0442\u0443\u043F \u0434\u043E \u043A\u0430\u043C\u0435\u0440\u0438 \u0442\u0430 \u0437\u0430\u0432\u0430\u043D\u0442\u0430\u0436\u0443\u0454\u043C\u043E \u043C\u043E\u0434\u0435\u043B\u0456\u2026");
-      runtime = new BrowserGazeRuntime(element("external-camera-preview"), {
+      runtime = new FrameGazeRuntime(element("external-camera-preview"), {
         faceModelUrl: "/browser-gaze-models/face_detection_yunet_2023mar.onnx",
         gazeModelUrl: "/browser-gaze-models/mobileone_s0_gaze.onnx",
         wasmPaths: "/js/ort/",
@@ -11426,15 +11398,17 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         element("external-calibration-dot"),
         element("external-calibration-prompt"),
         void 0,
-        false
+        false,
+        true
       ).run();
       calibratedWindowX = window.screenX;
       calibratedWindowY = window.screenY;
       message("\u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E. \u041C\u043E\u0436\u043D\u0430 \u043F\u043E\u0447\u0438\u043D\u0430\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F. \u0417\u0430\u043B\u0438\u0448\u0442\u0435 \u0446\u044E \u0432\u043A\u043B\u0430\u0434\u043A\u0443 \u0432\u0456\u0434\u043A\u0440\u0438\u0442\u043E\u044E \u0442\u0430 \u043D\u0435 \u0437\u043C\u0456\u043D\u044E\u0439\u0442\u0435 \u0440\u043E\u0437\u043C\u0456\u0440 \u0432\u0456\u043A\u043D\u0430.");
       window.dispatchEvent(new Event("external-gaze-ready"));
-    } catch {
+    } catch (error) {
       calibration = void 0;
-      message("\u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u043D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F. \u0417\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0442\u0435 \u0434\u043E\u0431\u0440\u0435 \u043E\u0441\u0432\u0456\u0442\u043B\u0435\u043D\u043D\u044F \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.");
+      console.error("Browser gaze calibration failed.", error);
+      message(calibrationFailureMessage(error));
     } finally {
       busy = false;
       element("external-calibrate").disabled = false;

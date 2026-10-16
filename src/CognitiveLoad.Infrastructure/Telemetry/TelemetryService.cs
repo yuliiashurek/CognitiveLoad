@@ -509,20 +509,20 @@ internal sealed class TelemetryService(
     private static void ValidateBrowserPayload(BrowserItem item)
     {
         Require(item.EventType is "document-start" or "document-ready" or "document-stop" or "page-navigation" or "viewport-change" or "click" or "scroll" or "pointer"
-            or "meaningful-interaction" or "task-started" or "state-changed" or "focus-lost" or "focus-restored" or "visibility-changed" or "error" or "task-completed" or "task-failed"
+            or "result-confirmed" or "input-activity" or "pointer-leave" or "meaningful-interaction" or "task-started" or "state-changed" or "focus-lost" or "focus-restored" or "visibility-changed" or "error" or "task-completed" or "task-failed"
             or "technical-delay-start" or "technical-delay-end" or "technical-failure", "Unknown browser event.");
         var payloadKind = item.Payload.TryGetProperty("kind", out var kindValue) && kindValue.ValueKind == JsonValueKind.String
             ? kindValue.GetString() : null;
-        var payloadLimit = payloadKind == "reference-step-checkpoint" ? 1_000_000 : 8192;
+        var payloadLimit = payloadKind is "reference-step-checkpoint" or "participant-step-completed" ? 1_000_000 : 8192;
         Require(item.Payload.ValueKind == JsonValueKind.Object && Encoding.UTF8.GetByteCount(item.Payload.GetRawText()) <= payloadLimit, "Invalid or oversized browser payload.");
         var allowed = new HashSet<string> { "origin", "pageKey", "viewportWidth", "viewportHeight", "readyState", "clientX", "clientY",
             "scrollX", "scrollY", "previousScrollX", "previousScrollY", "deltaX", "deltaY", "element", "devicePixelRatio",
             "pageX", "pageY", "normalizedX", "normalizedY", "logicalStateId", "action", "actionType", "valueCategory", "errorType",
             "severity", "weight", "relatedElement", "description", "focusState", "visibilityState", "taskSuccess",
             "tag", "role", "inputType", "kind", "stepId", "pathIndex", "before", "after", "semanticActions",
-            "durationMs", "detectedSignature", "verificationMethod", "verificationScore", "targetKey" };
+            "durationMs", "resultObservedAt", "detectedSignature", "verificationMethod", "verificationScore", "targetKey" };
         Require(item.Payload.EnumerateObject().All(p => allowed.Contains(p.Name)), "Unapproved browser payload field.");
-        var strings = new HashSet<string> { "logicalStateId", "action", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState", "tag", "kind", "stepId", "verificationMethod" };
+        var strings = new HashSet<string> { "logicalStateId", "action", "actionType", "valueCategory", "errorType", "severity", "relatedElement", "description", "focusState", "visibilityState", "tag", "kind", "stepId", "verificationMethod", "resultObservedAt" };
         var nullableStrings = new HashSet<string> { "role", "inputType", "targetKey" };
         var nested = new HashSet<string> { "before", "after", "semanticActions", "detectedSignature" };
         foreach (var property in item.Payload.EnumerateObject().Where(p => p.Name is not ("origin" or "pageKey" or "readyState" or "element") && !strings.Contains(p.Name) && !nullableStrings.Contains(p.Name) && !nested.Contains(p.Name) && p.Name != "taskSuccess"))
@@ -538,12 +538,21 @@ internal sealed class TelemetryService(
         if (item.Payload.TryGetProperty("stepId", out var stepId))
             Require(stepId.ValueKind == JsonValueKind.String && Guid.TryParse(stepId.GetString(), out _), "Invalid task step identifier.");
         if (payloadKind is not null)
-            Require(payloadKind is "reference-step-checkpoint" or "reference-recording-cancelled" or "participant-step-completed" or "failed-completion-attempt" or "verification-unconfirmed", "Unknown step event kind.");
+            Require((payloadKind == "measurement-2" && item.EventType == "document-start")
+                || (payloadKind == "input" && item.EventType == "input-activity")
+                || ((payloadKind is "screen-visit" or "screen-observer-health") && item.EventType == "state-changed")
+                || payloadKind is "reference-step-checkpoint" or "reference-recording-cancelled" or "participant-step-completed" or "failed-completion-attempt" or "verification-unconfirmed", "Unknown step event kind.");
         if (item.Payload.TryGetProperty("semanticActions", out var actions)) ValidateSemanticActions(actions);
         if (item.Payload.TryGetProperty("targetKey", out var targetKey))
             Require(targetKey.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(targetKey.GetString()!, "^[a-f0-9]{64}$"), "Invalid target fingerprint.");
         if (item.Payload.TryGetProperty("verificationScore", out var score))
             Require(score.TryGetDouble(out var similarity) && similarity is >= 0 and <= 1, "Invalid similarity score.");
+        if (item.Payload.TryGetProperty("resultObservedAt", out var observedAt))
+            Require(observedAt.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(observedAt.GetString(), out var observed)
+                && observed <= item.ClientWallClockAt && observed >= item.ClientWallClockAt.AddHours(-24), "Invalid result observation timestamp.");
+        if (payloadKind == "screen-visit")
+            Require(item.Payload.TryGetProperty("logicalStateId", out var screenId) && screenId.ValueKind == JsonValueKind.String
+                && System.Text.RegularExpressions.Regex.IsMatch(screenId.GetString()!, "^screen-v[23]:[a-f0-9]{64}$"), "Invalid screen identity.");
         if (payloadKind == "reference-step-checkpoint") {
             Require(item.EventType == "state-changed"
                 && item.Payload.TryGetProperty("before", out _)

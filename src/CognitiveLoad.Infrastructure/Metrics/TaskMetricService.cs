@@ -53,7 +53,7 @@ public sealed class TaskMetricService(
             && stream.Status != TelemetryStreamStatus.Revoked, ct)) return;
         var existing = await db.TaskMetricResults.SingleOrDefaultAsync(x => x.SessionTaskExecutionId == taskExecutionId
             && x.AlgorithmVersion == context.Task.MetricAlgorithmVersion, ct);
-        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 4) return;
+        if (existing is not null && JsonDocument.Parse(existing.InputsJson).RootElement.TryGetProperty("ContextPolicyVersion", out var policy) && policy.GetInt32() >= 9) return;
 
         var timeline = await TimelineAsync(taskExecutionId, ct);
         var outcomeEvents = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
@@ -64,6 +64,12 @@ public sealed class TaskMetricService(
             return new { StepId = Text(doc.RootElement, "stepId"), Method = Text(doc.RootElement, "verificationMethod"),
                 Similarity = Number(doc.RootElement, "verificationScore") };
         }).Where(x => x.Method != null).ToArray();
+        var currentMeasurement = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
+            .Where(x => x.EventType == "document-start" && db.Set<TelemetryStream>().Any(stream => stream.Id == x.TelemetryStreamId && stream.SessionInterfaceExecutionId == interfaceExecutionId))
+            .Select(x => x.Payload).ToListAsync(ct);
+        var legacyMeasurement = !currentMeasurement.Any(payload => {
+            using var doc = JsonDocument.Parse(payload); return Text(doc.RootElement, "kind") == "measurement-2";
+        });
         var inferenceFlag = outcomeEvidence.Any(x => x.Method != "reviewed-assertions")
             ? MetricQualityFlag.AutomaticResultInference : MetricQualityFlag.None;
         var pointers = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
@@ -77,7 +83,7 @@ public sealed class TaskMetricService(
             .SingleAsync(x => x.Id == context.Task.ExperimentInterfaceId, ct);
         var survey = SurveyReferenceProtocol.IsSurvey(definition.HostedTemplateKey);
         var artifactKey = definition.HostedTemplateKey ?? $"external:{definition.AllowedOrigin}";
-        var artifactVersion = survey ? SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel) : definition.VersionLabel;
+        var artifactVersion = survey ? SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel) : definition.VersionLabel + "|measurement-2";
         var reference = await db.ReferenceExecutions.AsNoTracking()
             .Where(x => x.ExperimentTaskId == context.Task.Id && x.ConfirmedAt != null
                 && x.ConfirmedAt <= context.Session.StartedAt
@@ -103,6 +109,9 @@ public sealed class TaskMetricService(
         var experiment = await db.Experiments.AsNoTracking().SingleAsync(x => x.Id == definition.ExperimentId, ct);
         var gazeRequested = await db.Set<TelemetryStream>().AnyAsync(x => x.SessionInterfaceExecutionId == interfaceExecutionId && x.ProducerType == ProducerType.EyeTracking, ct);
         var expectGaze = !context.Session.IsVerification && (experiment.GazeTrackingPolicy == GazeTrackingPolicy.Required || gazeRequested);
+        var gazeSampling = MetricCalculator.GazeSampling(gazeRows
+            .Where(x => x.ClientWallClockAt >= context.Execution.StartedAt && x.ClientWallClockAt <= context.Execution.FinishedAt)
+            .Select(x => new GazeMetricSample(x.ClientWallClockAt, false, false, null, null)).ToArray());
         var calculation = calculator.Calculate(new(
             context.Execution.StartedAt!.Value,
             context.Execution.FinishedAt,
@@ -114,8 +123,22 @@ public sealed class TaskMetricService(
             timeline.Select(ToMetricEvent).ToArray(),
             pointers.Select(ToMouseSample).ToArray(),
             gazeRows.Select(x => new GazeMetricSample(x.ClientWallClockAt, x.RawIsValid && x.CalibratedIsValid == true,
-                x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized, x.SequenceNumber)).ToArray(), !context.Session.IsVerification, expectGaze));
+                x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized, x.SequenceNumber)).ToArray(), !context.Session.IsVerification && !legacyMeasurement, expectGaze,
+            IncorrectResult: context.Execution.ResultValidity == TaskResultValidity.IncorrectResult));
 
+        var gazeQuality = CaptureQuality.Gaze(gazeRows.Select(x => new GazeMetricSample(x.ClientWallClockAt,
+            x.RawIsValid && x.CalibratedIsValid == true, x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized)).ToArray(),
+            context.Execution.StartedAt!.Value, context.Execution.FinishedAt!.Value);
+        var screenHealth = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
+            .Where(x => x.SessionTaskExecutionId == taskExecutionId && x.EventType == "state-changed").ToListAsync(ct);
+        var screenCoverage = CaptureQuality.ScreenCoverage(screenHealth.Where(x => {
+            using var doc = JsonDocument.Parse(x.Payload);
+            return Text(doc.RootElement,"kind") == "screen-observer-health";
+        }).Select(x => x.ClientWallClockAt), context.Execution.StartedAt.Value, context.Execution.FinishedAt.Value);
+        var external = definition.HostedTemplateKey is null;
+        var revisitEligible = !external || (screenCoverage >= .8 && calculation.StateSequence.Any(x => x.StartsWith("screen-v3:", StringComparison.Ordinal)));
+        var measurementFlags = (expectGaze && !gazeQuality.Eligible ? MetricQualityFlag.LowGazeCoverage : MetricQualityFlag.None)
+            | (!revisitEligible ? MetricQualityFlag.IncompleteScreenObservation : MetricQualityFlag.None);
         var result = new TaskMetricResult
         {
             Id = existing?.Id ?? Guid.NewGuid(),
@@ -125,7 +148,7 @@ public sealed class TaskMetricService(
             TaskCompletionTimeMs = calculation.TaskCompletionTimeMs,
             WeightedErrorRate = calculation.WeightedErrorRate,
             TaskSuccess = calculation.TaskSuccess,
-            RevisitRate = calculation.RevisitRate,
+            RevisitRate = calculation.RevisitRate ?? 0,
             InteractionOverhead = calculation.InteractionOverhead,
             InactivityRatio = calculation.InactivityRatio,
             ActualMousePathLength = calculation.ActualMousePathLength,
@@ -143,11 +166,21 @@ public sealed class TaskMetricService(
             ValidGazeSampleCount = gazeRows.Count(x => x.RawIsValid && x.CalibratedIsValid == true && x.IsInsideMeasuredArea == true),
             InvalidGazeSampleCount = calculation.InvalidGazeSamples,
             OutsideMeasuredAreaGazeSampleCount = calculation.OutsideMeasuredAreaGazeSamples,
-            QualityFlags = (long)(calculation.QualityFlags | inferenceFlag),
+            QualityFlags = (long)(calculation.QualityFlags | measurementFlags | inferenceFlag | (legacyMeasurement ? MetricQualityFlag.LegacyMeasurementProtocol : MetricQualityFlag.None)),
             InputsJson = JsonSerializer.Serialize(new
             {
-                ContextPolicyVersion = 4,
-                AutomaticResultPolicy = "screen-v3-optimistic",
+                ContextPolicyVersion = 9,
+                GazeClampedSampleCount = gazeRows.Count(x => x.IsInsideMeasuredArea == true && (x.ScreenXNormalized < 0 || x.ScreenXNormalized > 1 || x.ScreenYNormalized < 0 || x.ScreenYNormalized > 1)),
+                GazeQualityPolicy = "capture-quality-v1", GazeEligibleForAnalysis = expectGaze && gazeQuality.Eligible,
+                GazeObservedCoverage = gazeQuality.Coverage, GazeP90IntervalMs = gazeQuality.P90IntervalMs,
+                RevisitPolicy = "navigation-only-v3; legacy-v2-page-only", RevisitEligibleForAnalysis = revisitEligible,
+                ScreenObservationCoverage = screenCoverage,
+                CompletionAttemptPolicy = "per-step-first-two-minor-third-onward-major-v1",
+                GazeEstimationPolicy = "bounded-same-quadrant-pairs-v1",
+                GazeMedianIntervalMs = gazeSampling.MedianIntervalMs,
+                GazeMaximumGapMs = gazeSampling.MaximumGapMs,
+                MeasurementProtocol = legacyMeasurement ? "legacy" : "measurement-2",
+                AutomaticResultPolicy = "reviewed-result-v2",
                 OutcomeEvidence = outcomeEvidence,
                 calculation.StateSequence,
                 ReferenceMeaningfulActions = protocol.ReferenceMeaningfulActionCount,
@@ -182,6 +215,18 @@ public sealed class TaskMetricService(
             TaskMetricResultId = result.Id, StartedAt = x.StartedAt, FinishedAt = x.FinishedAt,
             DurationMs = x.DurationMs, Quadrant = x.Quadrant!
         }));
+        var attemptsPolicy = new CompletionAttemptPolicy();
+        var attemptEvents = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
+            .Where(x => x.SessionTaskExecutionId == taskExecutionId && x.ClientWallClockAt >= context.Execution.StartedAt
+                && x.ClientWallClockAt <= context.Execution.FinishedAt)
+            .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
+        foreach (var item in attemptEvents) attemptsPolicy.Classify(item.EventType, item.Payload);
+        foreach (var step in await db.SessionTaskStepResults.Where(x => x.SessionTaskExecutionId == taskExecutionId).ToListAsync(ct))
+        {
+            var count = attemptsPolicy.Attempts.GetValueOrDefault(step.ExperimentTaskStepId);
+            db.Entry(step).Property(x => x.FailedCompletionAttempts).CurrentValue = count;
+            db.Entry(step).Property(x => x.AutomaticErrorSeverity).CurrentValue = Math.Max(step.AutomaticErrorSeverity, count >= 3 ? 2 : count > 0 ? 1 : 0);
+        }
         await db.SaveChangesAsync(ct);
     }
 
@@ -206,7 +251,7 @@ public sealed class TaskMetricService(
         var inactivity = await db.TaskInactivityIntervals.AsNoTracking().Where(x => x.TaskMetricResultId == result.Id).OrderBy(x => x.StartedAt).ToListAsync(ct);
         var focus = await db.TaskFocusIntervals.AsNoTracking().Where(x => x.TaskMetricResultId == result.Id).OrderBy(x => x.StartedAt).ToListAsync(ct);
         var dwell = await db.GazeDwellIntervals.AsNoTracking().Where(x => x.TaskMetricResultId == result.Id).OrderBy(x => x.StartedAt).ToListAsync(ct);
-        var metrics = FormulaViews(result, context.Task, fullTimeline, dwell, flags);
+        var metrics = FormulaViews(result, context.Task, fullTimeline, dwell, flags, context.Execution.StartedAt);
         var aggregateResults = await db.TaskMetricResults.AsNoTracking()
             .Where(x => db.SessionTaskExecutions.Any(e => e.Id == x.SessionTaskExecutionId && e.ExperimentTaskId == context.Task.Id
                 && db.SessionInterfaceExecutions.Any(i => i.Id == e.SessionInterfaceExecutionId
@@ -255,17 +300,34 @@ public sealed class TaskMetricService(
             .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber).ToListAsync(ct);
         var hasScreenVisits = browser.Any(x => {
             using var doc = JsonDocument.Parse(x.Payload);
-            return Text(doc.RootElement, "logicalStateId")?.StartsWith("screen:", StringComparison.Ordinal) == true;
+            return Text(doc.RootElement, "logicalStateId")?.StartsWith("screen", StringComparison.Ordinal) == true;
         });
+        var hasV2 = browser.Any(x => { using var d = JsonDocument.Parse(x.Payload); return Text(d.RootElement,"logicalStateId")?.StartsWith("screen-v2:") == true; });
+        var hasV3 = browser.Any(x => { using var d = JsonDocument.Parse(x.Payload); return Text(d.RootElement,"logicalStateId")?.StartsWith("screen-v3:") == true; });
+        string? lastNavigation = null;
+        var attempts = new CompletionAttemptPolicy();
         var rows = browser.Select(x =>
         {
             using var doc = JsonDocument.Parse(x.Payload); var root = doc.RootElement;
             var eventType = x.EventType == "page-navigation" ? "state-changed" : x.EventType;
+            var severity = attempts.Classify(x.EventType, x.Payload);
+            if (severity is not null) eventType = "error";
             var state = Text(root, "logicalStateId") ?? (!hasScreenVisits && x.EventType == "page-navigation" ? Text(root, "pageKey") : null);
             if (!hasScreenVisits && state is null && x.EventType == "state-changed" && Text(root, "kind") is "reference-step-checkpoint" or "participant-step-completed" && Text(root, "stepId") is { } step) state = "step:" + step;
+            if (hasScreenVisits && state?.StartsWith("screen", StringComparison.Ordinal) != true) state = null;
+            if (hasV2 || hasV3) {
+                // v2 hashes mixed dialogs/headings with navigation. They cannot be
+                // decomposed retrospectively: use only recorded page changes.
+                state = hasV3 ? (Text(root,"logicalStateId")?.StartsWith("screen-v3:") == true ? Text(root,"logicalStateId") : null)
+                    : (x.EventType is "document-start" or "page-navigation" ? Text(root,"pageKey") : null);
+                if (state is not null) {
+                    if (state == lastNavigation) state = null;
+                    else { lastNavigation = state; eventType = "state-changed"; }
+                }
+            }
             return new TimelineRow(x.ClientWallClockAt, eventType, state, Text(root, "relatedElement") ?? Element(root),
                 Text(root, "valueCategory"), Number(root, "clientX"), Number(root, "clientY"), Number(root, "pageX"), Number(root, "pageY"),
-                Number(root, "scrollX"), Number(root, "scrollY"), null, Text(root, "focusState"), Text(root, "severity"),
+                Number(root, "scrollX"), Number(root, "scrollY"), null, Text(root, "focusState"), severity,
                 Number(root, "weight"), Text(root, "description"), x.SequenceNumber);
         }).ToList();
         var legacyIds = ExternalReferenceActions.LegacyClicks(browser).Select(x => (x.ClientWallClockAt, x.SequenceNumber)).ToHashSet();
@@ -286,7 +348,7 @@ public sealed class TaskMetricService(
             Number(doc.RootElement, "clientY") ?? double.NaN, x.SequenceNumber,
             Number(doc.RootElement, "normalizedX"), Number(doc.RootElement, "normalizedY"),
             Number(doc.RootElement, "viewportWidth"), Number(doc.RootElement, "viewportHeight"),
-            Number(doc.RootElement, "devicePixelRatio"));
+            Number(doc.RootElement, "devicePixelRatio"), x.DocumentInstanceId.ToString());
     }
     private static object Point(BrowserTelemetryEvent x) { var p = ToMouseSample(x); return new
         { p.Timestamp, p.X, p.Y, p.NormalizedX, p.NormalizedY, p.ViewportWidth, p.ViewportHeight, p.DevicePixelRatio }; }
@@ -304,20 +366,32 @@ public sealed class TaskMetricService(
         x.ErrorWeight, x.Description, x.Sequence);
 
     private static FormulaMetricView[] FormulaViews(TaskMetricResult r, CognitiveLoad.Domain.Experiments.ExperimentTask task,
-        IReadOnlyList<TimelineRow> timeline, IReadOnlyList<GazeDwellInterval> dwell, MetricQualityFlag flags)
+        IReadOnlyList<TimelineRow> timeline, IReadOnlyList<GazeDwellInterval> dwell, MetricQualityFlag flags, DateTimeOffset? startedAt)
     {
         var referenceActions = ReferenceInt(r.InputsJson, "ReferenceMeaningfulActions");
         var referenceMouse = ReferenceDouble(r.InputsJson, "ReferenceMousePath");
+        var confirmedAt = timeline.LastOrDefault(x => x.EventType == "result-confirmed")?.Timestamp;
+        double? timeToObservedResult = startedAt.HasValue && confirmedAt.HasValue && confirmedAt >= startedAt
+            ? (confirmedAt.Value - startedAt.Value).TotalMilliseconds : null;
         return
     [
+        Metric("Raw click count", timeline.Count(x => x.EventType == "click"), "N_click = count(click)", "Recorded clicks inside the measured area", new(){{"clicks", timeline.Count(x => x.EventType == "click")}}, []),
+        Metric("Meaningful action count", r.MeaningfulActionCount, "N_a = count(meaningful-interaction)", "Committed logical actions", new(){{"actions", r.MeaningfulActionCount}}, []),
+        Metric("Time to last confirmed step result", timeToObservedResult, "T_observed = last_confirmed_result - start", "Observed stable result; excludes subsequent finish-button delay", new(){{"elapsedMs", timeToObservedResult}}, []),
         Metric("Task completion time", r.TaskCompletionTimeMs, "T = t_end - t_start", $"{r.TaskCompletionTimeMs} ms", new(){{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),
         Metric("Weighted error rate", r.WeightedErrorRate, "ER_w = Σw_j / N_a", $"{r.WeightedErrorSum} / {r.MeaningfulActionCount}", new(){{"minorCount",timeline.Count(x=>x.EventType=="error"&&x.ErrorSeverity=="Minor")},{"minorWeight",task.MinorErrorWeight},{"majorCount",timeline.Count(x=>x.EventType=="error"&&x.ErrorSeverity=="Major")},{"majorWeight",task.MajorErrorWeight},{"criticalCount",timeline.Count(x=>x.EventType=="error"&&x.ErrorSeverity=="Critical")+r.DerivedCriticalErrorCount},{"derivedCriticalCount",r.DerivedCriticalErrorCount},{"criticalWeight",task.CriticalErrorWeight},{"weightedErrorSum",r.WeightedErrorSum},{"meaningfulActions",r.MeaningfulActionCount}}, Names(flags, MetricQualityFlag.ZeroMeaningfulActions)),
         Metric("Task success", r.TaskSuccess ? 1 : 0, "S_i ∈ {0,1}", r.TaskSuccess ? "1" : "0", new(){{"success",r.TaskSuccess?1:0}}, Names(flags, MetricQualityFlag.TechnicalFailure, MetricQualityFlag.AutomaticResultInference)),
-        Metric("Revisit rate", r.RevisitRate, "R = (V - U) / V", $"({r.StateVisitCount} - {r.UniqueStateCount}) / {r.StateVisitCount}", new(){{"V",r.StateVisitCount},{"U",r.UniqueStateCount}}, Names(flags, MetricQualityFlag.NoLogicalStateVisits)),
+        Metric("Спостережені повернення", r.StateVisitCount - r.UniqueStateCount, "V - U", "Повторне відвідування сторінки або навігаційної вкладки; для старого screen-v2 доступні лише сторінки", new(), Names(flags, MetricQualityFlag.IncompleteScreenObservation)),
+        Metric("Revisit rate", r.RevisitRate, "R = (V - U) / V", $"({r.StateVisitCount} - {r.UniqueStateCount}) / {r.StateVisitCount}", new(){{"V",r.StateVisitCount},{"U",r.UniqueStateCount}}, Names(flags, MetricQualityFlag.NoLogicalStateVisits, MetricQualityFlag.IncompleteScreenObservation)),
         Metric("Interaction overhead", r.InteractionOverhead, "IO = (N_actual - N_ref) / N_ref", $"({r.MeaningfulActionCount} - {referenceActions}) / {referenceActions}", new(){{"actual",r.MeaningfulActionCount},{"reference",referenceActions}}, Names(flags, MetricQualityFlag.MissingOrInvalidReferenceActionCount, MetricQualityFlag.ActualActionsBelowReference)),
-        Metric("Inactivity ratio", r.InactivityRatio, "T_inactive = Σ max(0, gap_j - θ); IR = T_inactive / T", $"{r.TotalInactivityMs} / {r.TaskCompletionTimeMs}", new(){{"thresholdMs",task.InactivityThresholdMs},{"excessInactivityMs",r.TotalInactivityMs},{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),
-        Metric("Relative mouse path length", r.RelativeMousePathLength, "L_rel = (L_norm - L_ref_norm) / L_ref_norm", $"({r.ActualMousePathLengthNormalized} - {referenceMouse}) / {referenceMouse}", new(){{"sampleCount",r.MouseSampleCount},{"actualNormalized",r.ActualMousePathLengthNormalized},{"referenceNormalized",referenceMouse},{"actualRawCssPx",r.ActualMousePathLength}}, Names(flags, MetricQualityFlag.MissingOrInvalidReferenceMousePathLength, MetricQualityFlag.InvalidMouseCoordinates, MetricQualityFlag.InsufficientMouseData, MetricQualityFlag.MissingMouseViewportMetadata)),
-        Metric("Quadrant gaze dwell duration", r.QuadrantGazeDwellMeanMs, "D_mean = Σd_j / n", $"{dwell.Sum(x=>x.DurationMs)} / {dwell.Count}", new(){{"dwellSumMs",dwell.Sum(x=>x.DurationMs)},{"dwellCount",dwell.Count},{"validSamples",r.ValidGazeSampleCount},{"invalidSamples",r.InvalidGazeSampleCount},{"outsideSamples",r.OutsideMeasuredAreaGazeSampleCount}}, Names(flags, MetricQualityFlag.InsufficientGazeData, MetricQualityFlag.InvalidGazeData))
+        Metric("Inactivity ratio", r.InactivityRatio, "T_inactive = Σ max(0, input_gap_j - θ); IR = T_inactive / T", $"{r.TotalInactivityMs} / {r.TaskCompletionTimeMs}", new(){{"thresholdMs",task.InactivityThresholdMs},{"excessInactivityMs",r.TotalInactivityMs},{"elapsedMs",r.TaskCompletionTimeMs}}, Names(flags, MetricQualityFlag.InvalidDuration)),
+        Metric("Relative mouse path length", r.RelativeMousePathLength, "L_rel = (L_norm - L_ref_norm) / L_ref_norm", $"({r.ActualMousePathLengthNormalized} - {referenceMouse}) / {referenceMouse}", new(){{"sampleCount",r.MouseSampleCount},{"actualNormalized",r.ActualMousePathLengthNormalized},{"referenceNormalized",referenceMouse},{"actualRawCssPx",r.ActualMousePathLength}}, Names(flags, MetricQualityFlag.MissingOrInvalidReferenceMousePathLength, MetricQualityFlag.InvalidMouseCoordinates, MetricQualityFlag.InsufficientMouseData, MetricQualityFlag.MissingMouseViewportMetadata, MetricQualityFlag.DiscontinuousMouseData)),
+        Metric("Покриття спостереження екранів", ReferenceDouble(r.InputsJson, "ScreenObservationCoverage"), "observed / task duration", "Для зовнішнього сайту потрібно ≥ 80%; за меншого покриття повернення є лише частковим спостереженням", new(), Names(flags, MetricQualityFlag.IncompleteScreenObservation)),
+        Metric("Покриття погляду", ReferenceDouble(r.InputsJson, "GazeObservedCoverage"), "valid adjacent intervals ≤ 250 ms / task duration", "Для аналізу потрібно ≥ 70%, медіана ≤ 200 ms і P90 ≤ 250 ms. Це контроль запису, а не підтвердження точності моделі.", new(), Names(flags, MetricQualityFlag.LowGazeCoverage)),
+        Metric("Gaze sampling interval", ReferenceDouble(r.InputsJson, "GazeMedianIntervalMs"), "median(t[i+1] - t[i])", "Milliseconds between recorded samples", new(){{"medianMs",ReferenceDouble(r.InputsJson,"GazeMedianIntervalMs")}}, Names(flags, MetricQualityFlag.LowFrequencyGazeEstimate)),
+        Metric(flags.HasFlag(MetricQualityFlag.LowFrequencyGazeEstimate) ? "Estimated gaze interval coverage" : "Observed gaze interval coverage", r.TaskCompletionTimeMs is > 0 && r.ValidGazeSampleCount > 0 ? dwell.Sum(x => x.DurationMs) / r.TaskCompletionTimeMs.Value : null,
+            "coverage = sum(intervals) / task_time", flags.HasFlag(MetricQualityFlag.LowFrequencyGazeEstimate) ? "Coarse estimate between consecutive valid samples in the same quadrant; excludes focus loss and long gaps" : "No interpolation across gaps over 250 ms", new(){{"intervalMs", dwell.Sum(x => x.DurationMs)}, {"taskMs", r.TaskCompletionTimeMs},{"maximumGapMs",ReferenceDouble(r.InputsJson,"GazeMaximumGapMs")}}, Names(flags, MetricQualityFlag.DiscontinuousGazeData, MetricQualityFlag.LowFrequencyGazeEstimate)),
+        Metric(flags.HasFlag(MetricQualityFlag.LowFrequencyGazeEstimate) ? "Estimated quadrant residence duration (low frequency)" : "Quadrant gaze dwell duration", r.QuadrantGazeDwellMeanMs, "D_mean = Σd_j / n", $"{dwell.Sum(x=>x.DurationMs)} / {dwell.Count}", new(){{"dwellSumMs",dwell.Sum(x=>x.DurationMs)},{"dwellCount",dwell.Count},{"validSamples",r.ValidGazeSampleCount},{"invalidSamples",r.InvalidGazeSampleCount},{"outsideSamples",r.OutsideMeasuredAreaGazeSampleCount}}, Names(flags, MetricQualityFlag.InsufficientGazeData, MetricQualityFlag.InvalidGazeData, MetricQualityFlag.DiscontinuousGazeData, MetricQualityFlag.LowFrequencyGazeEstimate))
     ];
     }
     private static int? ReferenceInt(string json, string name) => (int?)ReferenceDouble(json, name);

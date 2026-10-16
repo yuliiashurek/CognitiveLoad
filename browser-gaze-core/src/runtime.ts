@@ -44,7 +44,7 @@ export class BrowserGazeRuntime {
         ]);
     }
 
-    public start(onObservation: (value: RawGazeObservation) => void | Promise<void>): void {
+    public start(onObservation: (value: RawGazeObservation) => void | Promise<void>, mode: "calibration" | "measurement" = "calibration"): void {
         if (!this.faceSession || !this.gazeSession) throw new Error("gaze-runtime-not-initialized");
         if (this.running) return;
         this.running = true;
@@ -59,7 +59,7 @@ export class BrowserGazeRuntime {
                 try { const value = await this.infer(); this.statsValue.attempts++; if (value.valid) this.statsValue.valid++; await onObservation(value); }
                 finally { this.inferenceRunning = false; }
             }
-            if (this.running) this.timer = globalThis.setTimeout(tick, Math.max(0, interval-(performance.now()-startedAt)));
+            if (this.running) this.timer = globalThis.setTimeout(tick, gazeSamplingDelay(interval,performance.now()-startedAt,mode));
         };
         void tick();
     }
@@ -145,3 +145,8 @@ function findOutput(values: ort.InferenceSession.OnnxValueMapType, suffix:string
 function invalid(started:number,reason:string,faceDetectionLatencyMs=0,faceConfidence:number|null=null):RawGazeObservation { return {valid:false,yawRadians:null,pitchRadians:null,faceConfidence,inferenceLatencyMs:Math.max(0,performance.now()-started-faceDetectionLatencyMs),faceDetectionLatencyMs,invalidReason:reason}; }
 function nonMaximumSuppression(values:Face[],threshold:number):Face[]{ const sorted=[...values].sort((a,b)=>b.confidence-a.confidence), kept:Face[]=[]; for(const value of sorted) if(kept.every(other=>iou(value,other)<=threshold)) kept.push(value); return kept; }
 function iou(a:Rectangle,b:Rectangle):number { const left=Math.max(a.x,b.x),top=Math.max(a.y,b.y),right=Math.min(a.x+a.width,b.x+b.width),bottom=Math.min(a.y+a.height,b.y+b.height); const intersection=Math.max(0,right-left)*Math.max(0,bottom-top); return intersection/(a.width*a.height+b.width*b.height-intersection); }
+
+// Keep time for rendering/input on devices where one inference exceeds the frame interval.
+export function gazeSamplingDelay(intervalMs:number,workMs:number,mode:"calibration"|"measurement"):number {
+    return mode === "measurement" ? Math.max(40,intervalMs-workMs) : Math.max(0,intervalMs-workMs);
+}

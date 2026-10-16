@@ -508,3 +508,6 @@ artifacts/telemetry-verification/
 .local/
 mail-drop/
 **/mail-drop/
+
+# Local diagnostics and database snapshots
+.artifacts/

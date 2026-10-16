@@ -13,6 +13,7 @@ public sealed class ExternalCompletionSignatureTests
         var rule = JsonSerializer.Serialize(new { version = 3, origin = "https://example.org", before = screen,
             after = screen, actions = new[] { new string('b', 64) } });
         Assert.True(ExternalResultRules.IsUsable(rule));
+        Assert.False(ExternalResultRules.IsReviewed(rule));
         Assert.True(ExternalResultRules.IsUsable(ExternalResultRules.Alternatives([rule, rule])));
         Assert.False(ExternalResultRules.IsUsable(rule.Replace(new string('a', 64), "private filename")));
         Assert.False(ExternalResultRules.IsUsable(rule.Replace("\"opaque\":false", "\"opaque\":false,\"html\":\"raw\"")));
@@ -21,6 +22,7 @@ public sealed class ExternalCompletionSignatureTests
     public void Alternative_paths_keep_their_complete_conditions()
     {
         var firstPath = Rule('a');
+        Assert.True(ExternalResultRules.IsReviewed(firstPath));
         var secondPath = Rule('b');
 
         using var result = JsonDocument.Parse(ReferenceSetupService.CommonSignature([firstPath, secondPath]));
@@ -30,6 +32,37 @@ public sealed class ExternalCompletionSignatureTests
         Assert.Equal(2, alternatives.GetArrayLength());
         Assert.Equal(new string('a', 64), alternatives[0].GetProperty("assertions")[0].GetProperty("key").GetString());
         Assert.Equal(new string('b', 64), alternatives[1].GetProperty("assertions")[0].GetProperty("key").GetString());
+    }
+
+    [Theory]
+    [InlineData("result", 1, 0, true)]
+    [InlineData("action", 0, 1, true)]
+    [InlineData("both", 1, 1, true)]
+    [InlineData("action", 0, 0, false)]
+    [InlineData("both", 1, 0, false)]
+    [InlineData("result", 1, 1, false)]
+    [InlineData("invalid", 1, 1, false)]
+    public void Reviewed_modes_validate_required_evidence(string mode, int assertionCount, int actionCount, bool valid)
+    {
+        var rule = JsonSerializer.Serialize(new { version = 2, origin = "https://example.org",
+            pageIdentity = new string('c', 64), reviewed = true, mode,
+            assertions = Enumerable.Range(0, assertionCount).Select(_ => new { key = new string('a',64), property = "visible", value = true }),
+            actions = Enumerable.Range(0, actionCount).Select(_ => new string('b',64)) });
+        Assert.Equal(valid, ExternalResultRules.IsUsable(rule));
+        Assert.Equal(valid, ExternalResultRules.IsReviewed(rule));
+    }
+
+    [Fact]
+    public void Table_conditions_preserve_row_groups_and_reject_raw_values()
+    {
+        var value = new string('a',64);
+        var rule = JsonSerializer.Serialize(new { version=2, origin="https://example.org", pageIdentity=new string('c',64), reviewed=true,
+            mode="result", actions=Array.Empty<string>(), assertions=Array.Empty<object>(),
+            tables=new[] { new { key=new string('b',64), rows=new[] { new[] { new { column=new string('d',64), value } } } } } });
+        Assert.True(ExternalResultRules.IsReviewed(rule));
+        Assert.True(ExternalResultRules.IsUsable(ExternalResultRules.Alternatives([rule])));
+        Assert.False(ExternalResultRules.IsUsable(rule.Replace(value,"raw cell text")));
+        Assert.False(ExternalResultRules.IsUsable(rule.Replace("\"mode\":\"result\"","\"mode\":\"action\"")));
     }
 
     private static string Rule(char key) => JsonSerializer.Serialize(new {

@@ -17,15 +17,15 @@ export function fitCalibration(observations: readonly CalibrationObservation[], 
 
 export function predict(model: CalibrationModel, yaw: number, pitch: number): CalibratedPoint {
     const row = features(yaw, pitch, model.modelType === "polynomial2-v1");
-    const x = clamp(dot(row, model.xCoefficients));
-    const y = clamp(dot(row, model.yCoefficients));
-    return { x, y, zone2x2: `${Math.min(1, Math.floor(x * 2))}:${Math.min(1, Math.floor(y * 2))}`,
-        zone3x3: `${Math.min(2, Math.floor(x * 3))}:${Math.min(2, Math.floor(y * 3))}` };
+    const x = dot(row, model.xCoefficients);
+    const y = dot(row, model.yCoefficients);
+    return { x, y, zone2x2: `${Math.min(1, Math.floor(clamp(x) * 2))}:${Math.min(1, Math.floor(clamp(y) * 2))}`,
+        zone3x3: `${Math.min(2, Math.floor(clamp(x) * 3))}:${Math.min(2, Math.floor(clamp(y) * 3))}` };
 }
 
 export interface PointQuality { accepted: boolean; validCount: number; validFraction: number; meanConfidence: number; medianConfidence: number; yawStandardDeviation: number; pitchStandardDeviation: number; reasons: string[]; }
 export function evaluatePoint(samples: readonly { valid: boolean; yawRadians: number | null; pitchRadians: number | null; faceConfidence: number | null }[]): PointQuality {
-    const valid = samples.filter(value => value.valid && value.yawRadians !== null && value.pitchRadians !== null);
+    const valid = samples.filter(value => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
     const yaw = valid.map(value => value.yawRadians!);
     const pitch = valid.map(value => value.pitchRadians!);
     const yawStandardDeviation = standardDeviation(yaw);
@@ -43,12 +43,13 @@ export function evaluatePoint(samples: readonly { valid: boolean; yawRadians: nu
 }
 
 export function aggregatePoint(targetX: number, targetY: number, samples: readonly { yawRadians: number | null; pitchRadians: number | null; valid: boolean }[]): CalibrationObservation {
-    const valid = samples.filter(value => value.valid && value.yawRadians !== null && value.pitchRadians !== null);
+    const valid = samples.filter(value => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
     return { targetX, targetY, yawRadians: median(valid.map(value => value.yawRadians!)), pitchRadians: median(valid.map(value => value.pitchRadians!)) };
 }
 
 export function validationError(model: CalibrationModel, observations: readonly CalibrationObservation[]): { mean: number; median: number; p95: number } {
     const errors = observations.map(value => { const point = predict(model, value.yawRadians, value.pitchRadians); return Math.hypot(point.x - value.targetX, point.y - value.targetY); }).sort((a,b) => a-b);
+    if (!errors.length || errors.some(x => !Number.isFinite(x))) return { mean: Infinity, median: Infinity, p95: Infinity };
     return { mean: errors.reduce((a,b) => a+b, 0) / Math.max(1, errors.length), median: median(errors), p95: errors[Math.min(errors.length - 1, Math.floor(errors.length * .95))] ?? Infinity };
 }
 
@@ -63,4 +64,27 @@ function leastSquares(rows: readonly number[][], target: readonly number[]): num
     for(let i=0;i<n;i++) matrix[i][i]+=1e-8;
     for(let p=0;p<n;p++){ let selected=p; for(let r=p+1;r<n;r++) if(Math.abs(matrix[r][p])>Math.abs(matrix[selected][p])) selected=r; [matrix[p],matrix[selected]]=[matrix[selected],matrix[p]]; [right[p],right[selected]]=[right[selected],right[p]]; const d=matrix[p][p]; if(Math.abs(d)<1e-12) throw new Error("Calibration observations are rank deficient."); for(let c=p;c<n;c++) matrix[p][c]/=d; right[p]/=d; for(let r=0;r<n;r++){ if(r===p) continue; const f=matrix[r][p]; for(let c=p;c<n;c++) matrix[r][c]-=f*matrix[p][c]; right[r]-=f*right[p]; } }
     return right;
+}
+
+// Protocol thresholds in normalized viewport units, not claims about device accuracy.
+export function acceptsValidation(metrics: { mean: number; p95: number }, points: number): boolean {
+    return points === 5 && Number.isFinite(metrics.mean) && Number.isFinite(metrics.p95)
+        && metrics.mean <= 0.15 && metrics.p95 <= 0.25;
+}
+
+// Select complexity using training points only. Independent validation remains untouched.
+export function selectCalibration(observations: readonly CalibrationObservation[]): CalibrationModel {
+    const affine=fitCalibration(observations);
+    if(observations.length<9)return affine;
+    const score=(polynomial:boolean):number=>{
+        try {
+            const errors=observations.map((point,index)=>validationError(
+                fitCalibration(observations.filter((_,i)=>i!==index),polynomial),[point]).mean);
+            return errors.every(Number.isFinite) ? Math.sqrt(errors.reduce((sum,e)=>sum+e*e,0)/errors.length) : Infinity;
+        } catch { return Infinity; }
+    };
+    const linearError=score(false), curvedError=score(true);
+    // Demand a meaningful improvement; near ties retain the simpler model.
+    return curvedError < linearError*.8 && linearError-curvedError>.01
+        ? fitCalibration(observations,true) : affine;
 }

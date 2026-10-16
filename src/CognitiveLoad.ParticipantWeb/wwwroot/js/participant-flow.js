@@ -293,6 +293,7 @@
                     significantActions: parseArray(activeTask.significantActionsJson),
                     errorDefinitions: parseArray(activeTask.errorDefinitionsJson),
                     instructionMode: activeTask.instructionMode || "FullTask",
+                    experimentTitle: document.getElementById("experiment-title")?.textContent || "",
                     taskTitle: activeTask.title,
                     taskInstruction: activeTask.instructions,
                     taskSteps: Array.isArray(activeTask.steps) ? activeTask.steps.map(step => ({

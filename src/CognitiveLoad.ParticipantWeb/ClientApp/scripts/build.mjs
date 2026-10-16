@@ -20,6 +20,7 @@ await build({
 });
 
 const ortSource = "node_modules/@cognitive-load/browser-gaze-core/node_modules/onnxruntime-web/dist";
+await build({ entryPoints:["../../../browser-gaze-core/src/frame-worker.ts"],bundle:true,outfile:"../wwwroot/js/gaze-frame-worker.js",format:"iife",platform:"browser",target:"chrome120",logLevel:"info" });
 await build({ entryPoints:["src/external-gaze.ts"], bundle:true, outfile:"../wwwroot/js/external-gaze.js", format:"iife", platform:"browser", target:"chrome102", logLevel:"info" });
 const ortTarget = "../wwwroot/js/ort";
 await mkdir(ortTarget, { recursive: true });

@@ -26,6 +26,15 @@ public sealed class ExperimentDatasetRow
     public double? InactivityRatio { get; init; }
     public double? RelativeMousePathLength { get; init; }
     public double? QuadrantGazeDwellDuration { get; init; }
+    public string? GazeMetricMethod { get; init; }
+    public double? GazeMedianIntervalMs { get; init; }
+    public double? GazeObservedCoverage { get; init; }
+    public double? GazeP90IntervalMs { get; init; }
+    public double? ScreenObservationCoverage { get; init; }
+    public bool? GazeEligibleForAnalysis { get; init; }
+    public bool? RevisitEligibleForAnalysis { get; init; }
+    public int? MeasurementContextPolicyVersion { get; init; }
+    public int? GazeClampedSampleCount { get; init; }
     public string? MetricAlgorithmVersion { get; init; }
     public int? MeaningfulActionCount { get; init; }
     public int ErrorCount { get; init; }

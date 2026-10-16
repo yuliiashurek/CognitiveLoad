@@ -15,6 +15,25 @@ namespace CognitiveLoad.IntegrationTests;
 public sealed partial class ExperimentLifecycleApiTests
 {
     [Fact]
+    public async Task Continuous_screen_visits_and_health_are_accepted_with_hashed_identities()
+    {
+        var setup = await TelemetrySetupAsync();
+        var browser = await RegisterAsync(setup.Session, setup.Execution, "Browser");
+        var epoch = await EpochAsync(browser);
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
+        await EnsureSuccessAsync(await ProducerAsync(browser, "browser-batches", new BrowserBatch([
+            Browser(epoch) with { EventType = "state-changed", Payload = JsonSerializer.SerializeToElement(new {
+                origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", kind = "screen-visit", logicalStateId = "screen-v2:" + new string('a',64) }) },
+            Browser(epoch,2) with { EventType = "state-changed", Payload = JsonSerializer.SerializeToElement(new {
+                origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", kind = "screen-observer-health" }) }
+        ])));
+        Assert.Equal(HttpStatusCode.BadRequest,(await ProducerAsync(browser,"browser-batches",new BrowserBatch([
+            Browser(epoch,3) with { EventType = "state-changed", Payload = JsonSerializer.SerializeToElement(new {
+                origin = "https://example.test", pageKey = "p1_abcdefghijklmnopqrstuv", kind = "screen-visit", logicalStateId = "private title" }) }
+        ]))).StatusCode);
+    }
+
+    [Fact]
     public async Task Automatic_screen_reference_and_inferred_completion_survive_telemetry_validation()
     {
         var setup = await TelemetrySetupAsync();
@@ -56,7 +75,7 @@ public sealed partial class ExperimentLifecycleApiTests
         var epoch = await EpochAsync(browser);
         await EnsureSuccessAsync(await _client.PostAsync(
             $"/api/public/sessions/{setup.Session}/interfaces/{setup.Execution}/start", null));
-        var observation = new { key = new string('a', 64), property = "selected", value = true };
+        var observation = new { key = new string('a', 64), property = "value", value = new string('d', 64) };
         var snapshot = new {
             schemaVersion = 1, origin = "https://example.test", pathname = "/files", title = "",
             viewport = new { width = 1280, height = 720, devicePixelRatio = 1 }, scroll = new { x = 0, y = 0 },
@@ -77,7 +96,7 @@ public sealed partial class ExperimentLifecycleApiTests
                 kind = "verification-unconfirmed", stepId = Guid.NewGuid() }) }
         ])));
         var unsafePayload = JsonSerializer.Deserialize<JsonElement>(payload.GetRawText()
-            .Replace("\"selected\"", "\"private-file-name\""));
+            .Replace("\"value\":\"" + new string('d', 64) + "\"", "\"value\":\"private-field-value\""));
         Assert.Equal(HttpStatusCode.BadRequest, (await ProducerAsync(browser, "browser-batches", new BrowserBatch([
             Browser(epoch, 3) with { EventType = "state-changed", Payload = unsafePayload }
         ]))).StatusCode);

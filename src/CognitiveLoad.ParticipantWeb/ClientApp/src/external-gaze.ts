@@ -1,10 +1,10 @@
-import { BrowserGazeRuntime } from "@cognitive-load/browser-gaze-core";
-import { CalibrationController } from "./gaze-calibration";
+import { FrameGazeRuntime } from "@cognitive-load/browser-gaze-core";
+import { CalibrationController, calibrationFailureMessage } from "./gaze-calibration";
 import { HostedGazeAdapter, type BrowserCalibration, type ExternalGazeMeasurement } from "./gaze-adapter";
 import { FetchHostedTransport } from "./hosted-api";
 import type { SessionCredential, SessionInterface } from "./hosted-model";
 
-let runtime: BrowserGazeRuntime | undefined;
+let runtime: FrameGazeRuntime | undefined;
 let calibration: BrowserCalibration | undefined;
 let adapter: HostedGazeAdapter | undefined;
 let execution: SessionInterface | undefined;
@@ -24,7 +24,7 @@ async function connect(): Promise<void> {
     try {
         runtime?.stop(); calibration = undefined;
         message("Перевіряємо доступ до камери та завантажуємо моделі…");
-        runtime = new BrowserGazeRuntime(element<HTMLVideoElement>("external-camera-preview"), {
+        runtime = new FrameGazeRuntime(element<HTMLVideoElement>("external-camera-preview"), {
             faceModelUrl: "/browser-gaze-models/face_detection_yunet_2023mar.onnx",
             gazeModelUrl: "/browser-gaze-models/mobileone_s0_gaze.onnx", wasmPaths: "/js/ort/", samplesPerSecond: 8
         });
@@ -46,11 +46,11 @@ async function calibrate(): Promise<void> {
     try {
         // Same browser viewport as the external tab; fullscreen would change its origin/size.
         calibration = await new CalibrationController(runtime, element("external-calibration-overlay"),
-            element("external-calibration-dot"), element("external-calibration-prompt"), undefined, false).run();
+            element("external-calibration-dot"), element("external-calibration-prompt"), undefined, false, true).run();
         calibratedWindowX = window.screenX; calibratedWindowY = window.screenY;
         message("Калібрування завершено. Можна починати завдання. Залиште цю вкладку відкритою та не змінюйте розмір вікна.");
         window.dispatchEvent(new Event("external-gaze-ready"));
-    } catch { calibration = undefined; message("Калібрування не вдалося. Забезпечте добре освітлення та повторіть спробу."); }
+    } catch (error) { calibration = undefined; console.error("Browser gaze calibration failed.",error); message(calibrationFailureMessage(error)); }
     finally {
         busy = false;
         element<HTMLButtonElement>("external-calibrate").disabled = false;

@@ -1,4 +1,4 @@
-import { GAZE_MODEL, predict, type CalibratedPoint, type CalibrationModel, type RawGazeObservation } from "@cognitive-load/browser-gaze-core";
+import { GAZE_MODEL, predict, projectToScreen, type CalibratedPoint, type CalibrationModel, type RawGazeObservation } from "@cognitive-load/browser-gaze-core";
 import type { BatchAcknowledgement, HostedTransport } from "./hosted-api";
 import type { ProducerConnection, SessionCredential, SessionInterface } from "./hosted-model";
 
@@ -22,7 +22,7 @@ export interface BrowserCalibration {
     viewportHeight: number;
     fullscreen: boolean;
 }
-export interface GazeRuntime { start(callback:(sample:RawGazeObservation)=>void|Promise<void>):void; stop():void; }
+export interface GazeRuntime { start(callback:(sample:RawGazeObservation)=>void|Promise<void>, mode?:"calibration"|"measurement"):void; stop():void; }
 export interface GazeTransport extends Pick<HostedTransport,"listStreams"|"rotateStream"|"registerStream"|"registerEpoch"|"seal"> {
     registerCalibration(connection:ProducerConnection,artifact:unknown):Promise<void>;
     sendGazeBatch(connection:ProducerConnection,items:readonly unknown[]):Promise<BatchAcknowledgement>;
@@ -57,7 +57,7 @@ export class HostedGazeAdapter {
         const streams=await this.transport.listStreams(this.credential);
         const open=streams.find(value=>value.sessionInterfaceExecutionId===this.execution.executionId&&value.producerType==="EyeTracking"&&!['Sealed','Revoked'].includes(value.status));
         if(open){ this.sequence=open.highestAcceptedSequence+1; this.frameSequence=this.sequence; }
-        this.connection=open?await this.transport.rotateStream(this.credential,open.producerStreamId):await this.transport.registerStream(this.credential,this.execution.executionId,this.streamId,"EyeTracking","participant-web-browser-gaze/0.1.0");
+        this.connection=open?await this.transport.rotateStream(this.credential,open.producerStreamId):await this.transport.registerStream(this.credential,this.execution.executionId,this.streamId,"EyeTracking","participant-web-browser-gaze/0.3.0");
         const now=new Date();
         await this.transport.registerEpoch(this.connection,{id:this.epochId,kind:"agent-process",clientWallClockAt:now.toISOString(),clientMonotonicMicroseconds:Math.round(performance.now()*1000),timeOriginUnixMs:performance.timeOrigin});
         await this.transport.registerCalibration(this.connection,{
@@ -66,7 +66,7 @@ export class HostedGazeAdapter {
             xCoefficients:this.calibration.model.xCoefficients,yCoefficients:this.calibration.model.yCoefficients,
             featureOrder:this.calibration.model.featureOrder,screenWidth:this.calibration.viewportWidth,screenHeight:this.calibration.viewportHeight,
             screenX:0,screenY:0,mirrored:true,clientCreatedAt:this.calibration.clientCreatedAt,qualityMetadata:{...this.calibration.quality,
-                coordinateSpace:"fullscreen-css-viewport-normalized",devicePixelRatio:this.calibration.devicePixelRatio,fullscreen:this.calibration.fullscreen}
+                edgeProjectionPolicy:"nearest-edge-distance-0.15-v1",coordinateSpace:"css-viewport-normalized",devicePixelRatio:this.calibration.devicePixelRatio,fullscreen:this.calibration.fullscreen}
         });
         this.callbacks.onStatus?.("preparing",this.connection.producerStreamId);
     }
@@ -75,19 +75,22 @@ export class HostedGazeAdapter {
         if(this.capturing||this.stopping||this.sealed)return;
         this.capturing=true;
         this.runtime.start(async sample=>{ if(this.sealed||this.stopping)return; const calibrated=sample.valid?predict(this.calibration.model,sample.yawRadians!,sample.pitchRadians!):null;
+            const projected=projectToScreen(calibrated);
             const external=this.externalMeasurement?.();
             const viewportWidth=external?.width||globalThis.innerWidth,viewportHeight=external?.height||globalThis.innerHeight;
             const rect=this.measuredRoot?.getBoundingClientRect();
-            const clientX=calibrated?calibrated.x*viewportWidth:null,clientY=calibrated?calibrated.y*viewportHeight:null;
-            const inside=this.externalMeasurement ? !!(external?.active && calibrated && calibrated.x>=0 && calibrated.x<=1 && calibrated.y>=0 && calibrated.y<=1
-                && Math.abs(viewportWidth-this.calibration.viewportWidth)/this.calibration.viewportWidth<.1
-                && Math.abs(viewportHeight-this.calibration.viewportHeight)/this.calibration.viewportHeight<.1)
-                : !!(rect&&clientX!==null&&clientY!==null&&rect.width>0&&rect.height>0&&clientX>=rect.left&&clientX<=rect.right&&clientY>=rect.top&&clientY<=rect.bottom);
-            const measuredX=inside?(external?calibrated!.x:(clientX!-rect!.left)/rect!.width):null,measuredY=inside?(external?calibrated!.y:(clientY!-rect!.top)/rect!.height):null;
+            const clientX=projected?projected.x*viewportWidth:null,clientY=projected?projected.y*viewportHeight:null;
+            const geometryCompatible = Math.abs(viewportWidth-this.calibration.viewportWidth)/this.calibration.viewportWidth <= .02
+                && Math.abs(viewportHeight-this.calibration.viewportHeight)/this.calibration.viewportHeight <= .02;
+            const inside=geometryCompatible && (this.externalMeasurement ? !!(external?.active && projected
+                && Math.abs(viewportWidth-this.calibration.viewportWidth)/this.calibration.viewportWidth<=.02
+                && Math.abs(viewportHeight-this.calibration.viewportHeight)/this.calibration.viewportHeight<=.02)
+                : !!(rect&&clientX!==null&&clientY!==null&&rect.width>0&&rect.height>0&&clientX>=rect.left&&clientX<=rect.right&&clientY>=rect.top&&clientY<=rect.bottom));
+            const measuredX=inside?(external?projected!.x:(clientX!-rect!.left)/rect!.width):null,measuredY=inside?(external?projected!.y:(clientY!-rect!.top)/rect!.height):null;
             const quadrant=inside?`${measuredX!>=.5?1:0}:${measuredY!>=.5?1:0}`:null;
             const sequence=this.sequence++;
-            this.queue.push({id:crypto.randomUUID(),sequenceNumber:sequence,clockEpochId:this.epochId,clientWallClockAt:new Date().toISOString(),clientMonotonicMicroseconds:Math.round(performance.now()*1000),frameSequenceNumber:this.frameSequence++,gazeYawRadians:sample.yawRadians,gazePitchRadians:sample.pitchRadians,faceConfidence:sample.faceConfidence,rawIsValid:sample.valid,invalidReason:sample.invalidReason??null,inferenceLatencyMs:sample.inferenceLatencyMs,calibrationRunId:sample.valid?this.calibration.id:null,screenXNormalized:calibrated?.x??null,screenYNormalized:calibrated?.y??null,calibratedIsValid:sample.valid?true:null,zone2x2:quadrant,zone3x3:null,sessionTaskExecutionId:this.execution.tasks.find(task=>task.status===2)?.executionId??this.execution.tasks[0]?.executionId,measuredXNormalized:measuredX,measuredYNormalized:measuredY,isInsideMeasuredArea:sample.valid?inside:null,viewportWidth,viewportHeight,scrollX:external?.scrollX??globalThis.scrollX,scrollY:external?.scrollY??globalThis.scrollY});
-            if(this.queue.length>500)this.queue.shift(); onSample?.(sample); this.callbacks.onSample?.(sample,calibrated,sequence); if(this.queue.length>=25)await this.flush().catch(()=>undefined); });
+            this.queue.push({id:crypto.randomUUID(),sequenceNumber:sequence,clockEpochId:this.epochId,clientWallClockAt:new Date(sample.capturedAtUnixMs ?? Date.now()).toISOString(),clientMonotonicMicroseconds:Math.round(((sample.capturedAtEpochMs ?? (performance.timeOrigin+performance.now()))-performance.timeOrigin)*1000),frameSequenceNumber:this.frameSequence++,gazeYawRadians:sample.yawRadians,gazePitchRadians:sample.pitchRadians,faceConfidence:sample.faceConfidence,rawIsValid:sample.valid,invalidReason:sample.invalidReason??null,inferenceLatencyMs:sample.inferenceLatencyMs,calibrationRunId:sample.valid?this.calibration.id:null,screenXNormalized:calibrated?.x??null,screenYNormalized:calibrated?.y??null,calibratedIsValid:sample.valid?true:null,zone2x2:quadrant,zone3x3:null,sessionTaskExecutionId:this.execution.tasks.find(task=>task.status===2)?.executionId??this.execution.tasks[0]?.executionId,measuredXNormalized:measuredX,measuredYNormalized:measuredY,isInsideMeasuredArea:sample.valid?inside:null,viewportWidth,viewportHeight,scrollX:external?.scrollX??globalThis.scrollX,scrollY:external?.scrollY??globalThis.scrollY});
+            if(this.queue.length>500)this.queue.shift(); onSample?.(sample); this.callbacks.onSample?.(sample,calibrated,sequence); if(this.queue.length>=25)void this.flush().catch(()=>undefined); }, "measurement");
         this.callbacks.onStatus?.("capturing",this.connection?.producerStreamId);
         this.timer=globalThis.setInterval(()=>void this.flush().catch(()=>undefined),1000);
     }

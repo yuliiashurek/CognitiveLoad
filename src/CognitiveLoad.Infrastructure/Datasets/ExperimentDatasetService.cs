@@ -48,7 +48,8 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
             .Where(x => taskIds.Contains(x.SessionTaskExecutionId)).ToListAsync(ct);
         var eventRows = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
             .Where(x => x.SessionTaskExecutionId.HasValue && taskIds.Contains(x.SessionTaskExecutionId.Value)
-                && (x.EventType == "error" || x.EventType == "technical-failure"))
+                && (x.EventType == "error" || x.EventType == "technical-failure" || x.EventType == "state-changed"))
+            .OrderBy(x => x.ClientWallClockAt).ThenBy(x => x.SequenceNumber)
             .Select(x => new { x.SessionTaskExecutionId, x.EventType, x.Payload }).ToListAsync(ct);
         var browserCounts = await db.Set<BrowserTelemetryEvent>().AsNoTracking()
             .Where(x => x.SessionTaskExecutionId.HasValue && taskIds.Contains(x.SessionTaskExecutionId.Value))
@@ -83,8 +84,8 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
             assessmentByTask.TryGetValue(taskExecution.Id, out var assessment);
             eventsByTask.TryGetValue(taskExecution.Id, out var events);
             events ??= [];
-            var severities = events.Where(x => x.EventType == "error")
-                .Select(x => ReadSeverity(x.Payload)).ToArray();
+            var attempts = new CognitiveLoad.Infrastructure.Metrics.CompletionAttemptPolicy();
+            var severities = events.Select(x => attempts.Classify(x.EventType, x.Payload)).Where(x => x is not null).ToArray();
             var technicalFailure = events.Any(x => x.EventType == "technical-failure")
                 || ((MetricQualityFlag)(metric?.QualityFlags ?? 0)).HasFlag(MetricQualityFlag.TechnicalFailure);
             var flags = (MetricQualityFlag)(metric?.QualityFlags ?? 0);
@@ -118,6 +119,16 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
                 InactivityRatio = metric?.InactivityRatio,
                 RelativeMousePathLength = metric?.RelativeMousePathLength,
                 QuadrantGazeDwellDuration = metric?.QuadrantGazeDwellMeanMs,
+                GazeMetricMethod = metric is null ? null : flags.HasFlag(MetricQualityFlag.LowFrequencyGazeEstimate)
+                    ? "coarse-residence-estimate-v1" : "observed-dwell-250ms",
+                GazeMedianIntervalMs = metric is null ? null : ReadInputDouble(metric.InputsJson, "GazeMedianIntervalMs"),
+                GazeObservedCoverage = metric is null ? null : ReadInputDouble(metric.InputsJson, "GazeObservedCoverage"),
+                GazeP90IntervalMs = metric is null ? null : ReadInputDouble(metric.InputsJson, "GazeP90IntervalMs"),
+                ScreenObservationCoverage = metric is null ? null : ReadInputDouble(metric.InputsJson, "ScreenObservationCoverage"),
+                GazeEligibleForAnalysis = metric is null ? null : ReadInputBool(metric.InputsJson, "GazeEligibleForAnalysis"),
+                RevisitEligibleForAnalysis = metric is null ? null : ReadInputBool(metric.InputsJson, "RevisitEligibleForAnalysis"),
+                MeasurementContextPolicyVersion = metric is null ? null : (int?)ReadInputDouble(metric.InputsJson, "ContextPolicyVersion"),
+                GazeClampedSampleCount = metric is null ? null : (int?)ReadInputDouble(metric.InputsJson, "GazeClampedSampleCount"),
                 MetricAlgorithmVersion = metric?.AlgorithmVersion,
                 MeaningfulActionCount = metric?.MeaningfulActionCount,
                 ErrorCount = severities.Length + (metric?.DerivedCriticalErrorCount ?? 0),
@@ -175,6 +186,11 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
         catch (JsonException) { return null; }
     }
 
+    private static bool? ReadInputBool(string json, string name)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;
+    }
     private static double? ReadInputDouble(string json, string name)
     {
         using var document = JsonDocument.Parse(json);
@@ -225,7 +241,8 @@ public static class ExperimentDatasetCsv
         nameof(ExperimentDatasetRow.ReferenceActionCount), nameof(ExperimentDatasetRow.ReferenceExecutionId),
         nameof(ExperimentDatasetRow.BrowserEventCount),
         nameof(ExperimentDatasetRow.GazeSampleCount), nameof(ExperimentDatasetRow.ValidGazeSampleCount),
-        nameof(ExperimentDatasetRow.GazeDwellCount), nameof(ExperimentDatasetRow.QualityFlags),
+        nameof(ExperimentDatasetRow.GazeDwellCount), nameof(ExperimentDatasetRow.GazeMetricMethod),
+        nameof(ExperimentDatasetRow.GazeMedianIntervalMs), nameof(ExperimentDatasetRow.MeasurementContextPolicyVersion), nameof(ExperimentDatasetRow.GazeClampedSampleCount), nameof(ExperimentDatasetRow.GazeObservedCoverage), nameof(ExperimentDatasetRow.GazeP90IntervalMs), nameof(ExperimentDatasetRow.ScreenObservationCoverage), nameof(ExperimentDatasetRow.GazeEligibleForAnalysis), nameof(ExperimentDatasetRow.RevisitEligibleForAnalysis), nameof(ExperimentDatasetRow.QualityFlags),
         nameof(ExperimentDatasetRow.NasaMentalDemand), nameof(ExperimentDatasetRow.NasaPhysicalDemand),
         nameof(ExperimentDatasetRow.NasaTemporalDemand), nameof(ExperimentDatasetRow.NasaPerformance),
         nameof(ExperimentDatasetRow.NasaEffort), nameof(ExperimentDatasetRow.NasaFrustration),

@@ -1,4 +1,4 @@
-export const POINTER_SAMPLE_INTERVAL_MS = 100;
+export const POINTER_SAMPLE_INTERVAL_MS = 33;
 export const NAVIGATION_CHECK_INTERVAL_MS = 500;
 
 export class IntervalSampler {

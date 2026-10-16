@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -69,7 +69,9 @@ const chromeMock = `(() => {
             trackingMode: path === "/first" || path === "/auto-steps" ? "participant" : path === "/reference-steps" ? "verification" : "researcher",
             experimentTaskId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             sessionTaskExecutionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            completionRule, significantActions: [], errorDefinitions: [],
+            completionRule,
+            significantActions: path === "/configured-actions" ? [{selector:"#second-button",action:"configured-action"}] : [],
+            errorDefinitions: path === "/error-states" ? [{selector:"#validation-error",severity:"Major",trigger:"visible"}] : [],
             taskSteps: path === "/auto-steps" ? [{ id: "11111111-1111-4111-8111-111111111111", order: 1,
               instruction: "Open attachments", isRequired: true, completionSignatureJson: JSON.stringify(globalThis.__automaticRule) }] : path === "/reference-steps" ? [
               { id: "11111111-1111-4111-8111-111111111111", order: 1, instruction: "Перший пункт", isRequired: true },
@@ -185,7 +187,7 @@ test("content script characterization remains stable across core extraction", as
             assert.equal(payload.element.tag, "button");
         });
 
-        await t.test("custom prototype div and svg clicks are significant actions", async () => {
+        await t.test("background div and svg clicks are raw clicks, not meaningful actions", async () => {
             const before = (await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).length;
             await evaluate(cdp, `(() => {
                 const control = document.createElement("div");
@@ -193,10 +195,11 @@ test("content script characterization remains stable across core extraction", as
                 document.body.append(control);
                 control.click();
                 control.firstElementChild.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+                control.remove();
             })()`);
-            await waitFor(cdp, `globalThis.__clMessages.filter(m => m.type === "CAPTURE_EVENT" && m.eventType === "meaningful-interaction").length >= ${before + 2}`);
+            await delay(100);
             const actions = (await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).slice(before);
-            assert.deepEqual(actions.map(x => x.payload.tag), ["div", "svg"]);
+            assert.equal(actions.length, 0);
             assert.ok(actions.every(x => x.payload.action === "control-click"));
         });
 
@@ -214,9 +217,9 @@ test("content script characterization remains stable across core extraction", as
             assert.equal(second.payload.deltaY, 290);
         });
 
-        await t.test("pointer sampling remains 100 ms", async () => {
+        await t.test("pointer sampling captures at most one point per 33 ms", async () => {
             await evaluate(cdp, `document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 10, clientY: 20 }))`);
-            await delay(25);
+            await delay(5);
             await evaluate(cdp, `document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 11, clientY: 21 }))`);
             await delay(110);
             await evaluate(cdp, `document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 12, clientY: 22 }))`);
@@ -434,16 +437,75 @@ test("content script characterization remains stable across core extraction", as
             await evaluate(cdp, `document.querySelector('main').innerHTML='<div>Attachments</div><div>Preview document</div><div>Download report42.pdf</div>'`);
             await new Promise(resolve => setTimeout(resolve, 1800));
             assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
+            assert.equal((await messages(cdp,"CAPTURE_EVENT","result-confirmed")).length,0);
             const tree = await cdp.send("DOM.getDocument", {depth:-1,pierce:true});
             const button = findNodeByAttribute(tree.root,"data-reference-checkpoint");
             const resolved = await cdp.send("DOM.resolveNode", {nodeId:button.nodeId});
             await cdp.send("Runtime.callFunctionOn",{objectId:resolved.object.objectId,functionDeclaration:"function(){this.click();}"});
             await waitFor(cdp, `globalThis.__clMessages.some(m=>m.type==='COMPLETION_SIGNAL')`, 6000);
             const completed = (await messages(cdp, "CAPTURE_EVENT", "state-changed")).filter(x=>x.payload.kind==='participant-step-completed');
+            assert.equal((await messages(cdp,"CAPTURE_EVENT","result-confirmed")).length,1);
             assert.equal(completed.length, 1);
             assert.equal(completed[0].payload.verificationMethod, "changed-screen-content");
             assert.ok(completed[0].payload.verificationScore >= .9);
             assert.deepEqual(await evaluate(cdp, `globalThis.__clErrors`), []);
+        });
+
+        await t.test("verified actions reject ambiguous or disabled controls and retain labelled context", async () => {
+            await navigate(cdp, `${fixtureOrigin}/action-identity`);
+            await evaluate(cdp, automaticBundle);
+            const result=await evaluate(cdp, `(async()=>{
+                const b=document.querySelector('#second-button');
+                const original=await automatic.verifiedActivationFingerprint(b);
+                const clone=b.cloneNode(true); clone.id='other'; b.parentNode.append(clone);
+                const duplicate=await automatic.verifiedActivationFingerprint(b); clone.remove();
+                b.disabled=true; const disabled=await automatic.verifiedActivationFingerprint(b); b.disabled=false;
+                const section=document.createElement('section');section.setAttribute('aria-label','Other document');
+                b.parentNode.append(section);section.append(b);
+                const contextual=await automatic.verifiedActivationFingerprint(b);
+                const custom=document.createElement('div');custom.title='Print';custom.style.cssText='cursor:pointer;width:80px;height:30px';section.append(custom);
+                return {original:!!original,duplicate,disabled,different:original!==contextual,custom:!!await automatic.verifiedActivationFingerprint(custom)};
+            })()`);
+            assert.deepEqual(result,{original:true,duplicate:null,disabled:null,different:true,custom:true});
+        });
+
+        await t.test("action mode records a real activation and hides result controls", async () => {
+            await navigate(cdp, `${fixtureOrigin}/reference-steps`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`, 3000);
+            const position = await evaluate(cdp, `(()=>{const r=document.querySelector('#second-button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+            await cdp.send("Input.dispatchMouseEvent",{type:"mouseMoved",...position});
+            await cdp.send("Input.dispatchMouseEvent",{type:"mousePressed",...position,button:"left",clickCount:1});
+            await cdp.send("Input.dispatchMouseEvent",{type:"mouseReleased",...position,button:"left",clickCount:1});
+            await delay(150);
+            async function run(attribute, functionDeclaration) {
+                const tree=await cdp.send("DOM.getDocument",{depth:-1,pierce:true});
+                const node=findNodeByAttribute(tree.root,attribute); assert.ok(node,attribute);
+                const resolved=await cdp.send("DOM.resolveNode",{nodeId:node.nodeId});
+                return cdp.send("Runtime.callFunctionOn",{objectId:resolved.object.objectId,functionDeclaration,returnByValue:true});
+            }
+            await run("data-undo-reference","function(){this.click();}");
+            await delay(150);
+            const progress=await messages(cdp,"UPDATE_TASK_STEP_PROGRESS");
+            assert.deepEqual(progress.at(-1).automaticActions,[]);
+            await cdp.send("Input.dispatchMouseEvent",{type:"mouseMoved",...position});
+            await cdp.send("Input.dispatchMouseEvent",{type:"mousePressed",...position,button:"left",clickCount:1});
+            await cdp.send("Input.dispatchMouseEvent",{type:"mouseReleased",...position,button:"left",clickCount:1});
+            await delay(150);
+            await run("data-reference-checkpoint","function(){this.click();}");
+            await delay(1800);
+            await run("data-completion-mode",`function(){this.closest('fieldset').querySelector('[value=action]').click();}`);
+            const selected=await run("data-action-condition",`function(){
+                if(this.options.length<2)return false;
+                this.selectedIndex=1;this.dispatchEvent(new Event('change'));
+                return this.parentNode.hidden===false && this.parentNode.nextElementSibling.hidden===true;
+            }`);
+            assert.equal(selected.result.value,true);
+            await run("data-confirm-result","function(){this.click();}");
+            await waitFor(cdp,`globalThis.__clMessages.some(m=>m.payload?.kind==='reference-step-checkpoint')`);
+            const checkpoints=(await messages(cdp,"CAPTURE_EVENT","state-changed")).filter(x=>x.payload.kind==='reference-step-checkpoint');
+            assert.equal(checkpoints[0].payload.detectedSignature.rule.mode,"action");
+            assert.equal(checkpoints[0].payload.detectedSignature.rule.actions.length,1);
+            assert.deepEqual(checkpoints[0].payload.detectedSignature.rule.assertions,[]);
         });
 
         await t.test("step reference requires explicit finish and preserves both checkpoints", async () => {
@@ -459,21 +521,70 @@ test("content script characterization remains stable across core extraction", as
                     functionDeclaration: "function () { this.click(); }"
                 });
             }
-            await click("data-finish-reference");
+            await click("data-pause-reference");
+            const clicksBeforePause = (await messages(cdp, "CAPTURE_EVENT", "click")).length;
+            await evaluate(cdp, `document.querySelector('#second-button').click()`);
+            await delay(150);
+            assert.equal((await messages(cdp, "CAPTURE_EVENT", "click")).length, clicksBeforePause);
+            await click("data-pause-reference");
+            await evaluate(cdp, `document.querySelector('#second-button').click()`);
+            await delay(150);
+            assert.ok((await messages(cdp, "CAPTURE_EVENT", "click")).length > clicksBeforePause);
             assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
             await evaluate(cdp, `document.querySelector('#second-button').setAttribute('aria-expanded','true')`);
             await click("data-reference-checkpoint");
-            await new Promise(resolve => setTimeout(resolve, 250));
-
+            await delay(1000);
+            assert.equal((await messages(cdp, "CAPTURE_EVENT", "state-changed")).filter(x => x.payload.kind === "reference-step-checkpoint").length, 0);
+            await click("data-all-result-conditions");
+            const searchTree = await cdp.send("DOM.getDocument", {depth:-1,pierce:true});
+            const searchNode = findNodeByAttribute(searchTree.root,"data-result-search");
+            assert.ok(searchNode);
+            const searchObject = await cdp.send("DOM.resolveNode", {nodeId:searchNode.nodeId});
+            const searchResult = await cdp.send("Runtime.callFunctionOn", {
+                objectId:searchObject.object.objectId, returnByValue:true,
+                functionDeclaration: `function () {
+                    this.value='no-such-element-987654'; this.dispatchEvent(new Event('input'));
+                    const empty=Array.from(this.parentNode.querySelectorAll('label')).every(x=>x.style.display==='none');
+                    this.value=''; this.dispatchEvent(new Event('input'));
+                    return {empty, restored:Array.from(this.parentNode.querySelectorAll('label')).some(x=>x.style.display==='block')};
+                }`
+            });
+            assert.deepEqual(searchResult.result.value,{empty:true,restored:true});
+            await click("data-result-condition");
+            const tabTree=await cdp.send("DOM.getDocument",{depth:-1,pierce:true});
+            const tabNode=findNodeByAttribute(tabTree.root,"data-completion-mode");
+            const tabObject=await cdp.send("DOM.resolveNode",{nodeId:tabNode.nodeId});
+            const layoutCheck=await cdp.send("Runtime.callFunctionOn",{objectId:tabObject.object.objectId,returnByValue:true,
+                functionDeclaration:`function(){
+                    this.click();this.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+                    const root=this.getRootNode();
+                    const resultTab=root.querySelector('[role=tab][value=result]');
+                    const tools=root.querySelector('.result-tools');const scroll=root.querySelector('.result-scroll');
+                    const filler=document.createElement('div');filler.style.height='2000px';scroll.append(filler);
+                    const before=tools.getBoundingClientRect().top;scroll.scrollTop=500;
+                    const stable=before===tools.getBoundingClientRect().top && scroll.scrollTop>0;
+                    filler.remove();scroll.scrollTop=0;
+                    return {stable,tab:resultTab.getAttribute('aria-selected'),focus:root.activeElement===resultTab};
+                }`});
+            assert.deepEqual(layoutCheck.result.value,{stable:true,tab:'true',focus:true});
+            if(process.env.PANEL_SCREENSHOT){
+                await click("data-all-result-conditions");
+                const screenshot=await cdp.send("Page.captureScreenshot",{format:"png"});
+                await writeFile(process.env.PANEL_SCREENSHOT,Buffer.from(screenshot.data,"base64"));
+            }
+            await click("data-confirm-result");
             await waitFor(cdp, `globalThis.__clMessages.some(m => m.payload?.kind === 'reference-step-checkpoint')`);
             const checkpoint = (await messages(cdp, "CAPTURE_EVENT", "state-changed")).find(x => x.payload.kind === "reference-step-checkpoint");
-            assert.equal(checkpoint.payload.detectedSignature.rule.version, 3);
-            assert.ok(checkpoint.payload.detectedSignature.rule.after.text.length > 0);
-            assert.ok(checkpoint.payload.detectedSignature.rule.after.state.length > 0);
+            assert.equal(checkpoint.payload.detectedSignature.rule.version, 2);
+            assert.equal(checkpoint.payload.detectedSignature.rule.reviewed, true);
+            assert.ok(checkpoint.payload.detectedSignature.rule.assertions.length > 0);
             await click("data-next-reference-step");
             await waitFor(cdp, `globalThis.__clMessages.some(m => m.type === "UPDATE_TASK_STEP_PROGRESS" && m.currentStepIndex === 1)`);
             await click("data-reference-checkpoint");
-            await new Promise(resolve => setTimeout(resolve, 250));
+            await delay(1000);
+            await click("data-all-result-conditions");
+            await click("data-result-condition");
+            await click("data-confirm-result");
             await waitFor(cdp, `globalThis.__clMessages.filter(m => m.payload?.kind === "reference-step-checkpoint").length === 2`);
             assert.equal((await messages(cdp, "COMPLETION_SIGNAL")).length, 0);
             await click("data-finish-reference");
@@ -485,6 +596,51 @@ test("content script characterization remains stable across core extraction", as
                 "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
             ]);
             assert.equal(await evaluate(cdp, `document.querySelector('[data-cognitive-load-overlay]') === null`), true);
+        });
+
+        await t.test("field commits and form activation count once and typing remains private", async () => {
+            await navigate(cdp, `${fixtureOrigin}/first`);
+            await waitFor(cdp, `globalThis.__clMessages.some(m => m.eventType === "document-start")`);
+            const before = (await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).length;
+            await evaluate(cdp, `(() => {
+                const form = document.createElement('form');
+                form.innerHTML = '<input name="title"><button type="submit">Submit</button>';
+                form.addEventListener('submit', e => e.preventDefault()); document.body.append(form);
+                const field = form.querySelector('input'); field.focus(); field.click();
+                field.value = 'private draft'; field.dispatchEvent(new Event('input',{bubbles:true}));
+                field.value = 'private final'; field.dispatchEvent(new Event('input',{bubbles:true}));
+                field.dispatchEvent(new Event('change',{bubbles:true}));
+                field.dispatchEvent(new Event('change',{bubbles:true}));
+                form.querySelector('button').click();
+            })()`);
+            await delay(150);
+            const actions = (await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction")).slice(before);
+            assert.deepEqual(actions.map(x => x.payload.action), ["field-change", "control-click"]);
+            const input = await messages(cdp, "CAPTURE_EVENT", "input-activity");
+            assert.ok(input.length > 0);
+            assert.equal(JSON.stringify([...input,...actions]).includes('private'), false);
+        });
+
+        await t.test("configured action overrides automatic action without a duplicate", async () => {
+            await navigate(cdp, `${fixtureOrigin}/configured-actions`);
+            await waitFor(cdp, `globalThis.__clMessages.some(m => m.eventType === "document-start")`);
+            await evaluate(cdp, `document.querySelector('#second-button').click()`);
+            await delay(150);
+            const actions = await messages(cdp, "CAPTURE_EVENT", "meaningful-interaction");
+            assert.deepEqual(actions.map(x => x.payload.action), ["configured-action"]);
+        });
+        await t.test("visible error rules emit one event per episode with configured severity", async () => {
+            await navigate(cdp, `${fixtureOrigin}/error-states`);
+            await waitFor(cdp, `globalThis.__clMessages.some(m => m.eventType === "document-start")`);
+            await evaluate(cdp, `document.body.insertAdjacentHTML('beforeend','<p id="validation-error">Validation error</p>')`);
+            await waitFor(cdp, `globalThis.__clMessages.filter(m => m.eventType === "error").length === 1`);
+            await delay(800);
+            assert.equal((await messages(cdp, "CAPTURE_EVENT", "error")).length, 1);
+            await evaluate(cdp, `document.querySelector('#validation-error').hidden = true`);
+            await delay(350);
+            await evaluate(cdp, `document.querySelector('#validation-error').hidden = false`);
+            await waitFor(cdp, `globalThis.__clMessages.filter(m => m.eventType === "error").length === 2`);
+            assert.ok((await messages(cdp, "CAPTURE_EVENT", "error")).every(x => x.payload.severity === "Major"));
         });
 
         await t.test("activation retries a content script rejected before its tab became active", async () => {
@@ -522,6 +678,61 @@ test("content script characterization remains stable across core extraction", as
             assert.ok(cleanup.clearedTimeouts >= 2);
             assert.ok(cleanup.clearedIntervals >= 2);
         });
+        await t.test("native validation counts one confirmed error per trusted submit, not per field", async () => {
+            await navigate(cdp, `${fixtureOrigin}/first`);
+            await waitFor(cdp, `__clMessages.some(m=>m.type==='CAPTURE_EVENT' && m.eventType==='document-ready')`);
+            await evaluate(cdp, `(() => {
+                const form = document.createElement('form'); form.id = 'error-test-form';
+                form.innerHTML = '<input required><input required><button type="submit">Submit</button>';
+                document.body.prepend(form);
+                form.checkValidity();
+            })()`);
+            assert.equal((await messages(cdp, "CAPTURE_EVENT", "error")).length, 0);
+            const position = await evaluate(cdp, `(() => { const r=document.querySelector('#error-test-form button').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                await cdp.send("Input.dispatchMouseEvent", {type:"mousePressed",...position,button:"left",clickCount:1});
+                await cdp.send("Input.dispatchMouseEvent", {type:"mouseReleased",...position,button:"left",clickCount:1});
+                await waitFor(cdp, `__clMessages.filter(m=>m.type==='CAPTURE_EVENT' && m.eventType==='error').length === ${attempt}`);
+                const errors = await messages(cdp, "CAPTURE_EVENT", "error");
+                assert.equal(errors.length, attempt);
+                assert.equal(errors.at(-1).payload.errorType, "form-validation");
+                assert.equal(errors.at(-1).payload.severity, "Minor");
+            }
+            await navigate(cdp, `${fixtureOrigin}/first?private=query#private-fragment`);
+            await waitFor(cdp, `__clMessages.some(m=>m.type==='CAPTURE_EVENT' && m.eventType==='document-ready')`);
+        });
+
+        await t.test("reviewed completion mismatch counts once while missing evidence remains inconclusive", async () => {
+            await navigate(cdp, `${fixtureOrigin}/auto-steps`);
+            await delay(600);
+            await evaluate(cdp, `(async () => {
+                document.querySelector('main').innerHTML='<input id="reviewed-check" type="checkbox" checked>';
+                const state=await verification.captureVerificationState(document,true);
+                const assertion=state.observations.find(x=>x.property==='checked');
+                if(!assertion) throw new Error('missing checkbox assertion');
+                globalThis.__automaticRule={version:2,origin:location.origin,pageIdentity:state.pageIdentity,reviewed:true,assertions:[assertion]};
+                document.querySelector('#reviewed-check').checked=false;
+                globalThis.__clContentListeners.forEach(listener=>listener({type:'ACTIVATE_CAPTURE'}));
+            })()`);
+            await waitFor(cdp, `document.querySelector('[data-cognitive-load-overlay]') !== null`);
+            const finish = async () => {
+                const tree=await cdp.send('DOM.getDocument',{depth:-1,pierce:true});
+                const button=findNodeByAttribute(tree.root,'data-reference-checkpoint');
+                const resolved=await cdp.send('DOM.resolveNode',{nodeId:button.nodeId});
+                await cdp.send('Runtime.callFunctionOn',{objectId:resolved.object.objectId,functionDeclaration:'function(){this.click();}'});
+            };
+            await finish();
+            await waitFor(cdp, `__clMessages.filter(m=>m.eventType==='error').length===1`);
+            const [failure]=await messages(cdp,'CAPTURE_EVENT','error');
+            assert.equal(failure.payload.kind,'failed-completion-attempt');
+            assert.equal(failure.payload.severity,'Minor');
+            assert.equal((await messages(cdp,'COMPLETION_SIGNAL')).length,0);
+            await evaluate(cdp, `document.querySelector('#reviewed-check').remove()`);
+            await finish();
+            await waitFor(cdp, `__clMessages.some(m=>m.payload?.kind==='verification-unconfirmed')`);
+            assert.equal((await messages(cdp,'CAPTURE_EVENT','error')).length,1);
+        });
+
     } finally {
         cdp?.close();
         chrome.kill();
@@ -549,7 +760,7 @@ async function waitFor(cdp, expression, timeoutMs = 1200) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         if (await evaluate(cdp, expression).catch(() => false)) return;
-        await delay(25);
+        await delay(5);
     }
     throw new Error(`Timed out waiting for: ${expression}`);
 }

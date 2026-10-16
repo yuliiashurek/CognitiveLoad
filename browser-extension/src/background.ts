@@ -398,6 +398,7 @@ async function handleInternalMessage(
                     , significantActions: state.context.significantActions
                     , errorDefinitions: state.context.errorDefinitions
                     , instructionMode: state.context.instructionMode
+                    , experimentTitle: state.context.experimentTitle
                     , taskTitle: state.context.taskTitle
                     , taskInstruction: state.context.taskInstruction
                     , taskSteps: state.context.taskSteps ?? []

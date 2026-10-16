@@ -14,6 +14,8 @@ export const FACE_MODEL = {
 } as const;
 
 export interface RawGazeObservation {
+    capturedAtUnixMs?: number;
+    capturedAtEpochMs?: number;
     valid: boolean;
     yawRadians: number | null;
     pitchRadians: number | null;

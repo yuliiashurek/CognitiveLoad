@@ -52,6 +52,9 @@ public sealed partial class ExperimentLifecycleApiTests
             events.Add(new BrowserItem(Guid.NewGuid(), ++sequence, epoch, epoch,
                 at.AddTicks(sequence), sequence * 1000, type, 1, MergePagePayload(value), taskId));
         }
+        Add("document-start", new { kind = "measurement-2" });
+        Add("input-activity", new { kind = "input" });
+        Add("pointer-leave", new { });
         Add("state-changed", new { logicalStateId = "A" });
         for (var i = 0; i < 6; i++) Add("meaningful-interaction", new { logicalStateId = i < 2 ? "A" : "B", actionType = "controlled", valueCategory = "committed" });
         Add("error", new { logicalStateId = "B", errorType = "minor", severity = "Minor", weight = 1, relatedElement = "control", description = "Controlled error" });
@@ -60,6 +63,7 @@ public sealed partial class ExperimentLifecycleApiTests
         Add("pointer", new { logicalStateId = "C", clientX = 0, clientY = 0, pageX = 0, pageY = 0, scrollX = 0, scrollY = 0, viewportWidth = 100, viewportHeight = 100, normalizedX = 0, normalizedY = 0 });
         Add("pointer", new { logicalStateId = "C", clientX = 3, clientY = 4, pageX = 3, pageY = 4, scrollX = 0, scrollY = 0, viewportWidth = 100, viewportHeight = 100, normalizedX = .03, normalizedY = .04 });
         Add("pointer", new { logicalStateId = "C", clientX = 6, clientY = 8, pageX = 6, pageY = 8, scrollX = 0, scrollY = 0, viewportWidth = 100, viewportHeight = 100, normalizedX = .06, normalizedY = .08 });
+        Add("result-confirmed", new { });
         Add("task-completed", new { logicalStateId = "C", taskSuccess = true });
         if (automatic) {
             Add("page-navigation", new { });
@@ -94,8 +98,11 @@ public sealed partial class ExperimentLifecycleApiTests
         Assert.Equal(MetricQualityFlag.None, (MetricQualityFlag)stored.QualityFlags & MetricQualityFlag.InsufficientGazeData);
         Assert.Equal(automatic, ((MetricQualityFlag)stored.QualityFlags).HasFlag(MetricQualityFlag.AutomaticResultInference));
         using var inputs = JsonDocument.Parse(stored.InputsJson);
-        Assert.Equal(4, inputs.RootElement.GetProperty("ContextPolicyVersion").GetInt32());
+        Assert.Equal(9, inputs.RootElement.GetProperty("ContextPolicyVersion").GetInt32());
         Assert.Equal(automatic ? 1 : 0, inputs.RootElement.GetProperty("OutcomeEvidence").GetArrayLength());
+        Assert.False(inputs.RootElement.GetProperty("RevisitEligibleForAnalysis").GetBoolean());
+        Assert.Equal(0, stored.RevisitRate);
+        Assert.True(((MetricQualityFlag)stored.QualityFlags).HasFlag(MetricQualityFlag.IncompleteScreenObservation));
     }
 
     private static JsonElement MergePagePayload(object payload)

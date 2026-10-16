@@ -334,7 +334,7 @@
   }
 
   // ../../../browser-tracking-core/src/sampling.ts
-  var POINTER_SAMPLE_INTERVAL_MS = 100;
+  var POINTER_SAMPLE_INTERVAL_MS = 33;
   var NAVIGATION_CHECK_INTERVAL_MS = 500;
   var IntervalSampler = class {
     constructor(intervalMs) {
@@ -438,6 +438,7 @@
       this.snapshotScheduler = new SnapshotScheduler((trigger, forced) => this.captureSnapshot(trigger, forced));
     }
     elementIdentity = new ElementIdentity();
+    activitySampler = new IntervalSampler(250);
     pointerSampler;
     navigationCheckIntervalMilliseconds;
     snapshotScheduler;
@@ -464,6 +465,7 @@
       this.installObservers();
       this.publish("document-start", {
         ...pagePayload(this.currentPage),
+        kind: "measurement-2",
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         readyState: document.readyState
@@ -473,6 +475,9 @@
       if (!this.active) return;
       this.active = false;
       document.removeEventListener("DOMContentLoaded", this.onDocumentReady);
+      this.interactionRoot.removeEventListener("input", this.onInputActivity, { capture: true });
+      this.interactionRoot.removeEventListener("keydown", this.onInputActivity, { capture: true });
+      this.interactionRoot.removeEventListener("pointerleave", this.onPointerLeave, { capture: true });
       this.interactionRoot.removeEventListener("click", this.onClick, { capture: true });
       document.removeEventListener("scroll", this.onScroll);
       this.interactionRoot.removeEventListener("pointermove", this.onPointerMove);
@@ -495,6 +500,9 @@
       } else {
         this.onDocumentReady();
       }
+      this.interactionRoot.addEventListener("input", this.onInputActivity, { capture: true });
+      this.interactionRoot.addEventListener("keydown", this.onInputActivity, { capture: true });
+      this.interactionRoot.addEventListener("pointerleave", this.onPointerLeave, { capture: true });
       this.interactionRoot.addEventListener("click", this.onClick, { capture: true });
       document.addEventListener("scroll", this.onScroll, { passive: true });
       this.interactionRoot.addEventListener("pointermove", this.onPointerMove, { passive: true });
@@ -536,6 +544,15 @@
         viewportHeight: window.innerHeight
       });
       this.scheduleSnapshot(this.initialSnapshotTrigger, true);
+    };
+    onInputActivity = (event) => {
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
+      if (this.activitySampler.shouldSample(performance.now()))
+        this.publish("input-activity", { ...pagePayload(this.currentPage), kind: "input" });
+    };
+    onPointerLeave = (event) => {
+      if (event.target === this.interactionRoot || event.target === document.documentElement)
+        this.publish("pointer-leave", pagePayload(this.currentPage));
     };
     onClick = (event) => {
       if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
@@ -585,6 +602,7 @@
       this.previousScrollY = scrollY;
     };
     onPointerMove = (event) => {
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
       if (!this.pointerSampler.shouldSample(performance.now())) return;
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -848,6 +866,7 @@
     const navigation = [root.dataset.logicalStateId ?? "GeneralSettings"];
     const trajectory = [];
     const started = performance.now();
+    let breakBefore = false;
     let savedState = null;
     let referenceId = null;
     window.addEventListener("cognitive-load:metric-event", (raw) => {
@@ -863,6 +882,7 @@
     });
     const tracker = await BrowserTracker.create({
       onBrowserEvent: (event) => {
+        if (["focus-lost", "pointer-leave", "viewport-change", "document-stop"].includes(event.eventType)) breakBefore = true;
         if (event.eventType !== "pointer") return;
         const { clientX: x, clientY: y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio } = event.payload;
         if ([x, y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio].every((value) => typeof value === "number" && Number.isFinite(value)) && trajectory.length < 2e4)
@@ -874,8 +894,10 @@
             viewportWidth,
             viewportHeight,
             devicePixelRatio,
-            offsetMs: performance.now() - started
+            offsetMs: performance.now() - started,
+            breakBefore
           });
+        breakBefore = false;
       },
       onDomFeatureSnapshot: () => {
       }

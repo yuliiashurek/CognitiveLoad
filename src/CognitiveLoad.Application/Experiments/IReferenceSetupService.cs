@@ -1,7 +1,7 @@
 namespace CognitiveLoad.Application.Experiments;
 
 public sealed record ReferenceMousePoint(double X, double Y, double NormalizedX, double NormalizedY,
-    double ViewportWidth, double ViewportHeight, double DevicePixelRatio, double OffsetMs);
+    double ViewportWidth, double ViewportHeight, double DevicePixelRatio, double OffsetMs, bool BreakBefore = false);
 public sealed record RecordReferenceCommand(string ActualFinalStateJson,
     IReadOnlyList<string> SignificantActions, IReadOnlyList<string> NavigationStates,
     IReadOnlyList<ReferenceMousePoint> MouseTrajectory);

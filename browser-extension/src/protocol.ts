@@ -1,7 +1,7 @@
 import type { ProducerConnection } from "./outbox";
 import type { ExternalTaskStepContext } from "./external-step-tracking";
 export const PROTOCOL_VERSION = 2;
-export const EXTENSION_VERSION = "0.6.1";
+export const EXTENSION_VERSION = "0.12.0";
 
 export interface BrowserSessionContext {
     sessionId: string;
@@ -17,6 +17,7 @@ export interface BrowserSessionContext {
     errorDefinitions: Array<{ selector: string; severity: "Minor" | "Major" | "Critical"; description?: string }>;
     instructionMode?: "FullTask" | "StepByStep";
     taskTitle?: string;
+    experimentTitle?: string;
     taskInstruction?: string;
     taskSteps?: ExternalTaskStepContext[];
     targetUrl: string;

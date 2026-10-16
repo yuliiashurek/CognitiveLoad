@@ -59,11 +59,7 @@ export function captureSanitizedPageState(doc: Document = document): SanitizedPa
     };
 }
 
-export function classifyAutomaticSeverity(kind: "failed-completion" | "validation" | "abandoned", recoveryActions = 0): 1 | 2 | 3 {
-    if (kind === "abandoned") return 3;
-    if (kind === "failed-completion") return 2;
-    return recoveryActions > 3 ? 2 : 1;
-}
+
 
 function sanitizeElement(element: Element, index: number, win: Window): SanitizedElementState {
     const html = element as HTMLElement;

@@ -434,7 +434,7 @@
   }
 
   // ../../../browser-tracking-core/src/sampling.ts
-  var POINTER_SAMPLE_INTERVAL_MS = 100;
+  var POINTER_SAMPLE_INTERVAL_MS = 33;
   var NAVIGATION_CHECK_INTERVAL_MS = 500;
   var IntervalSampler = class {
     constructor(intervalMs) {
@@ -538,6 +538,7 @@
       this.snapshotScheduler = new SnapshotScheduler((trigger, forced) => this.captureSnapshot(trigger, forced));
     }
     elementIdentity = new ElementIdentity();
+    activitySampler = new IntervalSampler(250);
     pointerSampler;
     navigationCheckIntervalMilliseconds;
     snapshotScheduler;
@@ -564,6 +565,7 @@
       this.installObservers();
       this.publish("document-start", {
         ...pagePayload(this.currentPage),
+        kind: "measurement-2",
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         readyState: document.readyState
@@ -573,6 +575,9 @@
       if (!this.active) return;
       this.active = false;
       document.removeEventListener("DOMContentLoaded", this.onDocumentReady);
+      this.interactionRoot.removeEventListener("input", this.onInputActivity, { capture: true });
+      this.interactionRoot.removeEventListener("keydown", this.onInputActivity, { capture: true });
+      this.interactionRoot.removeEventListener("pointerleave", this.onPointerLeave, { capture: true });
       this.interactionRoot.removeEventListener("click", this.onClick, { capture: true });
       document.removeEventListener("scroll", this.onScroll);
       this.interactionRoot.removeEventListener("pointermove", this.onPointerMove);
@@ -595,6 +600,9 @@
       } else {
         this.onDocumentReady();
       }
+      this.interactionRoot.addEventListener("input", this.onInputActivity, { capture: true });
+      this.interactionRoot.addEventListener("keydown", this.onInputActivity, { capture: true });
+      this.interactionRoot.addEventListener("pointerleave", this.onPointerLeave, { capture: true });
       this.interactionRoot.addEventListener("click", this.onClick, { capture: true });
       document.addEventListener("scroll", this.onScroll, { passive: true });
       this.interactionRoot.addEventListener("pointermove", this.onPointerMove, { passive: true });
@@ -636,6 +644,15 @@
         viewportHeight: window.innerHeight
       });
       this.scheduleSnapshot(this.initialSnapshotTrigger, true);
+    };
+    onInputActivity = (event) => {
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
+      if (this.activitySampler.shouldSample(performance.now()))
+        this.publish("input-activity", { ...pagePayload(this.currentPage), kind: "input" });
+    };
+    onPointerLeave = (event) => {
+      if (event.target === this.interactionRoot || event.target === document.documentElement)
+        this.publish("pointer-leave", pagePayload(this.currentPage));
     };
     onClick = (event) => {
       if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
@@ -685,6 +702,7 @@
       this.previousScrollY = scrollY;
     };
     onPointerMove = (event) => {
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
       if (!this.pointerSampler.shouldSample(performance.now())) return;
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -1596,17 +1614,17 @@
   }
   function predict(model, yaw, pitch) {
     const row = features(yaw, pitch, model.modelType === "polynomial2-v1");
-    const x = clamp(dot(row, model.xCoefficients));
-    const y = clamp(dot(row, model.yCoefficients));
+    const x = dot(row, model.xCoefficients);
+    const y = dot(row, model.yCoefficients);
     return {
       x,
       y,
-      zone2x2: `${Math.min(1, Math.floor(x * 2))}:${Math.min(1, Math.floor(y * 2))}`,
-      zone3x3: `${Math.min(2, Math.floor(x * 3))}:${Math.min(2, Math.floor(y * 3))}`
+      zone2x2: `${Math.min(1, Math.floor(clamp(x) * 2))}:${Math.min(1, Math.floor(clamp(y) * 2))}`,
+      zone3x3: `${Math.min(2, Math.floor(clamp(x) * 3))}:${Math.min(2, Math.floor(clamp(y) * 3))}`
     };
   }
   function evaluatePoint(samples) {
-    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null);
+    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
     const yaw = valid.map((value) => value.yawRadians);
     const pitch = valid.map((value) => value.pitchRadians);
     const yawStandardDeviation = standardDeviation(yaw);
@@ -1623,7 +1641,7 @@
     return { accepted: reasons.length === 0, validCount: valid.length, validFraction, meanConfidence, medianConfidence, yawStandardDeviation, pitchStandardDeviation, reasons };
   }
   function aggregatePoint(targetX, targetY, samples) {
-    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null);
+    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
     return { targetX, targetY, yawRadians: median(valid.map((value) => value.yawRadians)), pitchRadians: median(valid.map((value) => value.pitchRadians)) };
   }
   function validationError(model, observations) {
@@ -1631,6 +1649,7 @@
       const point = predict(model, value.yawRadians, value.pitchRadians);
       return Math.hypot(point.x - value.targetX, point.y - value.targetY);
     }).sort((a, b) => a - b);
+    if (!errors.length || errors.some((x) => !Number.isFinite(x))) return { mean: Infinity, median: Infinity, p95: Infinity };
     return { mean: errors.reduce((a, b) => a + b, 0) / Math.max(1, errors.length), median: median(errors), p95: errors[Math.min(errors.length - 1, Math.floor(errors.length * 0.95))] ?? Infinity };
   }
   function features(yaw, pitch, polynomial) {
@@ -1677,6 +1696,26 @@
       }
     }
     return right;
+  }
+  function acceptsValidation(metrics, points) {
+    return points === 5 && Number.isFinite(metrics.mean) && Number.isFinite(metrics.p95) && metrics.mean <= 0.15 && metrics.p95 <= 0.25;
+  }
+  function selectCalibration(observations) {
+    const affine = fitCalibration(observations);
+    if (observations.length < 9) return affine;
+    const score = (polynomial) => {
+      try {
+        const errors = observations.map((point, index) => validationError(
+          fitCalibration(observations.filter((_, i) => i !== index), polynomial),
+          [point]
+        ).mean);
+        return errors.every(Number.isFinite) ? Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length) : Infinity;
+      } catch {
+        return Infinity;
+      }
+    };
+    const linearError = score(false), curvedError = score(true);
+    return curvedError < linearError * 0.8 && linearError - curvedError > 0.01 ? fitCalibration(observations, true) : affine;
   }
 
   // ../../../browser-gaze-core/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
@@ -12437,7 +12476,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         Pf.create(this.options.gazeModelUrl, { executionProviders: ["wasm"] })
       ]);
     }
-    start(onObservation) {
+    start(onObservation, mode = "calibration") {
       if (!this.faceSession || !this.gazeSession) throw new Error("gaze-runtime-not-initialized");
       if (this.running) return;
       this.running = true;
@@ -12458,7 +12497,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             this.inferenceRunning = false;
           }
         }
-        if (this.running) this.timer = globalThis.setTimeout(tick, Math.max(0, interval - (performance.now() - startedAt)));
+        if (this.running) this.timer = globalThis.setTimeout(tick, gazeSamplingDelay(interval, performance.now() - startedAt, mode));
       };
       void tick();
     }
@@ -12569,10 +12608,39 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
     return intersection / (a.width * a.height + b.width * b.height - intersection);
   }
+  function gazeSamplingDelay(intervalMs, workMs, mode) {
+    return mode === "measurement" ? Math.max(40, intervalMs - workMs) : Math.max(0, intervalMs - workMs);
+  }
+
+  // ../../../browser-gaze-core/src/capture-quality.ts
+  function captureQuality(samples) {
+    const times = samples.map((x) => x.capturedAtEpochMs).filter((x) => Number.isFinite(x));
+    const gaps = times.slice(1).map((x, i) => x - times[i]).sort((a, b) => a - b);
+    const medianMs = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
+    const p90Ms = gaps.length ? gaps[Math.ceil(gaps.length * 0.9) - 1] : null;
+    const validFraction = samples.length ? samples.filter((x) => x.valid).length / samples.length : 0;
+    return {
+      sampleCount: samples.length,
+      medianMs,
+      p90Ms,
+      validFraction,
+      accepted: samples.length >= 30 && times.length === samples.length && gaps.every((x) => x > 0) && medianMs !== null && medianMs <= 200 && p90Ms !== null && p90Ms <= 250 && validFraction >= 0.8
+    };
+  }
+
+  // ../../../browser-gaze-core/src/edge-projection.ts
+  var EDGE_PROJECTION_MARGIN = 0.15;
+  function projectToScreen(point) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    const x = Math.max(0, Math.min(1, point.x)), y = Math.max(0, Math.min(1, point.y));
+    if (Math.hypot(point.x - x, point.y - y) > EDGE_PROJECTION_MARGIN + 1e-12) return null;
+    return { x, y, clamped: x !== point.x || y !== point.y };
+  }
 
   // src/gaze-calibration.ts
   var CALIBRATION_POINTS = [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1], [0.1, 0.5], [0.5, 0.5], [0.9, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]];
   var VALIDATION_POINTS = [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]];
+  var REFINEMENT_VALIDATION_POINTS = [[0.2, 0.2], [0.8, 0.2], [0.5, 0.6], [0.2, 0.8], [0.8, 0.8]];
   var CalibrationQualityError = class extends Error {
     constructor(detail) {
       super("calibration-quality-failed");
@@ -12580,13 +12648,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
   };
   var CalibrationController = class {
-    constructor(runtime, overlay, dot2, prompt, onProgress, fullscreen = true) {
+    constructor(runtime, overlay, dot2, prompt, onProgress, fullscreen = false, requireFrameQuality = false) {
       this.runtime = runtime;
       this.overlay = overlay;
       this.dot = dot2;
       this.prompt = prompt;
       this.onProgress = onProgress;
       this.fullscreen = fullscreen;
+      this.requireFrameQuality = requireFrameQuality;
     }
     samples = null;
     async run() {
@@ -12594,7 +12663,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       if (this.fullscreen) await this.overlay.requestFullscreen?.();
       const all = [];
       let rejected = 0, repeats = 0;
+      const capture = [];
       this.runtime.start((value) => {
+        capture.push(value);
         this.samples?.push(value);
       });
       try {
@@ -12606,11 +12677,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             this.onProgress?.(`Calibration point ${index + 1}/9`, index + 1, 9);
             const [x, y] = CALIBRATION_POINTS[index];
             this.place(x, y);
-            await wait(800);
-            this.samples = [];
-            await wait(2800);
-            const captured = this.samples;
-            this.samples = null;
+            await wait(600);
+            const captured = await this.collect(1600);
             const quality = evaluatePoint(captured);
             accepted = quality.accepted;
             if (accepted) all.push(aggregatePoint(x, y, captured));
@@ -12627,21 +12695,25 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           }
           if (!accepted) throw new CalibrationQualityError(lastDetail);
         }
-        const model = fitCalibration(all);
-        const validation = [];
-        this.prompt.textContent = "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u044F\u0454\u043C\u043E \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F";
-        this.onProgress?.("Calibration validation");
-        for (const [x, y] of VALIDATION_POINTS) {
-          this.place(x, y);
-          await wait(500);
-          this.samples = [];
-          await wait(1600);
-          const captured = this.samples;
-          this.samples = null;
-          if (evaluatePoint(captured).validCount >= 5) validation.push(aggregatePoint(x, y, captured));
-        }
-        const metrics = validationError(model, validation);
-        if (validation.length < 3 || metrics.p95 > 0.65) throw new CalibrationQualityError(`validation: ${validation.length}/5 points; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}`);
+        const result = await validateAndRefineCalibration(all, async (points, refining) => {
+          const validation2 = [];
+          this.onProgress?.(refining ? "Calibration refinement validation" : "Calibration validation");
+          for (let index = 0; index < points.length; index++) {
+            const [x, y] = points[index];
+            this.prompt.textContent = `${refining ? "\u0423\u0442\u043E\u0447\u043D\u044E\u0454\u043C\u043E \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C" : "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u0442\u043E\u0447\u043D\u043E\u0441\u0442\u0456"}: \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 (${index + 1} \u0437 5)`;
+            this.place(x, y);
+            await wait(600);
+            const captured = await this.collect(1600);
+            const quality = evaluatePoint(captured);
+            if (!quality.accepted) throw new CalibrationQualityError(`\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430, \u0442\u043E\u0447\u043A\u0430 ${index + 1}: ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
+            validation2.push(aggregatePoint(x, y, captured));
+          }
+          return validation2;
+        });
+        const { model, metrics, validation, refined } = result;
+        if (!acceptsValidation(metrics, validation.length)) throw new CalibrationQualityError(`validation: ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean) ? metrics.mean.toFixed(3) : "n/a"}; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}; model=${model.modelType}; refined=${refined}`);
+        const acquisition = captureQuality(capture);
+        if (this.requireFrameQuality && !acquisition.accepted) throw new CalibrationQualityError("capture-rate");
         return {
           id: crypto.randomUUID(),
           clientCreatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -12651,8 +12723,10 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           viewportHeight: innerHeight,
           fullscreen: document.fullscreenElement === this.overlay,
           quality: {
-            schemaVersion: 1,
-            calibrationPoints: 9,
+            acquisition,
+            schemaVersion: 3,
+            calibrationPoints: refined ? 14 : 9,
+            refinementPasses: refined ? 1 : 0,
             validationPoints: validation.length,
             rejectedMeasurements: rejected,
             repeatedMeasurements: repeats,
@@ -12668,6 +12742,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         if (this.fullscreen && document.fullscreenElement === this.overlay) await document.exitFullscreen().catch(() => void 0);
       }
     }
+    async collect(minimumMs) {
+      this.samples = [];
+      try {
+        return await collectCalibrationSamples(() => this.samples, minimumMs);
+      } finally {
+        this.samples = null;
+      }
+    }
     place(x, y) {
       this.dot.style.left = `${x * 100}%`;
       this.dot.style.top = `${y * 100}%`;
@@ -12675,6 +12757,39 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   };
   function wait(ms2) {
     return new Promise((resolve) => globalThis.setTimeout(resolve, ms2));
+  }
+  async function collectCalibrationSamples(read, minimumMs, delay = wait) {
+    for (let elapsed = 0; elapsed < 8e3; ) {
+      await delay(200);
+      elapsed += 200;
+      const samples = read();
+      if (elapsed >= minimumMs && evaluatePoint(samples).validCount >= 16) return [...samples];
+    }
+    return [...read()];
+  }
+  function calibrationFailureMessage(error) {
+    if (!(error instanceof CalibrationQualityError)) return "\u0421\u0442\u0430\u043B\u0430\u0441\u044F \u0442\u0435\u0445\u043D\u0456\u0447\u043D\u0430 \u043F\u043E\u043C\u0438\u043B\u043A\u0430 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F. \u041F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u043A\u0430\u043C\u0435\u0440\u0438 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443.";
+    const detail = error.detail;
+    if (detail.includes("capture-rate")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u044C \u043D\u0435 \u0437\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0443\u0454 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0447\u0430\u0441\u0442\u043E\u0442\u0443: \u043D\u0435\u043E\u0431\u0445\u0456\u0434\u043D\u043E \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 5 \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C/\u0441 \u0442\u0430 80% \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u043D\u0438\u0445 \u043A\u0430\u0434\u0440\u0456\u0432. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0439 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0443 \u043F\u0435\u0440\u0435\u0434 \u0434\u043E\u0441\u043B\u0456\u0434\u0436\u0435\u043D\u043D\u044F\u043C.";
+    if (detail.includes("tracking-loss") || detail.includes("low-confidence")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u0432\u0430\u043B\u0430 \u043E\u0431\u043B\u0438\u0447\u0447\u044F. \u0420\u043E\u0437\u0442\u0430\u0448\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u043F\u043E\u0432\u043D\u0456\u0441\u0442\u044E \u0432 \u043A\u0430\u0434\u0440\u0456, \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0432\u0456\u0434\u0431\u043B\u0438\u0441\u043A\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
+    if (detail.includes("insufficient-valid-samples")) return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0437\u0456\u0431\u0440\u0430\u0442\u0438 \u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C. \u041E\u0431\u0440\u043E\u0431\u043A\u0430 \u043A\u0430\u043C\u0435\u0440\u0438 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0432\u0456\u043B\u044C\u043D\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
+    if (detail.includes("unstable-signal")) return "\u041D\u0430\u043F\u0440\u044F\u043C\u043E\u043A \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u0431\u0443\u0432 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u0438\u043C. \u0422\u0440\u0438\u043C\u0430\u0439\u0442\u0435 \u0433\u043E\u043B\u043E\u0432\u0443 \u043D\u0435\u0440\u0443\u0445\u043E\u043C\u043E \u0439 \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 \u0434\u043E \u0457\u0457 \u043F\u0435\u0440\u0435\u043C\u0456\u0449\u0435\u043D\u043D\u044F.";
+    const mean = /mean=([0-9.]+)/.exec(detail)?.[1], p95 = /p95=([0-9.]+)/.exec(detail)?.[1];
+    const measured = mean && p95 ? ` \u0421\u0435\u0440\u0435\u0434\u043D\u044F \u043F\u043E\u0445\u0438\u0431\u043A\u0430: ${Number(mean).toFixed(3)} (\u043C\u0435\u0436\u0430 0.150); \u043D\u0430\u0439\u0431\u0456\u043B\u044C\u0448\u0430 \u0437 5 \u0442\u043E\u0447\u043E\u043A: ${Number(p95).toFixed(3)} (\u043C\u0435\u0436\u0430 0.250).` : "";
+    return (detail.includes("refined=true") ? "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u043D\u0435 \u0443\u0442\u043E\u0447\u043D\u0435\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E, \u0430\u043B\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u0426\u0435 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043E\u0431\u043C\u0435\u0436\u0435\u043D\u043D\u044F\u043C \u043F\u043E\u0442\u043E\u0447\u043D\u043E\u0433\u043E \u0441\u0438\u0433\u043D\u0430\u043B\u0443 \u043A\u0430\u043C\u0435\u0440\u0438 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u0456; \u043F\u043E\u0432\u0442\u043E\u0440\u0435\u043D\u043D\u044F \u0442\u0438\u0445 \u0441\u0430\u043C\u0438\u0445 \u0434\u0456\u0439 \u043D\u0435 \u0433\u0430\u0440\u0430\u043D\u0442\u0443\u0454 \u043F\u043E\u043A\u0440\u0430\u0449\u0435\u043D\u043D\u044F." : "\u0422\u043E\u0447\u043A\u0438 \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u043E, \u0430\u043B\u0435 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430 \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043B\u0430 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443.") + measured;
+  }
+  async function validateAndRefineCalibration(training, capture) {
+    let model = selectCalibration(training);
+    let validation = await capture(VALIDATION_POINTS, false);
+    let metrics = validationError(model, validation);
+    let refined = false;
+    if (validation.length === 5 && !acceptsValidation(metrics, validation.length)) {
+      model = selectCalibration([...training, ...validation]);
+      refined = true;
+      validation = await capture(REFINEMENT_VALIDATION_POINTS, true);
+      metrics = validationError(model, validation);
+    }
+    return { model, validation, metrics, refined };
   }
 
   // src/gaze-adapter.ts
@@ -12708,7 +12823,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         this.sequence = open.highestAcceptedSequence + 1;
         this.frameSequence = this.sequence;
       }
-      this.connection = open ? await this.transport.rotateStream(this.credential, open.producerStreamId) : await this.transport.registerStream(this.credential, this.execution.executionId, this.streamId, "EyeTracking", "participant-web-browser-gaze/0.1.0");
+      this.connection = open ? await this.transport.rotateStream(this.credential, open.producerStreamId) : await this.transport.registerStream(this.credential, this.execution.executionId, this.streamId, "EyeTracking", "participant-web-browser-gaze/0.3.0");
       const now = /* @__PURE__ */ new Date();
       await this.transport.registerEpoch(this.connection, { id: this.epochId, kind: "agent-process", clientWallClockAt: now.toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), timeOriginUnixMs: performance.timeOrigin });
       await this.transport.registerCalibration(this.connection, {
@@ -12728,7 +12843,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         clientCreatedAt: this.calibration.clientCreatedAt,
         qualityMetadata: {
           ...this.calibration.quality,
-          coordinateSpace: "fullscreen-css-viewport-normalized",
+          edgeProjectionPolicy: "nearest-edge-distance-0.15-v1",
+          coordinateSpace: "css-viewport-normalized",
           devicePixelRatio: this.calibration.devicePixelRatio,
           fullscreen: this.calibration.fullscreen
         }
@@ -12741,20 +12857,22 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.runtime.start(async (sample) => {
         if (this.sealed || this.stopping) return;
         const calibrated = sample.valid ? predict(this.calibration.model, sample.yawRadians, sample.pitchRadians) : null;
+        const projected = projectToScreen(calibrated);
         const external = this.externalMeasurement?.();
         const viewportWidth = external?.width || globalThis.innerWidth, viewportHeight = external?.height || globalThis.innerHeight;
         const rect = this.measuredRoot?.getBoundingClientRect();
-        const clientX = calibrated ? calibrated.x * viewportWidth : null, clientY = calibrated ? calibrated.y * viewportHeight : null;
-        const inside = this.externalMeasurement ? !!(external?.active && calibrated && calibrated.x >= 0 && calibrated.x <= 1 && calibrated.y >= 0 && calibrated.y <= 1 && Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth < 0.1 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight < 0.1) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
-        const measuredX = inside ? external ? calibrated.x : (clientX - rect.left) / rect.width : null, measuredY = inside ? external ? calibrated.y : (clientY - rect.top) / rect.height : null;
+        const clientX = projected ? projected.x * viewportWidth : null, clientY = projected ? projected.y * viewportHeight : null;
+        const geometryCompatible = Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth <= 0.02 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight <= 0.02;
+        const inside = geometryCompatible && (this.externalMeasurement ? !!(external?.active && projected && Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth <= 0.02 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight <= 0.02) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom));
+        const measuredX = inside ? external ? projected.x : (clientX - rect.left) / rect.width : null, measuredY = inside ? external ? projected.y : (clientY - rect.top) / rect.height : null;
         const quadrant = inside ? `${measuredX >= 0.5 ? 1 : 0}:${measuredY >= 0.5 ? 1 : 0}` : null;
         const sequence = this.sequence++;
-        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: (/* @__PURE__ */ new Date()).toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: external?.scrollX ?? globalThis.scrollX, scrollY: external?.scrollY ?? globalThis.scrollY });
+        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: new Date(sample.capturedAtUnixMs ?? Date.now()).toISOString(), clientMonotonicMicroseconds: Math.round(((sample.capturedAtEpochMs ?? performance.timeOrigin + performance.now()) - performance.timeOrigin) * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: external?.scrollX ?? globalThis.scrollX, scrollY: external?.scrollY ?? globalThis.scrollY });
         if (this.queue.length > 500) this.queue.shift();
         onSample?.(sample);
         this.callbacks.onSample?.(sample, calibrated, sequence);
-        if (this.queue.length >= 25) await this.flush().catch(() => void 0);
-      });
+        if (this.queue.length >= 25) void this.flush().catch(() => void 0);
+      }, "measurement");
       this.callbacks.onStatus?.("capturing", this.connection?.producerStreamId);
       this.timer = globalThis.setInterval(() => void this.flush().catch(() => void 0), 1e3);
     }
@@ -13197,13 +13315,13 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
 
   // src/session-calibration.ts
-  var STORAGE_KEY = "cognitive-load.session-calibration.v1";
+  var STORAGE_KEY = "cognitive-load.session-calibration.v2";
   function canReuseCalibration(stored, sessionId, viewport) {
     if (!stored || stored.sessionId !== sessionId) return false;
     const calibration = stored.calibration;
     const widthChange = Math.abs(calibration.viewportWidth - viewport.width) / Math.max(1, calibration.viewportWidth);
     const heightChange = Math.abs(calibration.viewportHeight - viewport.height) / Math.max(1, calibration.viewportHeight);
-    return typeof calibration.id === "string" && typeof calibration.clientCreatedAt === "string" && widthChange <= 0.1 && heightChange <= 0.3 && calibration.devicePixelRatio === viewport.devicePixelRatio && Array.isArray(calibration.model?.xCoefficients) && Array.isArray(calibration.model?.yCoefficients);
+    return typeof calibration.id === "string" && typeof calibration.clientCreatedAt === "string" && widthChange <= 0.02 && heightChange <= 0.02 && calibration.devicePixelRatio === viewport.devicePixelRatio && calibration.quality?.schemaVersion === 2 && Array.isArray(calibration.model?.xCoefficients) && Array.isArray(calibration.model?.yCoefficients);
   }
   function loadSessionCalibration(sessionId, storage = sessionStorage) {
     try {
@@ -13483,7 +13601,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           console.error("Browser gaze calibration failed.", error);
           const detail = error instanceof CalibrationQualityError ? error.detail : String(error);
           diagnostics.calibration(`failed: ${detail}`);
-          message.textContent = "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0442\u043E\u0447\u043D\u043E \u0432\u0438\u0437\u043D\u0430\u0447\u0438\u0442\u0438 \u043D\u0430\u043F\u0440\u044F\u043C\u043E\u043A \u043F\u043E\u0433\u043B\u044F\u0434\u0443. \u0421\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437 \u0456 \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u0442\u043E\u0447\u043D\u043E \u043D\u0430 \u0442\u043E\u0447\u043A\u0438.";
+          message.textContent = calibrationFailureMessage(error);
           start.disabled = false;
           if (policy === "Optional") skip.hidden = false;
         }

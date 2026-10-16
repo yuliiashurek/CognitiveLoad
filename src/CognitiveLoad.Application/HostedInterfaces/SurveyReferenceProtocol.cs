@@ -7,7 +7,7 @@ public static class SurveyReferenceProtocol
 {
     public const string VariantAKey = "survey-builder-a-v1";
     public const string VariantBKey = "survey-builder-b-v1";
-    public const string Version = "survey-reference-1.1";
+    public const string Version = "survey-reference-2.0";
     public const string ExpectedFinalState = """
         {"title":"Оцінка сервісу","priority":"High","durationDays":7,"anonymous":true,"status":"Active","questions":[{"text":"Наскільки ви задоволені сервісом?","type":"Rating","min":1,"max":5,"required":true},{"text":"Що варто покращити?","type":"Text","required":false}]}
         """;

@@ -18,7 +18,13 @@ public enum MetricQualityFlag : long
     TechnicalFailure = 1L << 11,
     InsufficientMouseData = 1L << 12,
     MissingMouseViewportMetadata = 1L << 13,
-    AutomaticResultInference = 1L << 14
+    AutomaticResultInference = 1L << 14,
+    DiscontinuousMouseData = 1L << 15,
+    LegacyMeasurementProtocol = 1L << 16,
+    DiscontinuousGazeData = 1L << 17,
+    LowFrequencyGazeEstimate = 1L << 18,
+    LowGazeCoverage = 1L << 19,
+    IncompleteScreenObservation = 1L << 20
 }
 
 public enum ErrorSeverity : short

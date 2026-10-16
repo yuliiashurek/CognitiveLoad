@@ -15,8 +15,9 @@ async function startReference(container: HTMLElement): Promise<void> {
     const actions: string[] = [];
     const navigation: string[] = [root.dataset.logicalStateId ?? "GeneralSettings"];
     const trajectory: Array<{ x: number; y: number; normalizedX: number; normalizedY: number;
-        viewportWidth: number; viewportHeight: number; devicePixelRatio: number; offsetMs: number }> = [];
+        viewportWidth: number; viewportHeight: number; devicePixelRatio: number; offsetMs: number; breakBefore: boolean }> = [];
     const started = performance.now();
+    let breakBefore = false;
     let savedState: SurveyState | null = null;
     let referenceId: string | null = null;
     window.addEventListener("cognitive-load:metric-event", raw => {
@@ -33,6 +34,7 @@ async function startReference(container: HTMLElement): Promise<void> {
     });
     const tracker = await BrowserTracker.create({
         onBrowserEvent: event => {
+            if (["focus-lost", "pointer-leave", "viewport-change", "document-stop"].includes(event.eventType)) breakBefore = true;
             if (event.eventType !== "pointer") return;
             const { clientX: x, clientY: y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio } = event.payload;
             if ([x, y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio]
@@ -40,7 +42,8 @@ async function startReference(container: HTMLElement): Promise<void> {
                 trajectory.push({ x: x as number, y: y as number, normalizedX: normalizedX as number,
                     normalizedY: normalizedY as number, viewportWidth: viewportWidth as number,
                     viewportHeight: viewportHeight as number, devicePixelRatio: devicePixelRatio as number,
-                    offsetMs: performance.now() - started });
+                    offsetMs: performance.now() - started, breakBefore });
+            breakBefore = false;
         },
         onDomFeatureSnapshot: () => { }
     }, { interactionRoot: root, featureRoot: root });

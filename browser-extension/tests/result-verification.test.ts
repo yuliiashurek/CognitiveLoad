@@ -94,3 +94,43 @@ test("delayed results are retried and transient matches cannot pass", async () =
     assert.notEqual(await waitForResult(json, async () => ++samples === 1 ? state : { ...state, ready: false }, () => true, 400), "matched");
     assert.equal(await waitForResult(json, async () => state, () => false), "inconclusive");
 });
+
+test("reviewed field values require exact hashes and reject raw data", () => {
+ const valueRule = {...rule, assertions:[{key, property:"value", value:"d".repeat(64)}]};
+ const correct = {...state, observations:[{key,property:"value" as const,value:"d".repeat(64)}]};
+ assert.equal(evaluateResult(correct,JSON.stringify(valueRule)),"matched");
+ assert.equal(evaluateResult({...correct,observations:[{key,property:"value",value:"e".repeat(64)}]},JSON.stringify(valueRule)),"not-matched");
+ assert.equal(evaluateResult(correct,JSON.stringify({...valueRule,assertions:[{key,property:"value",value:"raw secret"}]})),"inconclusive");
+});
+
+test("reviewed action-only and combined conditions require actual matching action evidence",()=>{
+ const actionRule={...rule,mode:"action",actions:[other],assertions:[]};
+ assert.equal(evaluateResult(state,JSON.stringify(actionRule)),"not-matched");
+ assert.equal(evaluateResult(state,JSON.stringify(actionRule),[key]),"not-matched");
+ assert.equal(evaluateResult(state,JSON.stringify(actionRule),[other]),"matched");
+ const both={...rule,mode:"both",actions:[other]};
+ assert.equal(evaluateResult(state,JSON.stringify(both),[]),"not-matched");
+ assert.equal(evaluateResult(state,JSON.stringify(both),[other]),"matched");
+ assert.equal(evaluateResult({...state,observations:[]},JSON.stringify(both),[other]),"inconclusive");
+ for(const malformed of [{...actionRule,actions:[]},{...actionRule,assertions:rule.assertions},{...both,mode:"unknown"},{...rule,actions:[other]}])
+  assert.equal(evaluateResult(state,JSON.stringify(malformed),[other]),"inconclusive");
+});
+
+
+test("table conditions bind columns in the same row, ignore order and unselected values", () => {
+    const c=(column:string,value:string)=>({column:column.repeat(64),value:value.repeat(64)});
+    const tables=[{key,rows:[[c("d","1"),c("e","2")],[c("d","3"),c("e","4")]]}];
+    const expected={...rule,assertions:[],mode:"result",actions:[],tables};
+    const verify=(rows: typeof tables[0]["rows"])=>evaluateResult({...state,tables:[{key,rows}]},JSON.stringify(expected));
+    assert.equal(verify([[c("d","3"),c("e","4"),c("f","5")],[c("e","2"),c("d","1"),c("f","6")]]),"matched");
+    assert.notEqual(verify([[c("d","1"),c("e","4")],[c("d","3"),c("e","2")]]),"matched");
+    assert.notEqual(verify([[c("e","1"),c("d","2")],[c("e","3"),c("d","4")]]),"matched");
+});
+test("table selection requires distinct rows and can reassign overlapping row matches", () => {
+    const cell={column:other,value:"1".repeat(64)}, extra={column:"d".repeat(64),value:"2".repeat(64)};
+    const expected={...rule,assertions:[],tables:[{key,rows:[[cell],[cell,extra]]}]};
+    const verify=(rows: typeof expected.tables[0]["rows"])=>evaluateResult({...state,tables:[{key,rows}]},JSON.stringify(expected));
+    assert.equal(verify([[cell,extra],[cell]]),"matched");
+    assert.notEqual(verify([[cell,extra]]),"matched");
+    assert.notEqual(evaluateResult({...state,tables:[{key,rows:[[cell]]},{key,rows:[[cell]]}]},JSON.stringify(expected)),"matched");
+});

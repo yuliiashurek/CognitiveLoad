@@ -4,7 +4,7 @@ import { HostedIndexedDbOutbox } from "./hosted-indexeddb";
 import { acquireHostedRunnerLease, type HostedRunnerLease } from "./hosted-lock";
 import { SESSION_CREDENTIAL_KEY, type SessionCredential, type SessionInterface } from "./hosted-model";
 import { BrowserGazeRuntime } from "@cognitive-load/browser-gaze-core";
-import { CalibrationController, CalibrationQualityError } from "./gaze-calibration";
+import { calibrationFailureMessage, CalibrationController, CalibrationQualityError } from "./gaze-calibration";
 import { HostedGazeAdapter, type BrowserCalibration } from "./gaze-adapter";
 import { gazePolicyDecision, type GazePolicy } from "./gaze-policy";
 import { HostedDiagnostics } from "./hosted-diagnostics";
@@ -252,7 +252,7 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
                 console.error("Browser gaze calibration failed.",error);
                 const detail=error instanceof CalibrationQualityError?error.detail:String(error);
                 diagnostics.calibration(`failed: ${detail}`);
-                message.textContent="Не вдалося достатньо точно визначити напрямок погляду. Спробуйте ще раз і дивіться точно на точки.";
+                message.textContent=calibrationFailureMessage(error);
                 start.disabled=false; if(policy==="Optional")skip.hidden=false;
             }
         });
