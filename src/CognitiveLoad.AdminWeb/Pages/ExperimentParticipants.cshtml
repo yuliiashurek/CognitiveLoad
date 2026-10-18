@@ -1,0 +1,2 @@
+@page
+@{ Response.Redirect("/?experimentId=" + Uri.EscapeDataString(Request.Query["experimentId"].ToString()) + "&focus=true&tab=participants"); }

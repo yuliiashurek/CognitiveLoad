@@ -8,10 +8,11 @@ public sealed class JoinModel(IConfiguration configuration) : PageModel
 
     public string ExtensionId { get; private set; } = string.Empty;
 
-    public void OnGet()
+    public Microsoft.AspNetCore.Mvc.IActionResult OnGet()
     {
-        ApiBaseUrl = configuration["Api:BaseUrl"]?.TrimEnd('/')
-            ?? throw new InvalidOperationException("Api:BaseUrl is not configured.");
+        if (Request.Query["mode"] == "reference" && !User.IsInRole("Administrator")) return Redirect("/Account?screen=login&ReturnUrl=" + Uri.EscapeDataString(Request.Path+Request.QueryString));
+        ApiBaseUrl = Request.Scheme + "://" + Request.Host;
         ExtensionId = configuration["Extension:Id"] ?? string.Empty;
+        return Page();
     }
 }

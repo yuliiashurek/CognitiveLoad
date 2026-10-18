@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Безпечний External demo - CognitiveLoad</title>
+  <style>
+    body{margin:0;background:#f5f0e8;color:#2d2926;font:16px/1.5 system-ui,sans-serif}
+    main{width:min(760px,calc(100% - 40px));margin:48px auto;padding:30px;background:#fff;border:1px solid #d8cfc2;border-radius:18px;box-shadow:0 14px 36px #3c2d1b18}
+    h1{color:#70452e}fieldset{border:1px solid #cdbdac;border-radius:12px;padding:18px;margin:24px 0}
+    label{display:block;margin:12px 0}select,input{display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px}
+    button{border:0;border-radius:10px;padding:12px 18px;background:#9b4f2f;color:#fff;font-weight:700;cursor:pointer}
+    #result{margin-top:20px;padding:14px;border-radius:10px;background:#efe5d8}
+  </style>
+</head>
+<body>
+<main>
+  <p>CognitiveLoad - локальна безпечна тестова сторінка</p>
+  <h1>Оформіть тестове замовлення</h1>
+  <p>Оберіть стандартну доставку, введіть довільний короткий псевдонім і підтвердьте.</p>
+  <fieldset>
+    <legend>Параметри</legend>
+    <label>Доставка<select id="delivery"><option value="standard">Стандартна</option><option value="express">Експрес</option></select></label>
+    <label>Псевдонім<input id="alias" autocomplete="off" maxlength="30" placeholder="Наприклад, Учасник"></label>
+  </fieldset>
+  <button id="complete-task" type="button">Підтвердити замовлення</button>
+  <button id="error-option" type="button">Недоступна дія</button>
+  <div id="result" hidden>Готово. Поверніться до сторінки експерименту.</div>
+</main>
+<script src="/js/external-demo.js"></script>
+</body>
+</html>

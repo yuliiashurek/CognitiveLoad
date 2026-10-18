@@ -10,4 +10,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-</Project>
+  <ItemGroup>
+    <Compile Include="..\Shared\AccountCookies.cs" Link="AccountCookies.cs" />
+    <Compile Include="..\Shared\AccountWeb.cs" Link="AccountWeb.cs" />
+    <Compile Include="..\Shared\ApiGateway.cs" Link="ApiGateway.cs" />
+    <Content Include="..\Shared\Account.cshtml" Link="Pages\Account.cshtml" />
+    <Content Include="..\Shared\RoleSwitch.cshtml" Link="Pages\Shared\_RoleSwitch.cshtml" />
+    <Content Include="..\Shared\AuthLayout.cshtml" Link="Pages\Shared\_AuthLayout.cshtml" />
+    <Content Include="..\Shared\AccountMenu.cshtml" Link="Pages\Shared\_AccountMenu.cshtml" />
+  </ItemGroup>  <Target Name="CopySharedAccountAssets" BeforeTargets="PrepareForBuild">
+    <Copy SourceFiles="..\Shared\accounts.js;..\Shared\accounts.css;..\Shared\participants.js;..\Shared\participant-dashboard.js;..\Shared\role-shell.js" DestinationFiles="wwwroot\js\accounts.js;wwwroot\css\accounts.css;wwwroot\js\participants.js;wwwroot\js\participant-dashboard.js;wwwroot\js\role-shell.js" SkipUnchangedFiles="true" />
+  </Target></Project>

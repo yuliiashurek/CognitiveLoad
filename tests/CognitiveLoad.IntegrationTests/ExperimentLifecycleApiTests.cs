@@ -16,7 +16,7 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
     private readonly HttpClient _client = fixture.CreateClient();
 
     [Fact]
-    public async Task Participant_web_origin_is_allowed_to_call_public_api_with_token_header()
+    public async Task Application_server_does_not_allow_direct_browser_cors_requests()
     {
         using var request = new HttpRequestMessage(HttpMethod.Options, "/api/public/access");
         request.Headers.Add("Origin", "http://localhost:5297");
@@ -25,10 +25,8 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
 
         var response = await _client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(
-            "http://localhost:5297",
-            response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]
@@ -59,6 +57,35 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Step_based_external_definition_preserves_order_and_gates_participant_link_until_reference()
+    {
+        var experiment = await CreateExperimentAsync();
+        var interfaceId = await AddInterfaceAsync(experiment.Id, 1, "Step UI");
+        var taskResponse = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces/{interfaceId}/tasks",
+            new { title = "Create report", instructions = "Complete every point", defaultPresentationOrder = 1,
+                completionMode = 2, instructionMode = "StepByStep" }));
+        var taskId = taskResponse.GetProperty("interfaces")[0].GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/tasks/{taskId}/steps",
+            new { order = 2, instruction = "Save report", isRequired = true }));
+        var configured = await ReadJsonAsync(await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/tasks/{taskId}/steps",
+            new { order = 1, instruction = "Create report", isRequired = true }));
+
+        var steps = configured.GetProperty("interfaces")[0].GetProperty("tasks")[0].GetProperty("steps").EnumerateArray().ToArray();
+        Assert.Equal([1, 2], steps.Select(x => x.GetProperty("order").GetInt32()));
+        Assert.Equal(2, configured.GetProperty("interfaces")[0].GetProperty("tasks")[0].GetProperty("instructionMode").GetInt32());
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+
+        var participant = await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/access-links",
+            new { expiresAt = (DateTimeOffset?)null, isVerification = false });
+        var verification = await _client.PostAsJsonAsync($"/api/admin/experiments/{experiment.Id}/access-links",
+            new { expiresAt = (DateTimeOffset?)null, isVerification = true });
+
+        Assert.Equal(HttpStatusCode.Conflict, participant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, verification.StatusCode);
+    }
+
+    [Fact]
     public async Task Published_experiment_cannot_be_changed()
     {
         var setup = await CreatePublishedExperimentAsync();
@@ -66,6 +93,52 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
         var response = await _client.PostAsJsonAsync(
             $"/api/admin/experiments/{setup.ExperimentId}/interfaces",
             InterfaceRequest(2, "Late interface"));
+
+        var published = await ReadJsonAsync(await _client.GetAsync(
+            $"/api/admin/experiments/{setup.ExperimentId}"));
+        var definitionId = published.GetProperty("interfaces")[0].GetProperty("id").GetGuid();
+        var update = await _client.PutAsJsonAsync(
+            $"/api/admin/experiments/{setup.ExperimentId}/interfaces/{definitionId}",
+            new { name = "Changed mode", deliveryMode = "Hosted", startUrl = (string?)null,
+                hostedTemplateKey = "cognitive-load-demo-v1", versionLabel = "v2", defaultPresentationOrder = 1 });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, update.StatusCode);
+    }
+
+    [Fact]
+    public async Task Draft_experiment_metadata_can_be_updated_but_type_is_not_part_of_the_contract()
+    {
+        var experiment = await CreateExperimentAsync();
+
+        var response = await _client.PutAsJsonAsync($"/api/admin/experiments/{experiment.Id}", new
+        {
+            title = "Updated experiment",
+            description = "Updated description",
+            gazeTrackingPolicy = "Optional",
+            postTaskAssessmentPolicy = "AfterEachTask"
+        });
+        var updated = await ReadJsonAsync(response);
+
+        Assert.Equal("Updated experiment", updated.GetProperty("title").GetString());
+        Assert.Equal("Updated description", updated.GetProperty("description").GetString());
+        Assert.Equal(2, updated.GetProperty("gazeTrackingPolicy").GetInt32());
+        Assert.Equal(2, updated.GetProperty("postTaskAssessmentPolicy").GetInt32());
+        Assert.False(updated.GetProperty("isPilot").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Published_experiment_metadata_remains_immutable()
+    {
+        var experiment = await CreatePublishedExperimentAsync();
+
+        var response = await _client.PutAsJsonAsync($"/api/admin/experiments/{experiment.ExperimentId}", new
+        {
+            title = "Should not change",
+            description = "Should not change",
+            gazeTrackingPolicy = "Disabled",
+            postTaskAssessmentPolicy = "Disabled"
+        });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -231,6 +304,163 @@ public sealed partial class ExperimentLifecycleApiTests(ApiFixture fixture)
         var completed = await ReadJsonAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/complete", null));
 
         Assert.Equal(2, completed.GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    public async Task Admin_interface_api_validates_delivery_shape_and_registered_template()
+    {
+        var templates = await ReadJsonAsync(await _client.GetAsync("/api/admin/hosted-templates"));
+        Assert.Contains(templates.EnumerateArray(), item =>
+            item.GetProperty("key").GetString() == "cognitive-load-demo-v1");
+
+        var experiment = await CreateExperimentAsync();
+        var external = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces",
+            new { name = "External", deliveryMode = "External", startUrl = "https://example.test/path",
+                hostedTemplateKey = (string?)null, versionLabel = "v1", defaultPresentationOrder = 1 });
+        await EnsureSuccessAsync(external);
+        var hosted = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces",
+            new { name = "Hosted", deliveryMode = "Hosted", startUrl = (string?)null,
+                hostedTemplateKey = "cognitive-load-demo-v1", versionLabel = "v1", defaultPresentationOrder = 2 });
+        await EnsureSuccessAsync(hosted);
+        var hostedBody = await ReadJsonAsync(hosted);
+        var hostedId = hostedBody.GetProperty("interfaces").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "Hosted")
+            .GetProperty("id").GetGuid();
+        var updated = await _client.PutAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces/{hostedId}",
+            new { name = "Hosted edited", deliveryMode = "Hosted", startUrl = (string?)null,
+                hostedTemplateKey = "cognitive-load-demo-v1", versionLabel = "v1.1", defaultPresentationOrder = 2 });
+        await EnsureSuccessAsync(updated);
+
+        var invalidExperiment = await CreateExperimentAsync();
+        var invalidPair = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{invalidExperiment.Id}/interfaces",
+            new { name = "Invalid", deliveryMode = "Hosted", startUrl = "https://example.test",
+                hostedTemplateKey = "cognitive-load-demo-v1", versionLabel = "v1", defaultPresentationOrder = 1 });
+        var unknownTemplate = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{invalidExperiment.Id}/interfaces",
+            new { name = "Unknown", deliveryMode = "Hosted", startUrl = (string?)null,
+                hostedTemplateKey = "unknown-template", versionLabel = "v1", defaultPresentationOrder = 1 });
+
+        Assert.Equal(HttpStatusCode.Conflict, invalidPair.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, unknownTemplate.StatusCode);
+
+        var originMismatch = await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{invalidExperiment.Id}/interfaces",
+            new { name = "Wrong origin", deliveryMode = "External", startUrl = "https://example.test/path",
+                allowedOrigin = "https://different.test", hostedTemplateKey = (string?)null,
+                versionLabel = "v1", defaultPresentationOrder = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, originMismatch.StatusCode);
+    }
+
+    [Fact]
+    public async Task External_configuration_and_optional_assessment_are_exposed_in_session_plan()
+    {
+        var experiment = await CreateExperimentAsync();
+        await EnsureSuccessAsync(await _client.PutAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/assessment-policy", new { policy = "Disabled" }));
+        var definitionResponse = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces",
+            new { name = "External", deliveryMode = "External", startUrl = "https://example.test/catalog?ignored=1",
+                allowedOrigin = "https://example.test", hostedTemplateKey = (string?)null, trackingEnabled = true,
+                versionLabel = "external-v1", defaultPresentationOrder = 1 }));
+        var definitionId = definitionResponse.GetProperty("interfaces")[0].GetProperty("id").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces/{definitionId}/tasks",
+            new { title = "Choose product", instructions = "Choose and confirm", defaultPresentationOrder = 1,
+                completionMode = 2, completionRuleType = "ElementClick",
+                completionRuleJson = "{\"selector\":\"[data-testid='finish']\"}",
+                significantActionsJson = "[{\"selector\":\"[data-testid='finish']\",\"action\":\"finish\"}]",
+                errorDefinitionsJson = "[]" }));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+        var token = await CreateAccessLinkAsync(experiment.Id);
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var plan = await ReadJsonAsync(await _client.GetAsync(
+            $"/api/public/sessions/{started.GetProperty("sessionId").GetGuid()}"));
+        var external = plan.GetProperty("interfaces")[0];
+        var task = external.GetProperty("tasks")[0];
+
+        Assert.False(plan.GetProperty("requiresPostTaskAssessment").GetBoolean());
+        Assert.Equal("Disabled", plan.GetProperty("postTaskAssessmentPolicy").GetString());
+        Assert.Equal("https://example.test", external.GetProperty("allowedOrigin").GetString());
+        Assert.True(external.GetProperty("trackingEnabled").GetBoolean());
+        Assert.Equal("ElementClick", task.GetProperty("completionRuleType").GetString());
+        Assert.Contains("data-testid", task.GetProperty("completionRuleJson").GetString());
+        Assert.Contains("finish", task.GetProperty("significantActionsJson").GetString());
+    }
+
+    [Fact]
+    public async Task Mixed_session_plan_branches_external_and_hosted_interfaces()
+    {
+        var experiment = await CreateExperimentAsync();
+        var external = await AddInterfaceAsync(experiment.Id, 1, "External first");
+        await AddTaskAsync(experiment.Id, external, 1);
+        var hostedResponse = await ReadJsonAsync(await _client.PostAsJsonAsync(
+            $"/api/admin/experiments/{experiment.Id}/interfaces",
+            new { name = "Hosted second", deliveryMode = "Hosted", startUrl = (string?)null,
+                hostedTemplateKey = "cognitive-load-demo-v1", versionLabel = "v1", defaultPresentationOrder = 2 }));
+        var hosted = hostedResponse.GetProperty("interfaces").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "Hosted second")
+            .GetProperty("id").GetGuid();
+        await AddTaskAsync(experiment.Id, hosted, 1);
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/admin/experiments/{experiment.Id}/publish", null));
+        var token = await CreateAccessLinkAsync(experiment.Id);
+        var started = await ReadJsonAsync(await StartSessionAsync(token));
+        var plan = await ReadJsonAsync(await _client.GetAsync(
+            $"/api/public/sessions/{started.GetProperty("sessionId").GetGuid()}"));
+        var interfaces = plan.GetProperty("interfaces").EnumerateArray().ToArray();
+
+        Assert.Equal("External", interfaces[0].GetProperty("deliveryMode").GetString());
+        Assert.Equal("https://example.test/1", interfaces[0].GetProperty("externalStartUrl").GetString());
+        Assert.Equal("https://example.test", interfaces[0].GetProperty("allowedOrigin").GetString());
+        Assert.True(interfaces[0].GetProperty("trackingEnabled").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, interfaces[0].GetProperty("hostedRunPath").ValueKind);
+        Assert.Equal("Hosted", interfaces[1].GetProperty("deliveryMode").GetString());
+        Assert.Equal(JsonValueKind.Null, interfaces[1].GetProperty("externalStartUrl").ValueKind);
+        Assert.Equal($"/run/{interfaces[1].GetProperty("executionId").GetGuid():D}",
+            interfaces[1].GetProperty("hostedRunPath").GetString());
+        Assert.Equal("cognitive-load-demo-v1", interfaces[1].GetProperty("hostedTemplateKey").GetString());
+    }
+
+    [Theory]
+    [InlineData("", HttpStatusCode.OK)]
+    [InlineData("{}", HttpStatusCode.OK)]
+    [InlineData("{", HttpStatusCode.BadRequest)]
+    [InlineData("null", HttpStatusCode.BadRequest)]
+    public async Task Task_completion_handles_chunked_json_with_no_content_length(string body, HttpStatusCode expected)
+    {
+        var setup = await CreatePublishedExperimentAsync();
+        var started = await ReadJsonAsync(await StartSessionAsync(await CreateAccessLinkAsync(setup.ExperimentId)));
+        var sessionId = started.GetProperty("sessionId").GetGuid();
+        var plan = await ReadJsonAsync(await _client.GetAsync($"/api/public/sessions/{sessionId}"));
+        var execution = plan.GetProperty("interfaces")[0];
+        var interfaceId = execution.GetProperty("executionId").GetGuid();
+        var taskId = execution.GetProperty("tasks")[0].GetProperty("executionId").GetGuid();
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/start", null));
+        await EnsureSuccessAsync(await _client.PostAsync($"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/tasks/{taskId}/start", null));
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/public/sessions/{sessionId}/interfaces/{interfaceId}/tasks/{taskId}/complete")
+        { Content = new ChunkedJson(body) };
+        request.Headers.TransferEncodingChunked = true;
+        using var response = await _client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    private sealed class ChunkedJson : HttpContent
+    {
+        private readonly byte[] bytes;
+        public ChunkedJson(string json)
+        {
+            bytes = Encoding.UTF8.GetBytes(json);
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        }
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync(bytes);
+        }
     }
 
     private async Task<(Guid Id, JsonElement Json)> CreateExperimentAsync()

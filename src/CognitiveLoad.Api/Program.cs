@@ -1,53 +1,52 @@
+using Microsoft.AspNetCore.Identity;
 using CognitiveLoad.Api.Endpoints;
 using CognitiveLoad.Api.Errors;
-using CognitiveLoad.Api.Health;
+
 using CognitiveLoad.Application;
 using CognitiveLoad.Contracts;
-using CognitiveLoad.Infrastructure;
+using CognitiveLoad.Bootstrapper;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddCognitiveLoadServer();
 
 builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(options => options.TimestampFormat = "yyyy-MM-dd HH:mm:ss ");
 builder.Logging.AddDebug();
 
-builder.Services
-    .AddApplication()
-    .AddInfrastructure(builder.Configuration);
-
-builder.Services.AddHealthChecks()
-    .AddCheck<PostgreSqlHealthCheck>("postgresql", tags: ["ready"]);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+    options.AddPolicy("accounts", context => RateLimitPartition.GetFixedWindowLimiter((context.Connection.RemoteIpAddress?.ToString()??"local")+":"+context.Request.Path+":"+context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,_=>new FixedWindowRateLimiterOptions {PermitLimit=builder.Configuration.GetValue("Accounts:RequestLimit",context.Request.Method=="GET"?120:10),Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
     options.AddPolicy("telemetry", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("ParticipantWeb", policy =>
-    {
-        var origins = builder.Configuration
-            .GetSection("Cors:ParticipantWebOrigins")
-            .Get<string[]>() ?? [];
-        policy.WithOrigins(origins)
-            .WithMethods("GET", "POST")
-            .WithHeaders("Content-Type", "X-Experiment-Access-Token", "Authorization");
-    });
-});
-
 var app = builder.Build();
 
+var gatewayKey = app.Configuration["Gateway:Key"];
+if(!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing") && string.IsNullOrWhiteSpace(gatewayKey))
+    throw new InvalidOperationException("Gateway:Key must be configured in Production.");
+app.Use(async (context,next) => {
+    if(context.Request.Path.StartsWithSegments("/api") && !string.IsNullOrWhiteSpace(gatewayKey)) {
+        var supplied=context.Request.Headers["X-Web-Gateway-Key"].ToString();
+        if(!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(supplied),System.Text.Encoding.UTF8.GetBytes(gatewayKey))) { context.Response.StatusCode=403; return; }
+    }
+    await next();
+});
 app.UseExceptionHandler();
+app.UsePersistenceBoundary();
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
-app.UseCors("ParticipantWeb");
+
+app.UseAuthentication();
 app.UseRateLimiter();
+app.UseAuthorization();
+app.UseMiddleware<CognitiveLoad.Api.AccountAccessMiddleware>();
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api/public") || context.Request.Path.StartsWithSegments("/api/telemetry"))
@@ -77,8 +76,14 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 });
 
 app.MapAdminExperimentEndpoints();
+app.MapAccountEndpoints();
+app.MapInvitationEndpoints();
+app.MapExperimentAudienceEndpoints();
+app.MapParticipantAccountEndpoints();
 app.MapParticipantSessionEndpoints();
 app.MapTelemetryEndpoints();
+app.MapMetricsEndpoints();
+app.MapExperimentDatasetEndpoints();
 
 app.Run();
 

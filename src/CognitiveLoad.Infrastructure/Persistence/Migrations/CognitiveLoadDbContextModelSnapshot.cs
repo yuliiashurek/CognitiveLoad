@@ -28,6 +28,9 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AllowRepeatParticipation")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
@@ -41,9 +44,39 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("description");
 
+                    b.Property<short>("GazeTrackingPolicy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("gaze_tracking_policy");
+
+                    b.Property<bool>("IsPilot")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_pilot");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("OwnerAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("PostTaskAssessmentPolicy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("post_task_assessment_policy");
+
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
+
+                    b.Property<bool>("RequiresPostTaskAssessment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("requires_post_task_assessment");
 
                     b.Property<short>("Status")
                         .HasColumnType("smallint")
@@ -58,14 +91,20 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_experiments");
 
+                    b.HasIndex("OwnerAccountId");
+
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_experiments_status");
 
                     b.ToTable("experiments", null, t =>
                         {
+                            t.HasCheckConstraint("ck_experiments_assessment_policy", "post_task_assessment_policy IN (1, 2)");
+
                             t.HasCheckConstraint("ck_experiments_closed_date", "closed_at IS NULL OR closed_at >= published_at");
 
                             t.HasCheckConstraint("ck_experiments_dates", "published_at IS NULL OR published_at >= created_at");
+
+                            t.HasCheckConstraint("ck_experiments_gaze_policy", "gaze_tracking_policy IN (1, 2, 3)");
 
                             t.HasCheckConstraint("ck_experiments_lifecycle", "(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR (status = 2 AND published_at IS NOT NULL AND closed_at IS NULL) OR (status IN (3, 4) AND published_at IS NOT NULL AND closed_at IS NOT NULL)");
 
@@ -79,6 +118,9 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -90,6 +132,12 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
+
+                    b.Property<bool>("IsVerification")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_verification");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
@@ -106,6 +154,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_experiment_access_links");
+
+                    b.HasIndex("AccountId");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -132,9 +182,23 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AllowedOrigin")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("allowed_origin");
+
+                    b.Property<string>("ConditionCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("condition_code");
+
                     b.Property<int>("DefaultPresentationOrder")
                         .HasColumnType("integer")
                         .HasColumnName("default_presentation_order");
+
+                    b.Property<short>("DeliveryMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("delivery_mode");
 
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
@@ -145,6 +209,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("experiment_id");
 
+                    b.Property<string>("HostedTemplateKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("hosted_template_key");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -152,10 +221,15 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnName("name");
 
                     b.Property<string>("StartUrl")
-                        .IsRequired()
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("start_url");
+
+                    b.Property<bool>("TrackingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("tracking_enabled");
 
                     b.Property<string>("VersionLabel")
                         .IsRequired()
@@ -165,6 +239,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_experiment_interfaces");
+
+                    b.HasIndex("ExperimentId", "ConditionCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_interfaces_experiment_condition")
+                        .HasFilter("condition_code IS NOT NULL");
 
                     b.HasIndex("ExperimentId", "DefaultPresentationOrder")
                         .IsUnique()
@@ -176,9 +255,9 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiment_interfaces", null, t =>
                         {
-                            t.HasCheckConstraint("ck_interfaces_order", "default_presentation_order > 0");
+                            t.HasCheckConstraint("ck_interfaces_delivery", "(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL AND allowed_origin IS NOT NULL) OR (delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND allowed_origin IS NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
 
-                            t.HasCheckConstraint("ck_interfaces_url", "length(trim(start_url)) > 0");
+                            t.HasCheckConstraint("ck_interfaces_order", "default_presentation_order > 0");
 
                             t.HasCheckConstraint("ck_interfaces_version", "length(trim(version_label)) > 0");
                         });
@@ -194,19 +273,129 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("completion_mode");
 
+                    b.Property<string>("CompletionRuleJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("completion_rule_json")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<short>("CompletionRuleType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("completion_rule_type");
+
+                    b.Property<int>("CriticalErrorWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3)
+                        .HasColumnName("critical_error_weight");
+
                     b.Property<int>("DefaultPresentationOrder")
                         .HasColumnType("integer")
                         .HasColumnName("default_presentation_order");
 
+                    b.Property<string>("ErrorDefinitionsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("error_definitions_json")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("ExpectedResultJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("expected_result_json")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<Guid>("ExperimentInterfaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("experiment_interface_id");
+
+                    b.Property<double>("GazeBoundaryHysteresis")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double precision")
+                        .HasDefaultValue(0.029999999999999999)
+                        .HasColumnName("gaze_boundary_hysteresis");
+
+                    b.Property<int>("GazeMinimumStableDurationMs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(150)
+                        .HasColumnName("gaze_minimum_stable_duration_ms");
+
+                    b.Property<int>("InactivityThresholdMs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3000)
+                        .HasColumnName("inactivity_threshold_ms");
+
+                    b.Property<bool>("IncludeOutOfAppInInactivity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("include_out_of_app_in_inactivity");
+
+                    b.Property<short>("InstructionMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("instruction_mode");
 
                     b.Property<string>("Instructions")
                         .IsRequired()
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)")
                         .HasColumnName("instructions");
+
+                    b.Property<int>("MajorErrorWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2)
+                        .HasColumnName("major_error_weight");
+
+                    b.Property<string>("MetricAlgorithmVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("1.0")
+                        .HasColumnName("metric_algorithm_version");
+
+                    b.Property<int>("MinorErrorWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("minor_error_weight");
+
+                    b.Property<int?>("ReferenceMeaningfulActionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("reference_meaningful_action_count");
+
+                    b.Property<double?>("ReferenceMousePathLength")
+                        .HasColumnType("double precision")
+                        .HasColumnName("reference_mouse_path_length");
+
+                    b.Property<string>("ReferenceStateRouteJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reference_state_route_json")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("SignificantActionsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("significant_actions_json")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("TaskKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("task_key");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -221,11 +410,676 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_tasks_interface_order");
 
+                    b.HasIndex("ExperimentInterfaceId", "TaskKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tasks_interface_key")
+                        .HasFilter("task_key IS NOT NULL");
+
                     b.ToTable("experiment_tasks", null, t =>
                         {
                             t.HasCheckConstraint("ck_tasks_completion_mode", "completion_mode IN (1, 2)");
 
+                            t.HasCheckConstraint("ck_tasks_completion_rule", "completion_rule_type IN (1, 2, 3, 4) AND jsonb_typeof(completion_rule_json) = 'object'");
+
+                            t.HasCheckConstraint("ck_tasks_instruction_mode", "instruction_mode IN (1, 2)");
+
+                            t.HasCheckConstraint("ck_tasks_metric_parameters", "inactivity_threshold_ms > 0 AND minor_error_weight > 0 AND major_error_weight > 0 AND critical_error_weight > 0 AND gaze_boundary_hysteresis >= 0 AND gaze_boundary_hysteresis < 0.5 AND gaze_minimum_stable_duration_ms >= 0");
+
                             t.HasCheckConstraint("ck_tasks_order", "default_presentation_order > 0");
+
+                            t.HasCheckConstraint("ck_tasks_reference_actions", "reference_meaningful_action_count IS NULL OR reference_meaningful_action_count >= 0");
+
+                            t.HasCheckConstraint("ck_tasks_reference_mouse", "reference_mouse_path_length IS NULL OR reference_mouse_path_length >= 0");
+
+                            t.HasCheckConstraint("ck_tasks_semantic_rules", "jsonb_typeof(significant_actions_json) = 'array' AND jsonb_typeof(error_definitions_json) = 'array'");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ExperimentTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_id");
+
+                    b.Property<string>("Instruction")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("instruction");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_required");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("step_order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_experiment_task_steps");
+
+                    b.HasIndex("ExperimentTaskId", "Order")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_steps_task_order");
+
+                    b.ToTable("experiment_task_steps", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_steps_order", "step_order > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceCheckpoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArtifactVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("artifact_version");
+
+                    b.Property<DateTimeOffset>("CapturedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("captured_at");
+
+                    b.Property<double>("DevicePixelRatio")
+                        .HasColumnType("double precision")
+                        .HasColumnName("device_pixel_ratio");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("PageTitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("page_title");
+
+                    b.Property<string>("PathName")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("pathname");
+
+                    b.Property<Guid>("ReferenceStepPathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_step_path_id");
+
+                    b.Property<double>("ScrollX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("scroll_x");
+
+                    b.Property<double>("ScrollY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("scroll_y");
+
+                    b.Property<string>("SemanticStateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("semantic_state_json");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("checkpoint_sequence");
+
+                    b.Property<string>("StructuralStateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("structural_state_json");
+
+                    b.Property<short>("Type")
+                        .HasColumnType("smallint")
+                        .HasColumnName("checkpoint_type");
+
+                    b.Property<int>("ViewportHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_height");
+
+                    b.Property<int>("ViewportWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reference_checkpoints");
+
+                    b.HasIndex("ReferenceStepPathId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_checkpoint_path_sequence");
+
+                    b.ToTable("reference_checkpoints", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reference_checkpoint_type", "checkpoint_type IN (1,2)");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ActionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("action_count");
+
+                    b.Property<string>("ActionsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("actions_json");
+
+                    b.Property<string>("ActualResultJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("actual_result_json");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<double?>("DevicePixelRatio")
+                        .HasColumnType("double precision")
+                        .HasColumnName("device_pixel_ratio");
+
+                    b.Property<string>("ExpectedResultJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("expected_result_json");
+
+                    b.Property<Guid>("ExperimentTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_id");
+
+                    b.Property<string>("HostedTemplateKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("hosted_template_key");
+
+                    b.Property<string>("InterfaceVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("interface_version");
+
+                    b.Property<short>("MouseCoordinateSystem")
+                        .HasColumnType("smallint")
+                        .HasColumnName("mouse_coordinate_system");
+
+                    b.Property<double>("MousePathLength")
+                        .HasColumnType("double precision")
+                        .HasColumnName("mouse_path_length");
+
+                    b.Property<string>("MouseTrajectoryJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("mouse_trajectory_json");
+
+                    b.Property<string>("NavigationJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("navigation_json");
+
+                    b.Property<double?>("RawMousePathLength")
+                        .HasColumnType("double precision")
+                        .HasColumnName("raw_mouse_path_length");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<int?>("ViewportHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_height");
+
+                    b.Property<int?>("ViewportWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reference_executions");
+
+                    b.HasIndex("ExperimentTaskId", "RecordedAt")
+                        .HasDatabaseName("ix_reference_task_recorded");
+
+                    b.ToTable("reference_executions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reference_actions", "action_count > 0 AND mouse_path_length > 0");
+
+                            t.HasCheckConstraint("ck_reference_confirmed", "confirmed_at IS NULL OR confirmed_at >= recorded_at");
+
+                            t.HasCheckConstraint("ck_reference_mouse_coordinates", "mouse_coordinate_system IN (1,2) AND (mouse_coordinate_system = 1 OR (raw_mouse_path_length > 0 AND viewport_width > 0 AND viewport_height > 0 AND device_pixel_ratio > 0))");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceStepPath", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("DurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<Guid>("ExperimentTaskStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_step_id");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("MeaningfulActionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("meaningful_action_count");
+
+                    b.Property<int>("PathIndex")
+                        .HasColumnType("integer")
+                        .HasColumnName("path_index");
+
+                    b.Property<Guid>("ReferenceExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_execution_id");
+
+                    b.Property<string>("SemanticActionsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("semantic_actions_json");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reference_step_paths");
+
+                    b.HasIndex("ExperimentTaskStepId");
+
+                    b.HasIndex("ReferenceExecutionId", "ExperimentTaskStepId", "PathIndex")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reference_path_step_index");
+
+                    b.ToTable("reference_step_paths", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reference_step_paths_index", "path_index > 0");
+
+                            t.HasCheckConstraint("ck_reference_step_paths_stats", "meaningful_action_count >= 0 AND duration_ms >= 0");
+
+                            t.HasCheckConstraint("ck_reference_step_paths_status", "status IN (1,2,3,4,5)");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.SessionTaskStepResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActualSemanticPathJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("actual_semantic_path_json");
+
+                    b.Property<int>("AutomaticErrorSeverity")
+                        .HasColumnType("integer")
+                        .HasColumnName("automatic_error_severity");
+
+                    b.Property<Guid?>("ClosestReferenceStepPathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closest_reference_step_path_id");
+
+                    b.Property<DateTimeOffset>("EvaluatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("evaluated_at");
+
+                    b.Property<Guid>("ExperimentTaskStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_step_id");
+
+                    b.Property<int>("FailedCompletionAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_completion_attempts");
+
+                    b.Property<double?>("PathSimilarity")
+                        .HasColumnType("double precision")
+                        .HasColumnName("path_similarity");
+
+                    b.Property<Guid>("SessionTaskExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_task_execution_id");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_session_task_step_results");
+
+                    b.HasIndex("ClosestReferenceStepPathId");
+
+                    b.HasIndex("ExperimentTaskStepId");
+
+                    b.HasIndex("SessionTaskExecutionId", "ExperimentTaskStepId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_step_result_execution_step");
+
+                    b.ToTable("session_task_step_results", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_step_result_errors", "failed_completion_attempts >= 0 AND automatic_error_severity BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("ck_step_result_similarity", "path_similarity IS NULL OR (path_similarity >= 0 AND path_similarity <= 1)");
+
+                            t.HasCheckConstraint("ck_step_result_status", "status IN (1,2,3,4)");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.TaskStepCompletionSignature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("double precision")
+                        .HasColumnName("confidence");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ExperimentTaskStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_task_step_id");
+
+                    b.Property<string>("RuleJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rule_json");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_step_completion_signatures");
+
+                    b.HasIndex("ExperimentTaskStepId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_step_signature_version");
+
+                    b.ToTable("task_step_completion_signatures", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_step_signature_confidence", "confidence >= 0 AND confidence <= 1");
+
+                            t.HasCheckConstraint("ck_step_signature_version", "version > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.GazeDwellInterval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("DurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Quadrant")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("quadrant");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid>("TaskMetricResultId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_metric_result_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskMetricResultId", "StartedAt");
+
+                    b.ToTable("gaze_dwell_intervals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_gaze_dwell_dates", "finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8");
+
+                            t.HasCheckConstraint("ck_gaze_dwell_quadrant", "quadrant IN ('Q1','Q2','Q3','Q4')");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.TaskFocusInterval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("DurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid>("TaskMetricResultId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_metric_result_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskMetricResultId", "StartedAt");
+
+                    b.ToTable("task_focus_intervals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_focus_interval_dates", "finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.TaskInactivityInterval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("DurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<bool>("IncludedInMetric")
+                        .HasColumnType("boolean")
+                        .HasColumnName("included_in_metric");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid>("TaskMetricResultId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_metric_result_id");
+
+                    b.Property<short>("Type")
+                        .HasColumnType("smallint")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskMetricResultId", "StartedAt");
+
+                    b.ToTable("task_inactivity_intervals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inactivity_interval_dates", "finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8");
+
+                            t.HasCheckConstraint("ck_inactivity_interval_type", "type IN (1,2,3)");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.TaskMetricResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("ActualMousePathLength")
+                        .HasColumnType("double precision")
+                        .HasColumnName("actual_mouse_path_length");
+
+                    b.Property<double?>("ActualMousePathLengthNormalized")
+                        .HasColumnType("double precision")
+                        .HasColumnName("actual_mouse_path_length_normalized");
+
+                    b.Property<string>("AlgorithmVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("algorithm_version");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("calculated_at");
+
+                    b.Property<int>("DerivedCriticalErrorCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("derived_critical_error_count");
+
+                    b.Property<double?>("InactivityRatio")
+                        .HasColumnType("double precision")
+                        .HasColumnName("inactivity_ratio");
+
+                    b.Property<string>("InputsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("inputs_json");
+
+                    b.Property<double?>("InteractionOverhead")
+                        .HasColumnType("double precision")
+                        .HasColumnName("interaction_overhead");
+
+                    b.Property<int>("InvalidGazeSampleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("invalid_gaze_sample_count");
+
+                    b.Property<int>("MeaningfulActionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("meaningful_action_count");
+
+                    b.Property<int>("MouseSampleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("mouse_sample_count");
+
+                    b.Property<int>("OutsideMeasuredAreaGazeSampleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("outside_measured_area_gaze_sample_count");
+
+                    b.Property<double?>("QuadrantGazeDwellMeanMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("quadrant_gaze_dwell_mean_ms");
+
+                    b.Property<long>("QualityFlags")
+                        .HasColumnType("bigint")
+                        .HasColumnName("quality_flags");
+
+                    b.Property<double?>("RelativeMousePathLength")
+                        .HasColumnType("double precision")
+                        .HasColumnName("relative_mouse_path_length");
+
+                    b.Property<double?>("RevisitRate")
+                        .HasColumnType("double precision")
+                        .HasColumnName("revisit_rate");
+
+                    b.Property<Guid>("SessionTaskExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_task_execution_id");
+
+                    b.Property<int>("StateVisitCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("state_visit_count");
+
+                    b.Property<double?>("TaskCompletionTimeMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("task_completion_time_ms");
+
+                    b.Property<bool>("TaskSuccess")
+                        .HasColumnType("boolean")
+                        .HasColumnName("task_success");
+
+                    b.Property<double>("TotalInactivityMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("total_inactivity_ms");
+
+                    b.Property<double>("TotalOutOfAppMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("total_out_of_app_ms");
+
+                    b.Property<int>("UniqueStateCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("unique_state_count");
+
+                    b.Property<int>("ValidGazeSampleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("valid_gaze_sample_count");
+
+                    b.Property<double?>("WeightedErrorRate")
+                        .HasColumnType("double precision")
+                        .HasColumnName("weighted_error_rate");
+
+                    b.Property<int>("WeightedErrorSum")
+                        .HasColumnType("integer")
+                        .HasColumnName("weighted_error_sum");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionTaskExecutionId", "AlgorithmVersion")
+                        .IsUnique();
+
+                    b.ToTable("task_metric_results", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_metric_counts", "meaningful_action_count >= 0 AND weighted_error_sum >= 0 AND derived_critical_error_count >= 0 AND state_visit_count >= 0 AND unique_state_count >= 0 AND unique_state_count <= state_visit_count AND mouse_sample_count >= 0 AND valid_gaze_sample_count >= 0 AND invalid_gaze_sample_count >= 0 AND outside_measured_area_gaze_sample_count >= 0");
+
+                            t.HasCheckConstraint("ck_metric_inputs", "jsonb_typeof(inputs_json) = 'object'");
+
+                            t.HasCheckConstraint("ck_metric_nullable_finite", "(task_completion_time_ms IS NULL OR (task_completion_time_ms >= 0 AND task_completion_time_ms < 'Infinity'::float8)) AND (weighted_error_rate IS NULL OR (weighted_error_rate >= 0 AND weighted_error_rate < 'Infinity'::float8)) AND (revisit_rate IS NULL OR revisit_rate BETWEEN 0 AND 1) AND (interaction_overhead IS NULL OR (interaction_overhead > '-Infinity'::float8 AND interaction_overhead < 'Infinity'::float8)) AND (inactivity_ratio IS NULL OR inactivity_ratio BETWEEN 0 AND 1) AND (actual_mouse_path_length_normalized IS NULL OR (actual_mouse_path_length_normalized >= 0 AND actual_mouse_path_length_normalized < 'Infinity'::float8)) AND (relative_mouse_path_length IS NULL OR (relative_mouse_path_length > '-Infinity'::float8 AND relative_mouse_path_length < 'Infinity'::float8)) AND (quadrant_gaze_dwell_mean_ms IS NULL OR (quadrant_gaze_dwell_mean_ms >= 0 AND quadrant_gaze_dwell_mean_ms < 'Infinity'::float8))");
+
+                            t.HasCheckConstraint("ck_metric_numeric", "actual_mouse_path_length >= 0 AND actual_mouse_path_length < 'Infinity'::float8 AND total_inactivity_ms >= 0 AND total_inactivity_ms < 'Infinity'::float8 AND total_out_of_app_ms >= 0 AND total_out_of_app_ms < 'Infinity'::float8");
                         });
                 });
 
@@ -258,6 +1112,77 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Domain.Sessions.PostTaskWorkloadAssessment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AssessmentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("assessment_type");
+
+                    b.Property<string>("AssessmentVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("assessment_version");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<int>("Effort")
+                        .HasColumnType("integer")
+                        .HasColumnName("effort");
+
+                    b.Property<int>("Frustration")
+                        .HasColumnType("integer")
+                        .HasColumnName("frustration");
+
+                    b.Property<int>("MentalDemand")
+                        .HasColumnType("integer")
+                        .HasColumnName("mental_demand");
+
+                    b.Property<int>("Performance")
+                        .HasColumnType("integer")
+                        .HasColumnName("performance");
+
+                    b.Property<int>("PhysicalDemand")
+                        .HasColumnType("integer")
+                        .HasColumnName("physical_demand");
+
+                    b.Property<double>("RawScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("raw_score");
+
+                    b.Property<Guid>("SessionTaskExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_task_execution_id");
+
+                    b.Property<int>("TemporalDemand")
+                        .HasColumnType("integer")
+                        .HasColumnName("temporal_demand");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_task_workload_assessments");
+
+                    b.HasIndex("SessionTaskExecutionId", "AssessmentType")
+                        .IsUnique()
+                        .HasDatabaseName("ux_assessment_task_type");
+
+                    b.ToTable("post_task_workload_assessments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assessment_identity", "length(trim(assessment_type)) > 0 AND length(trim(assessment_version)) > 0");
+
+                            t.HasCheckConstraint("ck_assessment_raw_score", "raw_score >= 0 AND raw_score <= 100 AND abs(raw_score - (mental_demand + physical_demand + temporal_demand + performance + effort + frustration) / 6.0) < 0.000001");
+
+                            t.HasCheckConstraint("ck_assessment_scales", "mental_demand BETWEEN 0 AND 100 AND physical_demand BETWEEN 0 AND 100 AND temporal_demand BETWEEN 0 AND 100 AND performance BETWEEN 0 AND 100 AND effort BETWEEN 0 AND 100 AND frustration BETWEEN 0 AND 100");
+                        });
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Sessions.Session", b =>
                 {
                     b.Property<Guid>("Id")
@@ -268,6 +1193,9 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("abandoned_at");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("ExperimentAccessLinkId")
                         .HasColumnType("uuid")
                         .HasColumnName("experiment_access_link_id");
@@ -276,9 +1204,18 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
 
+                    b.Property<bool>("IsVerification")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_verification");
+
                     b.Property<Guid>("ParticipantId")
                         .HasColumnType("uuid")
                         .HasColumnName("participant_id");
+
+                    b.Property<string>("ParticipantProfileSnapshot")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -290,6 +1227,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_sessions");
+
+                    b.HasIndex("AccountId");
 
                     b.HasIndex("ParticipantId")
                         .IsUnique()
@@ -379,6 +1318,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("experiment_task_id");
 
+                    b.Property<string>("FinalStateJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("final_state_json");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
@@ -386,6 +1329,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                     b.Property<int>("PresentationOrder")
                         .HasColumnType("integer")
                         .HasColumnName("presentation_order");
+
+                    b.Property<short?>("ResultValidity")
+                        .HasColumnType("smallint")
+                        .HasColumnName("result_validity");
 
                     b.Property<Guid>("SessionInterfaceExecutionId")
                         .HasColumnType("uuid")
@@ -422,6 +1369,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_task_exec_order", "presentation_order > 0");
 
                             t.HasCheckConstraint("ck_task_exec_status", "status IN (1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("ck_task_result_validity", "result_validity IS NULL OR (status = 3 AND result_validity IN (1, 2))");
                         });
                 });
 
@@ -480,11 +1429,17 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("server_received_at");
 
+                    b.Property<Guid?>("SessionTaskExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_task_execution_id");
+
                     b.Property<Guid>("TelemetryStreamId")
                         .HasColumnType("uuid")
                         .HasColumnName("telemetry_stream_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SessionTaskExecutionId");
 
                     b.HasIndex("ClockEpochId", "TelemetryStreamId");
 
@@ -614,6 +1569,131 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("ClientMonotonicMicroseconds")
+                        .HasColumnType("bigint")
+                        .HasColumnName("client_monotonic_microseconds");
+
+                    b.Property<DateTimeOffset>("ClientWallClockAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("client_wall_clock_at");
+
+                    b.Property<Guid>("ClockEpochId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("clock_epoch_id");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<string>("Coverage")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("coverage");
+
+                    b.Property<double>("DevicePixelRatio")
+                        .HasColumnType("double precision")
+                        .HasColumnName("device_pixel_ratio");
+
+                    b.Property<Guid>("DocumentInstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_instance_id");
+
+                    b.Property<double>("ExtractionDurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("extraction_duration_ms");
+
+                    b.Property<string>("ExtractorVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("extractor_version");
+
+                    b.Property<string>("Features")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("features");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("PageKey")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("page_key");
+
+                    b.Property<short>("ProducerType")
+                        .HasColumnType("smallint")
+                        .HasColumnName("producer_type");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.Property<long>("SequenceNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence_number");
+
+                    b.Property<DateTimeOffset>("ServerReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("server_received_at");
+
+                    b.Property<Guid>("TelemetryStreamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("telemetry_stream_id");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentInstanceId");
+
+                    b.HasIndex("ClockEpochId", "TelemetryStreamId");
+
+                    b.HasIndex("TelemetryStreamId", "ClientWallClockAt");
+
+                    b.HasIndex("TelemetryStreamId", "ProducerType");
+
+                    b.HasIndex("TelemetryStreamId", "SequenceNumber")
+                        .IsUnique();
+
+                    b.ToTable("dom_feature_snapshots", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_fingerprint", "fingerprint ~ '^[a-f0-9]{64}$'");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_json", "jsonb_typeof(coverage) = 'object' AND jsonb_typeof(features) = 'object'");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_numeric", "device_pixel_ratio > 0 AND device_pixel_ratio < 'Infinity'::float8 AND extraction_duration_ms >= 0 AND extraction_duration_ms < 'Infinity'::float8");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_schema", "schema_version = 1");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_sequence", "sequence_number > 0 AND client_monotonic_microseconds >= 0");
+
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_type", "producer_type = 1");
+                        });
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.GazeSample", b =>
                 {
                     b.Property<Guid>("Id")
@@ -671,6 +1751,18 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("invalid_reason");
 
+                    b.Property<bool?>("IsInsideMeasuredArea")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_inside_measured_area");
+
+                    b.Property<double?>("MeasuredXNormalized")
+                        .HasColumnType("double precision")
+                        .HasColumnName("measured_x_normalized");
+
+                    b.Property<double?>("MeasuredYNormalized")
+                        .HasColumnType("double precision")
+                        .HasColumnName("measured_y_normalized");
+
                     b.Property<short>("ProducerType")
                         .HasColumnType("smallint")
                         .HasColumnName("producer_type");
@@ -687,6 +1779,14 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("screen_y_normalized");
 
+                    b.Property<double?>("ScrollX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("scroll_x");
+
+                    b.Property<double?>("ScrollY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("scroll_y");
+
                     b.Property<long>("SequenceNumber")
                         .HasColumnType("bigint")
                         .HasColumnName("sequence_number");
@@ -699,9 +1799,21 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("session_id");
 
+                    b.Property<Guid?>("SessionTaskExecutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_task_execution_id");
+
                     b.Property<Guid>("TelemetryStreamId")
                         .HasColumnType("uuid")
                         .HasColumnName("telemetry_stream_id");
+
+                    b.Property<int?>("ViewportHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_height");
+
+                    b.Property<int?>("ViewportWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_width");
 
                     b.Property<string>("Zone2x2")
                         .HasMaxLength(8)
@@ -714,6 +1826,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnName("zone3x3");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SessionTaskExecutionId");
 
                     b.HasIndex("CalibrationRunId", "SessionId");
 
@@ -732,9 +1846,17 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_finite_gaze_yaw_radians", "gaze_yaw_radians IS NULL OR (gaze_yaw_radians > '-Infinity'::float8 AND gaze_yaw_radians < 'Infinity'::float8)");
 
+                            t.HasCheckConstraint("ck_finite_measured_x_normalized", "measured_x_normalized IS NULL OR (measured_x_normalized > '-Infinity'::float8 AND measured_x_normalized < 'Infinity'::float8)");
+
+                            t.HasCheckConstraint("ck_finite_measured_y_normalized", "measured_y_normalized IS NULL OR (measured_y_normalized > '-Infinity'::float8 AND measured_y_normalized < 'Infinity'::float8)");
+
                             t.HasCheckConstraint("ck_finite_screen_x_normalized", "screen_x_normalized IS NULL OR (screen_x_normalized > '-Infinity'::float8 AND screen_x_normalized < 'Infinity'::float8)");
 
                             t.HasCheckConstraint("ck_finite_screen_y_normalized", "screen_y_normalized IS NULL OR (screen_y_normalized > '-Infinity'::float8 AND screen_y_normalized < 'Infinity'::float8)");
+
+                            t.HasCheckConstraint("ck_finite_scroll_x", "scroll_x IS NULL OR (scroll_x > '-Infinity'::float8 AND scroll_x < 'Infinity'::float8)");
+
+                            t.HasCheckConstraint("ck_finite_scroll_y", "scroll_y IS NULL OR (scroll_y > '-Infinity'::float8 AND scroll_y < 'Infinity'::float8)");
 
                             t.HasCheckConstraint("ck_gaze_calibrated", "(calibration_run_id IS NULL AND screen_x_normalized IS NULL AND screen_y_normalized IS NULL AND calibrated_is_valid IS NULL AND zone2x2 IS NULL AND zone3x3 IS NULL) OR (calibration_run_id IS NOT NULL AND screen_x_normalized IS NOT NULL AND screen_y_normalized IS NOT NULL AND calibrated_is_valid IS NOT NULL)");
 
@@ -742,11 +1864,15 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_gaze_latency", "inference_latency_ms >= 0 AND inference_latency_ms < 'Infinity'::float8");
 
+                            t.HasCheckConstraint("ck_gaze_measured_area", "(is_inside_measured_area IS NULL AND measured_x_normalized IS NULL AND measured_y_normalized IS NULL) OR (is_inside_measured_area = false AND measured_x_normalized IS NULL AND measured_y_normalized IS NULL) OR (is_inside_measured_area = true AND measured_x_normalized BETWEEN 0 AND 1 AND measured_y_normalized BETWEEN 0 AND 1)");
+
                             t.HasCheckConstraint("ck_gaze_raw", "NOT raw_is_valid OR (gaze_yaw_radians IS NOT NULL AND gaze_pitch_radians IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_gaze_sequence", "sequence_number > 0 AND frame_sequence_number > 0 AND client_monotonic_microseconds >= 0");
 
                             t.HasCheckConstraint("ck_gaze_type", "producer_type = 2");
+
+                            t.HasCheckConstraint("ck_gaze_viewport", "(viewport_width IS NULL AND viewport_height IS NULL) OR (viewport_width > 0 AND viewport_height > 0)");
                         });
                 });
 
@@ -890,9 +2016,21 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("DomSnapshotsIncomplete")
+                        .HasColumnType("boolean")
+                        .HasColumnName("dom_snapshots_incomplete");
+
+                    b.Property<long?>("FinalDomSnapshotSequenceNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("final_dom_snapshot_sequence_number");
+
                     b.Property<long?>("FinalSequenceNumber")
                         .HasColumnType("bigint")
                         .HasColumnName("final_sequence_number");
+
+                    b.Property<long>("HighestAcceptedDomSnapshotSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("highest_accepted_dom_snapshot_sequence");
 
                     b.Property<long>("HighestAcceptedSequence")
                         .HasColumnType("bigint")
@@ -956,6 +2094,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_stream_dates", "(started_at IS NULL OR started_at >= registered_at) AND (sealed_at IS NULL OR sealed_at >= registered_at)");
 
+                            t.HasCheckConstraint("ck_stream_dom_snapshot_sequence", "highest_accepted_dom_snapshot_sequence >= 0 AND (final_dom_snapshot_sequence_number IS NULL OR final_dom_snapshot_sequence_number = highest_accepted_dom_snapshot_sequence)");
+
+                            t.HasCheckConstraint("ck_stream_dom_snapshot_type", "producer_type = 1 OR (highest_accepted_dom_snapshot_sequence = 0 AND final_dom_snapshot_sequence_number IS NULL AND NOT dom_snapshots_incomplete)");
+
                             t.HasCheckConstraint("ck_stream_sealed", "(status IN (4,5)) = (sealed_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_stream_sequence", "highest_accepted_sequence >= 0 AND (final_sequence_number IS NULL OR final_sequence_number = highest_accepted_sequence)");
@@ -966,8 +2108,528 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Persistence.ExperimentAssignmentCounter", b =>
+                {
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<long>("NextOrdinal")
+                        .HasColumnType("bigint")
+                        .HasColumnName("next_ordinal");
+
+                    b.HasKey("ExperimentId")
+                        .HasName("pk_experiment_assignment_counters");
+
+                    b.ToTable("experiment_assignment_counters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assignment_ordinal", "next_ordinal > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.Account", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AccessFailedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastMailAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastMode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("LockoutEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LockoutEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NormalizedEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("NormalizedUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PendingRole")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PhoneNumber")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("PhoneNumberConfirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("EmailIndex");
+
+                    b.HasIndex("NormalizedUserName")
+                        .IsUnique()
+                        .HasDatabaseName("UserNameIndex");
+
+                    b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ActivityArea", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("ActivityArea");
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "it",
+                            Name = "Інформаційні технології"
+                        },
+                        new
+                        {
+                            Code = "education",
+                            Name = "Освіта та наука"
+                        },
+                        new
+                        {
+                            Code = "engineering",
+                            Name = "Інженерія"
+                        },
+                        new
+                        {
+                            Code = "health",
+                            Name = "Медицина та охорона здоров’я"
+                        },
+                        new
+                        {
+                            Code = "finance",
+                            Name = "Фінанси та економіка"
+                        },
+                        new
+                        {
+                            Code = "management",
+                            Name = "Управління та адміністративна діяльність"
+                        },
+                        new
+                        {
+                            Code = "services",
+                            Name = "Торгівля та послуги"
+                        },
+                        new
+                        {
+                            Code = "creative",
+                            Name = "Творчі професії"
+                        },
+                        new
+                        {
+                            Code = "student",
+                            Name = "Студент/студентка"
+                        },
+                        new
+                        {
+                            Code = "other",
+                            Name = "Інше"
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.AdministratorParticipant", b =>
+                {
+                    b.Property<Guid>("AdministratorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AdministratorId", "ParticipantId");
+
+                    b.HasIndex("ParticipantId");
+
+                    b.ToTable("AdministratorParticipant");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ExperimentAssignment", b =>
+                {
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsSelfEnrolled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("ExperimentId", "ParticipantId");
+
+                    b.HasIndex("ParticipantId");
+
+                    b.ToTable("ExperimentAssignment");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ExperimentAudience", b =>
+                {
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Activity")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ComputerExperience")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Gender")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("MaximumAge")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinimumAge")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("WebFrequency")
+                        .HasColumnType("text");
+
+                    b.HasKey("ExperimentId");
+
+                    b.ToTable("ExperimentAudiences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Audience_Ages", "(\"MinimumAge\" IS NULL OR \"MinimumAge\" BETWEEN 18 AND 120) AND (\"MaximumAge\" IS NULL OR \"MaximumAge\" BETWEEN 18 AND 120) AND (\"MinimumAge\" IS NULL OR \"MaximumAge\" IS NULL OR \"MinimumAge\" <= \"MaximumAge\")");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.Invitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("AdministratorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeliveryStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("ExperimentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RecipientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TokenVersion")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExperimentId");
+
+                    b.HasIndex("RecipientId");
+
+                    b.HasIndex("AdministratorId", "Email", "ExperimentId");
+
+                    b.ToTable("Invitation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Invitation_Status", "\"Status\" IN ('Pending','Accepted','Cancelled','Expired')");
+                        });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantProfile", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Activity")
+                        .IsRequired()
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ActivityOther")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Age")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AgeUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("AllowExperimentInvitations")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ComputerExperience")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Gender")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("WebFrequency")
+                        .HasColumnType("text");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("Activity");
+
+                    b.HasIndex("IsPublic");
+
+                    b.ToTable("ParticipantProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Profile_Age", "\"Age\" BETWEEN 18 AND 120");
+
+                            t.HasCheckConstraint("CK_Profile_PublicInvitations", "NOT \"AllowExperimentInvitations\" OR \"IsPublic\"");
+                        });
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("NormalizedName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("RoleNameIndex");
+
+                    b.ToTable("AspNetRoles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("bc471e4a-677d-432a-8a64-920dca025001"),
+                            ConcurrencyStamp = "account-role-administrator-v1",
+                            Name = "Administrator",
+                            NormalizedName = "ADMINISTRATOR"
+                        },
+                        new
+                        {
+                            Id = new Guid("bc471e4a-677d-432a-8a64-920dca025002"),
+                            ConcurrencyStamp = "account-role-participant-v1",
+                            Name = "Participant",
+                            NormalizedName = "PARTICIPANT"
+                        });
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClaimType")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClaimValue")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("AspNetRoleClaims", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClaimType")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClaimValue")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AspNetUserClaims", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
+                {
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProviderKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProviderDisplayName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("LoginProvider", "ProviderKey");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AspNetUserLogins", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId", "RoleId");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("AspNetUserRoles", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("text");
+
+                    b.HasKey("UserId", "LoginProvider", "Name");
+
+                    b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.Experiment", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentAccessLink", b =>
                 {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
                         .WithMany("AccessLinks")
                         .HasForeignKey("ExperimentId")
@@ -996,8 +2658,139 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_tasks_interfaces");
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTask", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("ExperimentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_steps_task");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceCheckpoint", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ReferenceStepPath", null)
+                        .WithMany()
+                        .HasForeignKey("ReferenceStepPathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_checkpoint_reference_path");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceExecution", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTask", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reference_task");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ReferenceStepPath", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reference_path_step");
+
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ReferenceExecution", null)
+                        .WithMany()
+                        .HasForeignKey("ReferenceExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reference_path_execution");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.SessionTaskStepResult", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ReferenceStepPath", null)
+                        .WithMany()
+                        .HasForeignKey("ClosestReferenceStepPathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_step_result_closest_path");
+
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_step_result_step");
+
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_step_result_task_execution");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.TaskStepCompletionSignature", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentTaskStep", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentTaskStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_step_signature_step");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.GazeDwellInterval", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Metrics.TaskMetricResult", null)
+                        .WithMany()
+                        .HasForeignKey("TaskMetricResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.TaskFocusInterval", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Metrics.TaskMetricResult", null)
+                        .WithMany()
+                        .HasForeignKey("TaskMetricResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.TaskInactivityInterval", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Metrics.TaskMetricResult", null)
+                        .WithMany()
+                        .HasForeignKey("TaskMetricResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Metrics.TaskMetricResult", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Sessions.PostTaskWorkloadAssessment", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_task_execution");
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Sessions.Session", b =>
                 {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CognitiveLoad.Domain.Experiments.ExperimentAccessLink", null)
                         .WithMany()
                         .HasForeignKey("ExperimentAccessLinkId")
@@ -1051,6 +2844,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.BrowserTelemetryEvent", b =>
                 {
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch", null)
                         .WithMany()
                         .HasForeignKey("ClockEpochId", "TelemetryStreamId")
@@ -1085,8 +2883,30 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.DomFeatureSnapshot", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Telemetry.TelemetryClockEpoch", null)
+                        .WithMany()
+                        .HasForeignKey("ClockEpochId", "TelemetryStreamId")
+                        .HasPrincipalKey("Id", "TelemetryStreamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Domain.Telemetry.TelemetryStream", null)
+                        .WithMany()
+                        .HasForeignKey("TelemetryStreamId", "ProducerType")
+                        .HasPrincipalKey("Id", "ProducerType")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Telemetry.GazeSample", b =>
                 {
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CognitiveLoad.Domain.Telemetry.CalibrationRun", null)
                         .WithMany()
                         .HasForeignKey("CalibrationRunId", "SessionId")
@@ -1145,6 +2965,140 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Persistence.ExperimentAssignmentCounter", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_experiment");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.AdministratorParticipant", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ExperimentAssignment", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ExperimentAudience", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
+                        .WithOne()
+                        .HasForeignKey("CognitiveLoad.Infrastructure.Security.ExperimentAudience", "ExperimentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.Invitation", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantProfile", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithOne()
+                        .HasForeignKey("CognitiveLoad.Infrastructure.Security.ParticipantProfile", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.ActivityArea", null)
+                        .WithMany()
+                        .HasForeignKey("Activity")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CognitiveLoad.Domain.Experiments.Experiment", b =>
                 {
                     b.Navigation("AccessLinks");
@@ -1155,6 +3109,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentInterface", b =>
                 {
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Domain.Experiments.ExperimentTask", b =>
+                {
+                    b.Navigation("Steps");
                 });
 
             modelBuilder.Entity("CognitiveLoad.Domain.Sessions.Session", b =>

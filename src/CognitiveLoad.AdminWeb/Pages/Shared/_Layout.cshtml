@@ -1,52 +1,52 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+@inject IHttpClientFactory SidebarClients
+@{
+    if (ViewData["SidebarExperiments"] is null && User.IsInRole("Administrator")) {
+        try { ViewData["SidebarExperiments"] = await SidebarClients.CreateClient("CognitiveLoadApi").GetFromJsonAsync<List<CognitiveLoad.AdminWeb.Pages.ExperimentListItem>>("api/admin/experiments"); }
+        catch (HttpRequestException) { }
+    }
+    var selectedExperimentId = ViewData["SelectedExperimentId"] is Guid id ? id : Guid.Empty;
+}
+<!doctype html>
+<html lang="uk">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - CognitiveLoad.AdminWeb</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · CognitiveLoad Admin</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/CognitiveLoad.AdminWeb.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/accounts.css" asp-append-version="true" />
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container">
-                <a class="navbar-brand" asp-area="" asp-page="/Index">CognitiveLoad.AdminWeb</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Privacy">Privacy</a>
-                        </li>
-                    </ul>
+<body class="admin-shell">
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Основна навігація">
+        <a class="admin-brand" asp-page="/Index" aria-label="CognitiveLoad Admin"><span class="brand-symbol">CL</span><span><strong>CognitiveLoad</strong><small>Research Admin</small></span></a>
+        <partial name="_RoleSwitch" />
+        <nav class="admin-navigation">
+            <a asp-page="/Index"><span aria-hidden="true">◇</span> Експерименти</a>
+            @if (ViewData["SidebarExperiments"] is IReadOnlyList<CognitiveLoad.AdminWeb.Pages.ExperimentListItem> sidebarExperiments)
+            {
+                <div class="sidebar-experiments" aria-label="Останні експерименти">
+                    @foreach (var experiment in sidebarExperiments.Take(8))
+                    {
+                        <a class="@(selectedExperimentId == experiment.Id ? "active" : null)" href="/?experimentId=@experiment.Id&focus=true" title="@experiment.Title" aria-current="@(selectedExperimentId == experiment.Id ? "page" : null)"><span aria-hidden="true">•</span>@experiment.Title</a>
+                    }
                 </div>
-            </div>
+            }
+            <a href="/Account?screen=participants">Учасники</a>
         </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+        <div class="sidebar-note"><partial name="_AccountMenu" /></div>
+    </aside>
+    <div id="admin-scrim" class="admin-scrim" hidden></div>
+    <div class="admin-workspace">
+        <header class="admin-topbar">
+            <button id="admin-menu-toggle" class="menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Відкрити меню"><span></span><span></span><span></span></button>
+            <div><strong>@ViewData["Title"]</strong><small>Керування дослідженням</small></div>
+        </header>
+        <main class="admin-content" role="main">@RenderBody()</main>
     </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - CognitiveLoad.AdminWeb - <a asp-area="" asp-page="/Privacy">Privacy</a>
-        </div>
-    </footer>
-
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/role-shell.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-
+    <script src="~/js/execution-sorting.js" asp-append-version="true"></script>
+    <script src="~/js/experiment-analytics.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

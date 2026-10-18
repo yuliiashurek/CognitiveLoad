@@ -53,6 +53,9 @@ public sealed class TelemetryStream
     public DateTimeOffset? SealedAt { get; private set; }
     public long HighestAcceptedSequence { get; private set; }
     public long? FinalSequenceNumber { get; private set; }
+    public long HighestAcceptedDomSnapshotSequence { get; private set; }
+    public long? FinalDomSnapshotSequenceNumber { get; private set; }
+    public bool DomSnapshotsIncomplete { get; private set; }
     public bool IsIncomplete { get; private set; }
     public void Activate(DateTimeOffset now)
     {
@@ -71,12 +74,38 @@ public sealed class TelemetryStream
         if (sequence != HighestAcceptedSequence + 1) IsIncomplete = true;
         HighestAcceptedSequence = sequence;
     }
-    public void Seal(long finalSequence, bool incomplete, DateTimeOffset now)
+    public void AcceptDomSnapshot(long sequence)
     {
-        if (Status == TelemetryStreamStatus.Sealed && finalSequence == FinalSequenceNumber) return;
+        if (ProducerType != ProducerType.Browser
+            || Status is not (TelemetryStreamStatus.Active or TelemetryStreamStatus.Stopping)
+            || sequence <= HighestAcceptedDomSnapshotSequence)
+            throw new DomainRuleViolationException("Stream does not accept this DOM snapshot sequence.");
+        if (sequence != HighestAcceptedDomSnapshotSequence + 1) DomSnapshotsIncomplete = true;
+        HighestAcceptedDomSnapshotSequence = sequence;
+    }
+    public void Seal(
+        long finalSequence,
+        bool incomplete,
+        DateTimeOffset now,
+        long? finalDomSnapshotSequence = null,
+        bool domSnapshotsIncomplete = false)
+    {
+        if (Status == TelemetryStreamStatus.Sealed
+            && finalSequence == FinalSequenceNumber
+            && finalDomSnapshotSequence == FinalDomSnapshotSequenceNumber) return;
         if (Status != TelemetryStreamStatus.Stopping || finalSequence != HighestAcceptedSequence)
             throw new DomainRuleViolationException("Stop and flush all batches before sealing.");
-        FinalSequenceNumber = finalSequence; SealedAt = now; IsIncomplete |= incomplete;
+        if (ProducerType == ProducerType.Browser
+            && (finalDomSnapshotSequence is null
+                || finalDomSnapshotSequence != HighestAcceptedDomSnapshotSequence))
+            throw new DomainRuleViolationException("Stop and flush all DOM feature snapshots before sealing.");
+        if (ProducerType != ProducerType.Browser && finalDomSnapshotSequence is not null)
+            throw new DomainRuleViolationException("Only Browser streams have DOM feature snapshots.");
+        FinalSequenceNumber = finalSequence;
+        FinalDomSnapshotSequenceNumber = finalDomSnapshotSequence;
+        DomSnapshotsIncomplete |= domSnapshotsIncomplete;
+        SealedAt = now;
+        IsIncomplete |= incomplete || DomSnapshotsIncomplete;
         Status = TelemetryStreamStatus.Sealed;
     }
     public void Revoke(DateTimeOffset now)
@@ -132,6 +161,7 @@ public sealed class BrowserTelemetryEvent
 {
     public Guid Id { get; init; }
     public Guid TelemetryStreamId { get; init; }
+    public Guid? SessionTaskExecutionId { get; init; }
     public ProducerType ProducerType { get; init; } = ProducerType.Browser;
     public long SequenceNumber { get; init; }
     public Guid ClockEpochId { get; init; }
@@ -144,11 +174,35 @@ public sealed class BrowserTelemetryEvent
     public string Payload { get; init; } = "{}";
     public string ContentHash { get; init; } = "";
 }
+public sealed class DomFeatureSnapshot
+{
+    public Guid Id { get; init; }
+    public Guid TelemetryStreamId { get; init; }
+    public ProducerType ProducerType { get; init; } = ProducerType.Browser;
+    public long SequenceNumber { get; init; }
+    public Guid ClockEpochId { get; init; }
+    public Guid DocumentInstanceId { get; init; }
+    public DateTimeOffset ClientWallClockAt { get; init; }
+    public long ClientMonotonicMicroseconds { get; init; }
+    public DateTimeOffset ServerReceivedAt { get; init; }
+    public string Origin { get; init; } = "";
+    public string PageKey { get; init; } = "";
+    public string Trigger { get; init; } = "";
+    public int SchemaVersion { get; init; }
+    public string ExtractorVersion { get; init; } = "";
+    public string Fingerprint { get; init; } = "";
+    public double DevicePixelRatio { get; init; }
+    public double ExtractionDurationMs { get; init; }
+    public string Coverage { get; init; } = "{}";
+    public string Features { get; init; } = "{}";
+    public string ContentHash { get; init; } = "";
+}
 public sealed class GazeSample
 {
     public Guid Id { get; init; }
     public Guid TelemetryStreamId { get; init; }
     public Guid SessionId { get; init; }
+    public Guid? SessionTaskExecutionId { get; init; }
     public ProducerType ProducerType { get; init; } = ProducerType.EyeTracking;
     public long SequenceNumber { get; init; }
     public Guid ClockEpochId { get; init; }
@@ -168,5 +222,12 @@ public sealed class GazeSample
     public bool? CalibratedIsValid { get; init; }
     public string? Zone2x2 { get; init; }
     public string? Zone3x3 { get; init; }
+    public double? MeasuredXNormalized { get; init; }
+    public double? MeasuredYNormalized { get; init; }
+    public bool? IsInsideMeasuredArea { get; init; }
+    public int? ViewportWidth { get; init; }
+    public int? ViewportHeight { get; init; }
+    public double? ScrollX { get; init; }
+    public double? ScrollY { get; init; }
     public string ContentHash { get; init; } = "";
 }

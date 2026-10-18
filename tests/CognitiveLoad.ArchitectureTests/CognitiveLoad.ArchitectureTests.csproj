@@ -17,12 +17,16 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures\integral-excel.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CognitiveLoad.Domain\CognitiveLoad.Domain.csproj" />
     <ProjectReference Include="..\..\src\CognitiveLoad.Contracts\CognitiveLoad.Contracts.csproj" />
     <ProjectReference Include="..\..\src\CognitiveLoad.Application\CognitiveLoad.Application.csproj" />
     <ProjectReference Include="..\..\src\CognitiveLoad.Infrastructure\CognitiveLoad.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\CognitiveLoad.ParticipantWeb\CognitiveLoad.ParticipantWeb.csproj" />
     <ProjectReference Include="..\..\src\CognitiveLoad.Api\CognitiveLoad.Api.csproj" />
   </ItemGroup>
 

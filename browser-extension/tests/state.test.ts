@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appendCapturedEvent, appendDomFeatureSnapshot, createPreparedState, SerializedExecutor } from "../src/state";
-import { DOM_FEATURE_COVERAGE } from "../src/dom-features";
+import { DOM_FEATURE_COVERAGE } from "@cognitive-load/browser-tracking-core";
 import { DOM_FEATURE_EXTRACTOR_VERSION, DOM_FEATURE_SCHEMA_VERSION, type DomFeaturesV1 } from "../src/dom-feature-model";
 import type { CapturedBrowserEvent } from "../src/telemetry-model";
 
 const context = {
     sessionId: "11111111-1111-4111-8111-111111111111",
     sessionInterfaceExecutionId: "22222222-2222-4222-8222-222222222222",
+    sessionTaskExecutionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    experimentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     experimentInterfaceId: "33333333-3333-4333-8333-333333333333",
+    experimentTaskId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    conditionVariant: null,
+    trackingMode: "participant" as const,
+    completionRule: { type: "Manual" as const, configuration: {} },
+    significantActions: [], errorDefinitions: [],
     targetUrl: "https://example.org/demo",
     targetOrigin: "https://example.org"
 };
@@ -37,9 +44,41 @@ test("producer stream survives navigation while document id and sequence advance
 
     assert.equal(first.envelope.producerStreamId, producerStreamId);
     assert.equal(second.envelope.producerStreamId, producerStreamId);
+    assert.equal(first.envelope.sessionTaskExecutionId, context.sessionTaskExecutionId);
+    assert.equal(second.envelope.sessionTaskExecutionId, context.sessionTaskExecutionId);
     assert.equal(first.envelope.sequenceNumber, 1);
     assert.equal(second.envelope.sequenceNumber, 2);
     assert.notEqual(first.envelope.documentInstanceId, second.envelope.documentInstanceId);
+});
+
+test("task step progress survives a new document for the same task execution", () => {
+    const state = createPreparedState(context);
+    state.taskStepProgress = {
+        sessionTaskExecutionId: context.sessionTaskExecutionId,
+        currentStepIndex: 1,
+        currentPathIndex: 2
+    };
+
+    const restored = createPreparedState({ ...context }, structuredClone(state));
+
+    assert.deepEqual(restored.taskStepProgress, state.taskStepProgress);
+    assert.equal(restored.producerStreamId, state.producerStreamId);
+});
+
+test("task step progress is reset when the active task execution changes", () => {
+    const state = createPreparedState(context);
+    state.taskStepProgress = {
+        sessionTaskExecutionId: context.sessionTaskExecutionId,
+        currentStepIndex: 1,
+        currentPathIndex: 1
+    };
+
+    const nextTask = createPreparedState({
+        ...context,
+        sessionTaskExecutionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    }, state);
+
+    assert.equal(nextTask.taskStepProgress, undefined);
 });
 
 test("serialized executor preserves submission order for concurrent event work", async () => {

@@ -1,0 +1,58 @@
+@model IndexModel
+@{
+    var selected = Model.SelectedExperiment!;
+}
+<section class="admin-card dashboard-panel experiment-overview" data-expandable-panel="overview">
+    <div class="panel-toolbar panel-titlebar">
+        <div><p class="eyebrow">Дані експерименту</p><h2>@(Model.FocusedView ? "Налаштування і завдання" : selected.Title)</h2></div>
+        <button class="icon-button panel-expand" type="button" data-expand-panel="overview" aria-label="Розгорнути дані експерименту" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button>
+    </div>
+    <div class="results-panel-body overview-panel-body">
+        <div class="result-tabs" role="tablist" aria-label="Дані експерименту">
+            <button type="button" class="active" role="tab" aria-selected="true" data-overview-tab="settings">Налаштування</button>
+            <button type="button" role="tab" aria-selected="false" data-overview-tab="participants">Учасники</button>
+        </div>
+        <div class="panel-scroll-content" role="tabpanel" data-overview-panel="settings">
+        <p>@(selected.Description ?? "Опис не додано.")</p>
+        <dl class="review-grid compact-review"><dt>Статус</dt><dd>@Model.StatusName(selected.Status)</dd><dt>Gaze</dt><dd>@(selected.GazeTrackingPolicy == 3 ? "Обов’язкове" : selected.GazeTrackingPolicy == 2 ? "Необов’язкове" : "Вимкнене")</dd><dt>NASA‑TLX</dt><dd>@(selected.PostTaskAssessmentPolicy == 2 ? "Після кожного завдання" : "Вимкнено")</dd><dt>Опубліковано</dt><dd>@(selected.PublishedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "Ні")</dd></dl>
+        <h3>Інтерфейси та завдання</h3>
+        <div class="definition-list">
+            @foreach (var definition in selected.Interfaces)
+            {
+                var primaryTask = definition.Tasks.OrderBy(task => task.Id).FirstOrDefault();
+                var reference = primaryTask is null ? null : Model.SelectedReferences.FirstOrDefault(item => item.ExperimentTaskId == primaryTask.Id);
+                var referenceLabel = reference?.ReferenceExecutionId is null ? "Записати еталон" : "Перезаписати еталон";
+                <article>
+                    <div><strong>@definition.Name</strong><span>@(definition.DeliveryMode == 1 ? "External" : "Hosted") · @definition.VersionLabel</span></div>
+                    <div class="interface-reference-action"><span class="status-chip @(reference?.Ready == true ? "ready" : "stale")">@(reference?.Ready == true ? "Еталон готовий" : reference?.ReferenceExecutionId is not null ? "Еталон записано - потрібен перегляд" : "Потрібен еталон")</span>@if (primaryTask is not null) { <form method="post" asp-page-handler="OpenRun" asp-route-experimentId="@selected.Id" asp-route-verification="true" target="_blank"><button class="btn btn-secondary btn-compact" type="submit"><span aria-hidden="true">●</span> @referenceLabel</button></form> }</div>
+                    @foreach (var task in definition.Tasks) {
+                        var dialogId = $"edit-task-{task.Id:N}";
+                        var taskReference = Model.SelectedReferences.FirstOrDefault(item => item.ExperimentTaskId == task.Id);
+                        @if (taskReference?.ReferenceExecutionId is not null) {
+                            <p>Еталон збережено · значущих дій @taskReference.ReferenceActionCount</p>
+                            <a class="btn btn-primary btn-compact" asp-page="/PilotSetup" asp-route-experimentId="@selected.Id" asp-fragment="reference-@task.Id">Переглянути еталон</a>
+                        }
+                        <div class="task-copy-heading"><p><strong>@task.Title</strong><br><span class="task-instructions">@task.Instructions</span></p><button class="icon-button" type="button" data-open-dialog="@dialogId" title="Редагувати текст завдання" aria-label="Редагувати текст завдання">✎</button></div>
+                        @if (task.Steps.Count > 0) { <ol class="compact-step-list">@foreach (var step in task.Steps.OrderBy(x => x.Order)) { var stepStatus = taskReference?.StepStatuses.FirstOrDefault(x => x.TaskStepId == step.Id); <li><span class="step-copy">@step.Instruction</span><span class="status-chip @(stepStatus?.Status == "Ready" ? "ready" : "stale")">@(stepStatus?.Status == "Ready" ? $"Готово · шляхів {stepStatus.ReadyPathCount}" : stepStatus?.Status == "Awaiting confirmation" ? "Записано · очікує підтвердження" : "Не записано")</span></li> }</ol> }
+                        <dialog class="admin-dialog" id="@dialogId">
+                            <form method="post" asp-page-handler="UpdateTaskPresentation" class="dialog-form">
+                                <input type="hidden" name="EditTask.ExperimentId" value="@selected.Id"><input type="hidden" name="EditTask.TaskId" value="@task.Id">
+                                <div class="panel-toolbar"><div><p class="eyebrow">Текст для учасника</p><h3>Редагувати завдання</h3></div><button class="icon-button" type="button" data-close-dialog aria-label="Закрити">×</button></div>
+                                <label>Назва завдання<input class="form-control" name="EditTask.Title" value="@task.Title" maxlength="200" required></label>
+                                <label>Загальна інструкція<textarea class="form-control" name="EditTask.Instructions" maxlength="8000" rows="4" required>@task.Instructions</textarea></label>
+                                <div class="dialog-step-list"><strong>Пункти</strong>@for (var stepIndex = 0; stepIndex < task.Steps.OrderBy(x => x.Order).Count(); stepIndex++) { var step = task.Steps.OrderBy(x => x.Order).ElementAt(stepIndex); <label><span>@step.Order.</span><input type="hidden" name="EditTask.Steps[@stepIndex].Id" value="@step.Id"><textarea class="form-control" name="EditTask.Steps[@stepIndex].Instruction" maxlength="2000" rows="2" required>@step.Instruction</textarea></label> }</div>
+                                <p class="field-help">Змінюється лише текст. Після зміни змісту пункту перезапишіть еталон.</p>
+                                <div class="form-action"><button class="btn btn-secondary" type="button" data-close-dialog>Скасувати</button><button class="btn btn-primary" type="submit">Зберегти текст</button></div>
+                            </form>
+                        </dialog>
+                        <details class="technical-details"><summary>Технічні деталі</summary><dl class="review-grid compact-review"><dt>Experiment ID</dt><dd>@selected.Id</dd><dt>Interface ID</dt><dd>@definition.Id</dd><dt>Task ID</dt><dd>@task.Id</dd><dt>Режим</dt><dd>@(definition.DeliveryMode == 1 ? "External" : "Hosted")</dd><dt>Start URL</dt><dd>@(definition.StartUrl ?? "-")</dd><dt>Allowed origin</dt><dd>@(definition.AllowedOrigin ?? "-")</dd><dt>Template</dt><dd>@(definition.HostedTemplateKey ?? "-")</dd><dt>Порядок</dt><dd>@definition.DefaultPresentationOrder / @task.DefaultPresentationOrder</dd><dt>Task key</dt><dd>@(task.TaskKey ?? "-")</dd><dt>Instruction mode</dt><dd>@task.InstructionMode</dd><dt>Completion mode/rule</dt><dd>@task.CompletionMode / @task.CompletionRuleType</dd><dt>Inactivity threshold</dt><dd>@task.InactivityThresholdMs ms</dd><dt>Algorithm</dt><dd>@task.MetricAlgorithmVersion</dd><dt>Tracking</dt><dd>@(definition.TrackingEnabled ? "Увімкнено" : "Вимкнено")</dd></dl></details>
+                    }
+                </article>
+            }
+        </div>
+        </div>
+        <div class="panel-scroll-content" role="tabpanel" data-overview-panel="participants" hidden>
+            <partial name="_ExperimentAudience" model="selected.Id" />
+        </div>
+    </div>
+</section>

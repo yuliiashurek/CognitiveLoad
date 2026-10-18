@@ -1,0 +1,73 @@
+@page
+@model CognitiveLoad.AdminWeb.Pages.PilotSetupModel
+@{ ViewData["Title"] = "Підготовка експерименту"; var orderedReferences = Model.References.OrderBy(x => x.ConditionCode).ToArray(); var ready = orderedReferences.Length > 0 && orderedReferences.All(x => x.Ready); }
+<div class="admin-page pilot-page">
+    <div class="breadcrumbs"><a href="/">Експерименти</a><span>›</span><span>Підготовка</span></div>
+    <header class="page-heading pilot-heading"><div><p class="eyebrow">Пілотне дослідження</p><h1>@Model.Experiment?.Title</h1><p>@Model.Experiment?.Description</p></div><a class="btn btn-secondary" href="/ExperimentDataset?experimentId=@Model.ExperimentId">Результати та CSV</a></header>
+    @if (Model.Error is not null) { <div class="notice error" role="alert">@Model.Error</div> }
+    @if (Model.Link is not null) { <section class="admin-card featured pilot-generated-link"><div><p class="eyebrow">Посилання створено</p><strong>Відкрийте еталонне проходження</strong></div><div class="copy-row"><input id="access-link" value="@Model.Link" readonly class="form-control"><button class="btn btn-secondary" type="button" onclick="navigator.clipboard.writeText(document.querySelector('#access-link').value)">Копіювати</button><a class="btn btn-primary" href="@Model.Link" target="_blank" rel="noopener">Відкрити</a></div></section> }
+
+    <section class="summary-strip pilot-summary" aria-label="Стан експерименту">
+        <div class="summary-tile"><strong>@Model.Experiment?.Interfaces.Count</strong><span>варіанти інтерфейсу</span></div>
+        <div class="summary-tile"><strong>@(ready ? "Готові" : "Потрібна дія")</strong><span>еталонні проходження</span></div>
+        <div class="summary-tile"><strong>@Model.GazePolicyName</strong><span>відстеження погляду</span></div>
+        <div class="summary-tile"><strong>@(Model.Dataset?.ExecutionCount ?? 0)</strong><span>виконання у dataset</span></div>
+    </section>
+
+    <div class="pilot-workspace">
+    <section class="admin-card pilot-pane pilot-task-pane"><p class="eyebrow">Завдання учасника</p><h2>Інструкції за варіантами</h2>
+        @foreach (var variant in Model.Experiment?.Interfaces ?? [])
+        {
+            <h3>@variant.Name</h3>
+            @foreach (var task in variant.Tasks)
+            {
+                <div class="task-copy"><strong>@task.Title</strong><span>@task.Instructions</span></div>
+                <ol>@foreach (var step in task.Steps.OrderBy(x => x.Order)){<li>@step.Instruction</li>}</ol>
+                <p>Режим @(task.InstructionMode == 2 ? "По одному пункту" : "Усі пункти одразу")</p>
+            }
+        }
+        <p>Для кожного варіанта зберігається та підтверджується власний еталон. Запис зовнішніх сайтів послідовно охоплює всі варіанти експерименту.</p>
+    </section>
+
+    <section class="admin-card pilot-pane pilot-reference-pane"><div class="pilot-pane-heading"><div><p class="eyebrow">Еталонні дані</p><h2>Еталонні проходження</h2><p>Еталон відкривається в окремій вкладці; його стан і результати залишаються тут.</p></div></div><div class="reference-grid">
+    @for (var index = 0; index < orderedReferences.Length; index++) {
+        var item = orderedReferences[index];
+        var nextTaskId = index + 1 < orderedReferences.Length ? orderedReferences[index + 1].ExperimentTaskId : (Guid?)null;
+        var definition = Model.Experiment!.Interfaces.Single(x => x.Tasks.Any(task => task.Id == item.ExperimentTaskId));
+        var referenceUrl = $"{Model.ParticipantBase}/reference/{item.ExperimentTaskId:D}" + (nextTaskId.HasValue ? $"?nextTaskId={nextTaskId.Value:D}" : "");
+        <article class="admin-card reference-card" id="reference-@item.ExperimentTaskId">
+            <div class="action-row"><p class="eyebrow">Крок @(index + 1) · Variant @(item.ConditionCode ?? definition.Name)</p><span class="status-chip @(item.Ready ? "ready" : "stale")">@item.Status</span></div>
+            <h3>@(item.Ready ? "Еталон готовий" : item.Status == "Stale" ? "Еталон застарів - запишіть повторно" : item.ReferenceExecutionId is not null ? "Еталон записано - очікує підтвердження" : "Потрібно записати еталон")</h3>
+            @if(definition.DeliveryMode == 2)
+            {
+                <a class="btn btn-primary" href="@referenceUrl" target="_blank" rel="noopener">@(item.ReferenceExecutionId is null ? "Записати еталон" : "Оновити еталон")</a>
+            }
+            else
+            {
+                <div class="action-row">
+                    <form method="post" asp-page-handler="CreateLink" asp-route-experimentId="@Model.ExperimentId" target="_blank">
+                        <input type="hidden" name="verification" value="true">
+                        <button class="btn btn-primary" type="submit">@(item.ReferenceExecutionId is null ? "Записати еталон" : "Перезаписати еталон")</button>
+                    </form>
+                    @if(item.ReferenceExecutionId is not null && item.ConfirmedAt is null)
+                    {
+                        <form method="post" asp-page-handler="ConfirmReference" asp-route-experimentId="@Model.ExperimentId">
+                            <input type="hidden" name="taskId" value="@item.ExperimentTaskId">
+                            <input type="hidden" name="referenceId" value="@item.ReferenceExecutionId">
+                            <button class="btn btn-primary" type="submit">Підтвердити еталон</button>
+                        </form>
+                    }
+                </div>
+                <p class="field-help">Виконайте пункт і натисніть «Визначити ознаки результату». Виберіть умови, що доводять його правильність потрібний текст, значення поля або стан елемента. Можна вибрати елемент прямо на сторінці та перевірити умови на неправильному стані. Потім підтвердьте умови й запишіть пункт. Для нового протоколу старі еталони потрібно перезаписати.</p>
+            }
+            @if(item.StepStatuses?.Count > 0){<ol class="compact-step-list">@foreach(var step in item.StepStatuses.OrderBy(x=>x.Order)){<li><span>@step.Instruction</span><span class="status-chip @(step.Status == "Ready" ? "ready" : "stale")">@step.Status · @step.ReadyPathCount path</span></li>}</ol>}
+            <dl class="review-grid"><dt>Значущі дії</dt><dd>@(item.ReferenceActionCount?.ToString() ?? "-")</dd><dt>Mouse path</dt><dd>@(item.ReferenceMousePathLength?.ToString("0.####") ?? "-") normalized</dd><dt>Viewport</dt><dd>@item.ViewportWidth × @item.ViewportHeight · DPR @item.DevicePixelRatio</dd><dt>Підтверджено</dt><dd>@(item.ConfirmedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-")</dd></dl>
+            <details><summary>Технічні деталі</summary><p>Протокол @item.ReferenceProtocolVersion · interface @item.InterfaceVersion</p><p>Дії @string.Join(" → ", item.SignificantActionSequence)</p><p>Стани @string.Join(" → ", item.NavigationSequence)</p><p>Raw path @item.RawMousePathLength CSS px · @item.MouseCoordinateSystem</p></details>
+        </article>
+    }
+    </div>
+
+    <section class="pilot-launch"><div><p class="eyebrow">Запуск</p><strong>@(ready ? "Еталон готовий" : "Спочатку запишіть еталон")</strong></div><div class="action-row"><form method="post" asp-page-handler="CreateLink" asp-route-experimentId="@Model.ExperimentId" target="_blank"><input type="hidden" name="verification" value="false"><button class="btn btn-secondary" type="submit" disabled="@(!ready)">Посилання для учасників</button></form><a class="btn btn-quiet" href="/ExperimentDataset?experimentId=@Model.ExperimentId">Результати</a></div></section>
+    </section>
+    </div>
+</div>

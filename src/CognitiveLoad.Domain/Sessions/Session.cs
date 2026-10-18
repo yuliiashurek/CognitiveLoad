@@ -14,7 +14,8 @@ public sealed class Session : Entity, IAggregateRoot
         Guid id,
         Guid experimentAccessLinkId,
         Participant participant,
-        DateTimeOffset startedAt)
+        DateTimeOffset startedAt,
+        bool isVerification)
         : base(id)
     {
         ExperimentAccessLinkId = Guard.Identifier(
@@ -24,6 +25,7 @@ public sealed class Session : Entity, IAggregateRoot
         ParticipantId = participant.Id;
         Status = SessionStatus.InProgress;
         StartedAt = startedAt;
+        IsVerification = isVerification;
     }
 
     public Guid ExperimentAccessLinkId { get; private set; }
@@ -31,6 +33,7 @@ public sealed class Session : Entity, IAggregateRoot
     public Guid ParticipantId { get; private set; }
 
     public Participant Participant { get; private set; } = null!;
+    public bool IsVerification { get; private set; }
 
     public SessionStatus Status { get; private set; }
 
@@ -46,10 +49,11 @@ public sealed class Session : Entity, IAggregateRoot
     public static Session Start(
         Guid experimentAccessLinkId,
         string anonymousCode,
-        DateTimeOffset startedAt)
+        DateTimeOffset startedAt,
+        bool isVerification = false)
     {
         var participant = Participant.Create(anonymousCode, startedAt);
-        return new Session(Guid.NewGuid(), experimentAccessLinkId, participant, startedAt);
+        return new Session(Guid.NewGuid(), experimentAccessLinkId, participant, startedAt, isVerification);
     }
 
     public SessionInterfaceExecution ScheduleInterface(
@@ -97,8 +101,11 @@ public sealed class Session : Entity, IAggregateRoot
             throw new DomainRuleViolationException(
                 "Only one interface can be in progress in a session at a time.");
         }
-
-        GetInterfaceExecution(executionId).Start(startedAt);
+        var execution = GetInterfaceExecution(executionId);
+        if (_interfaceExecutions.Any(item => item.PresentationOrder < execution.PresentationOrder
+            && (item.Status is InterfaceExecutionStatus.Pending or InterfaceExecutionStatus.InProgress)))
+            throw new DomainRuleViolationException("Earlier interface conditions must finish before this one starts.");
+        execution.Start(startedAt);
     }
 
     public void StartTask(Guid interfaceExecutionId, Guid taskExecutionId, DateTimeOffset startedAt)
@@ -107,10 +114,11 @@ public sealed class Session : Entity, IAggregateRoot
         GetInterfaceExecution(interfaceExecutionId).StartTask(taskExecutionId, startedAt);
     }
 
-    public void CompleteTask(Guid interfaceExecutionId, Guid taskExecutionId, DateTimeOffset finishedAt)
+    public void CompleteTask(Guid interfaceExecutionId, Guid taskExecutionId, DateTimeOffset finishedAt,
+        TaskResultValidity? resultValidity = null, string? finalStateJson = null)
     {
         EnsureInProgress();
-        GetInterfaceExecution(interfaceExecutionId).CompleteTask(taskExecutionId, finishedAt);
+        GetInterfaceExecution(interfaceExecutionId).CompleteTask(taskExecutionId, finishedAt, resultValidity, finalStateJson);
     }
 
     public void FailTask(Guid interfaceExecutionId, Guid taskExecutionId, DateTimeOffset finishedAt)

@@ -2,11 +2,19 @@
   "manifest_version": 3,
   "name": "Cognitive Load Telemetry",
   "description": "Session-scoped browser telemetry and privacy-safe rendered DOM feature spike.",
-  "version": "0.4.0",
+  "version": "0.13.1",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "scripting", "alarms"],
-  "host_permissions": ["https://localhost/*"],
-  "optional_host_permissions": ["https://*/*"],
+  "permissions": [
+    "storage",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
   "background": {
     "service_worker": "dist/background.js"
   },
@@ -15,5 +23,17 @@
       "http://localhost/*",
       "https://localhost/*"
     ]
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/*",
+        "https://localhost/*"
+      ],
+      "js": [
+        "dist/discovery.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
 }

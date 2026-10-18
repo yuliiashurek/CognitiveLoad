@@ -13,6 +13,8 @@ internal sealed class ExperimentConfiguration : EntityConfiguration<Experiment>
         builder.ToTable("experiments", table =>
         {
             table.HasCheckConstraint("ck_experiments_status", "status IN (1, 2, 3, 4)");
+            table.HasCheckConstraint("ck_experiments_gaze_policy", "gaze_tracking_policy IN (1, 2, 3)");
+            table.HasCheckConstraint("ck_experiments_assessment_policy", "post_task_assessment_policy IN (1, 2)");
             table.HasCheckConstraint(
                 "ck_experiments_lifecycle",
                 "(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR "
@@ -40,6 +42,16 @@ internal sealed class ExperimentConfiguration : EntityConfiguration<Experiment>
             .HasConversion<short>()
             .HasColumnType("smallint")
             .IsRequired();
+        builder.Property(entity => entity.GazeTrackingPolicy)
+            .HasColumnName("gaze_tracking_policy")
+            .HasConversion<short>()
+            .HasColumnType("smallint")
+            .HasDefaultValue(GazeTrackingPolicy.Disabled)
+            .IsRequired();
+        builder.Property(entity => entity.IsPilot).HasColumnName("is_pilot").HasDefaultValue(false).IsRequired();
+        builder.Property(entity => entity.RequiresPostTaskAssessment).HasColumnName("requires_post_task_assessment").HasDefaultValue(false).IsRequired();
+        builder.Property(entity => entity.PostTaskAssessmentPolicy).HasColumnName("post_task_assessment_policy")
+            .HasConversion<short>().HasDefaultValue(PostTaskAssessmentPolicy.Disabled).IsRequired();
         builder.Property(entity => entity.CreatedAt)
             .HasColumnName("created_at")
             .HasColumnType("timestamp with time zone")

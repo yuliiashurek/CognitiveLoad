@@ -2,7 +2,7 @@ using CognitiveLoad.Application.Common;
 using CognitiveLoad.Domain.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+
 
 namespace CognitiveLoad.Api.Errors;
 
@@ -17,6 +17,7 @@ internal sealed class ApiExceptionHandler(
     {
         var (status, title, detail) = exception switch
         {
+            ArgumentException => (StatusCodes.Status400BadRequest, "Перевірте введені дані", exception.Message),
             CognitiveLoad.Application.Telemetry.TelemetryRequestException telemetry => (telemetry.StatusCode, "Telemetry request rejected", telemetry.Message),
             RequestValidationException => (
                 StatusCodes.Status400BadRequest,
@@ -34,7 +35,7 @@ internal sealed class ApiExceptionHandler(
                 StatusCodes.Status409Conflict,
                 "Domain rule violation",
                 exception.Message),
-            DbUpdateException => (
+            PersistenceConflictException => (
                 StatusCodes.Status409Conflict,
                 "Persistence conflict",
                 "The operation conflicts with the current persisted state."),

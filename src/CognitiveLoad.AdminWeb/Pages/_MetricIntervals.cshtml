@@ -1,0 +1,2 @@
+@model IReadOnlyList<CognitiveLoad.Contracts.MetricIntervalView>
+@if(Model.Count==0){<p>Немає інтервалів.</p>}else{<table class="metrics-table"><thead><tr><th>Start</th><th>End</th><th>Duration</th><th>Type</th><th>Included</th></tr></thead><tbody>@foreach(var x in Model){<tr><td>@x.StartedAt.ToString("HH:mm:ss.fff")</td><td>@x.FinishedAt.ToString("HH:mm:ss.fff")</td><td>@x.DurationMs.ToString("0.##") ms</td><td>@x.Type</td><td>@x.IncludedInMetric</td></tr>}</tbody></table>}

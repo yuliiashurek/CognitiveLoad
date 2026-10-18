@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · CognitiveLoad</title>
+    <link rel="stylesheet" href="~/css/accounts.css" asp-append-version="true" />
+</head>
+<body class="account-auth-shell">
+    <header class="auth-brand"><span class="auth-brand-symbol">CL</span><strong>CognitiveLoad</strong></header>
+    <main>@RenderBody()</main>
+    <footer class="auth-footer">CognitiveLoad · Дослідницьке середовище</footer>
+    <script src="~/js/role-shell.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

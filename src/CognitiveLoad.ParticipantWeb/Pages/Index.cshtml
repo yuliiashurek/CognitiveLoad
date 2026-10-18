@@ -1,10 +1,11 @@
-﻿@page
+@page
 @model IndexModel
-@{
-    ViewData["Title"] = "Home page";
-}
-
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+@{ ViewData["Title"] = "Експерименти"; }
+<section class="participant-dashboard">
+    <h1>Експерименти</h1>
+    <p id="participant-dashboard-message" role="status" aria-live="polite"></p>
+    <section id="participant-invitations" aria-label="Запрошення"></section>
+    <div class="participants-tabs" role="tablist"><button id="experiments-mine" type="button" role="tab" aria-selected="true" aria-controls="participant-experiments">Мої</button><button id="experiments-all" type="button" role="tab" aria-selected="false" aria-controls="participant-experiments">Усі</button></div>
+    <div class="participants-table-scroll"><table class="participants-table"><thead><tr><th>Назва</th><th>Хто запросив</th><th>Пройдено</th><th>Участь</th></tr></thead><tbody id="participant-experiments"></tbody></table></div>
+</section>
+@section Scripts { <script src="~/js/participant-dashboard.js" asp-append-version="true"></script> }

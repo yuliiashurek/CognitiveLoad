@@ -50,7 +50,7 @@ public sealed class SessionFactory : ISessionFactory
                 "The presentation order contains an interface from another experiment.");
         }
 
-        var session = Session.Start(accessLink.Id, anonymousCode, startedAt);
+        var session = Session.Start(accessLink.Id, anonymousCode, startedAt, accessLink.IsVerification);
 
         for (var index = 0; index < interfacePresentationOrder.Count; index++)
         {

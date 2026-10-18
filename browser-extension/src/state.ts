@@ -7,6 +7,14 @@ export const SESSION_STATE_KEY = "activeBrowserTelemetrySession";
 export const MAX_PREVIEW_EVENTS = 200;
 export const MAX_DOM_FEATURE_SNAPSHOTS = 100;
 
+export interface TaskStepProgress {
+    sessionTaskExecutionId: string;
+    currentStepIndex: number;
+    currentPathIndex: number;
+    automaticBaseline?: import("./result-verification").VerificationState;
+    automaticActions?: string[];
+}
+
 export interface ExtensionSessionState {
     connection?: ProducerConnection;
     outbox: Outbox;
@@ -18,17 +26,26 @@ export interface ExtensionSessionState {
     activated: boolean;
     observing: boolean;
     targetTabId?: number;
+    participantTabId?: number;
     currentDocumentInstanceId?: string;
     recentEvents: BrowserEventEnvelope[];
     domFeatureSnapshots: DomFeatureSnapshot[];
     domFeatureSnapshotsDropped: number;
+    taskStepProgress?: TaskStepProgress;
+    completionSignal?: { rule: string; clientTimestamp: string; url: string; completedStepIds?: string[] };
 }
 
 export function createPreparedState(
     context: BrowserSessionContext,
     existing?: ExtensionSessionState): ExtensionSessionState {
     if (existing?.context.sessionInterfaceExecutionId === context.sessionInterfaceExecutionId) {
-        return { ...existing, context };
+        return {
+            ...existing,
+            context,
+            taskStepProgress: existing.context.sessionTaskExecutionId === context.sessionTaskExecutionId
+                ? existing.taskStepProgress
+                : undefined
+        };
     }
 
     return {
@@ -55,6 +72,7 @@ export function appendDomFeatureSnapshot(
         snapshotSequenceNumber: state.nextDomFeatureSnapshotSequence,
         sessionId: state.context.sessionId,
         sessionInterfaceExecutionId: state.context.sessionInterfaceExecutionId,
+        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
         producerStreamId: state.producerStreamId
     };
     return {
@@ -69,6 +87,13 @@ export function appendDomFeatureSnapshot(
 export function normalizeExtensionState(state: ExtensionSessionState): ExtensionSessionState {
     return {
         ...state,
+        outbox: {
+            ...state.outbox,
+            snapshots: state.outbox.snapshots ?? [],
+            snapshotDropped: state.outbox.snapshotDropped ?? 0,
+            highestSnapshotCommitted: state.outbox.highestSnapshotCommitted ?? 0,
+            lastSnapshotBatch: state.outbox.lastSnapshotBatch ?? []
+        },
         nextDomFeatureSnapshotSequence: state.nextDomFeatureSnapshotSequence ?? 1,
         domFeatureSnapshots: state.domFeatureSnapshots ?? [],
         domFeatureSnapshotsDropped: state.domFeatureSnapshotsDropped ?? 0
@@ -84,6 +109,7 @@ export function appendCapturedEvent(
         eventId: crypto.randomUUID(),
         sessionId: state.context.sessionId,
         sessionInterfaceExecutionId: state.context.sessionInterfaceExecutionId,
+        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
         producerStreamId: state.producerStreamId,
         documentInstanceId: captured.documentInstanceId,
         sequenceNumber: state.nextSequenceNumber,

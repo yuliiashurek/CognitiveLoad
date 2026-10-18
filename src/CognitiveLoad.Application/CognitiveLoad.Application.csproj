@@ -1,8 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\CognitiveLoad.Domain\CognitiveLoad.Domain.csproj" />
-    <ProjectReference Include="..\CognitiveLoad.Contracts\CognitiveLoad.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

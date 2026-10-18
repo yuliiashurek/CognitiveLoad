@@ -484,6 +484,8 @@ $RECYCLE.BIN/
 # Node / browser extension
 node_modules/
 browser-extension/dist/
+browser-gaze-core/dist/
+src/CognitiveLoad.ParticipantWeb/wwwroot/js/ort/
 npm-debug.log*
 
 # Local configuration and secrets
@@ -501,3 +503,11 @@ artifacts/tracking-agent/
 artifacts/telemetry-outbox/
 **/artifacts/telemetry-outbox/
 artifacts/telemetry-verification/
+
+# Account keys and local mail contain sensitive data
+.local/
+mail-drop/
+**/mail-drop/
+
+# Local diagnostics and database snapshots
+.artifacts/

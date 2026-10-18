@@ -1,3 +1,5 @@
+> Historical report (2026-09-02). The direct API transport described below was replaced by the web gateway; current routing and configuration are documented in [web-gateway-architecture.md](web-gateway-architecture.md).
+
 # Raw telemetry ingestion checkpoint — 2026-09-02
 
 ## Status

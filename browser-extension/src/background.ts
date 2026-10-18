@@ -1,5 +1,17 @@
 import { hostPermissionPattern } from "./permissions";
-import { acknowledge, BATCH_SIZE, emptyOutbox, enqueue, post, retryDelay, TransportError } from "./outbox";
+import {
+    WEB_GATEWAY_ORIGIN,
+    acknowledge,
+    acknowledgeDomFeatureSnapshots,
+    BATCH_SIZE,
+    emptyOutbox,
+    enqueue,
+    enqueueDomFeatureSnapshot,
+    post,
+    reconcileOutbox,
+    retryDelay,
+    TransportError
+} from "./outbox";
 import {
     EXTENSION_VERSION,
     PROTOCOL_VERSION,
@@ -18,11 +30,13 @@ import {
     SESSION_STATE_KEY
 } from "./state";
 import type { BrowserEventType, CapturedBrowserEvent, ClientTimestamp } from "./telemetry-model";
+import { createDomFeatureFingerprint } from "@cognitive-load/browser-tracking-core";
 import { isCapturedDomFeatureSnapshot } from "./dom-feature-model";
+import { sameOriginActiveSuccessorTabId } from "./tab-navigation";
 
 const allowedParticipantOrigins = new Set([
     "http://localhost:5297",
-    "https://localhost:7016"
+    WEB_GATEWAY_ORIGIN
 ]);
 const dynamicContentScriptId = "cognitive-load-active-target";
 const stateExecutor = new SerializedExecutor();
@@ -33,7 +47,10 @@ setInterval(() => void pump(), 1000);
 void pump();
 const browserEventTypes = new Set<BrowserEventType>([
     "document-start", "document-ready", "document-stop", "page-navigation",
-    "viewport-change", "click", "scroll", "pointer"
+    "viewport-change", "click", "scroll", "pointer", "meaningful-interaction",
+    "state-changed", "error", "focus-lost", "focus-restored", "visibility-changed",
+    "task-started", "task-completed", "task-failed", "technical-delay-start",
+    "technical-delay-end", "technical-failure"
 ]);
 
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
@@ -42,7 +59,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
         return false;
     }
 
-    void handleExternalMessage(message)
+    void handleExternalMessage(message, sender)
         .then(sendResponse)
         .catch(error => sendResponse(errorResponse(error)));
     return true;
@@ -73,6 +90,17 @@ chrome.tabs.onRemoved.addListener(tabId => {
     });
 });
 
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+    void stateExecutor.run(async () => {
+        const state = await readState();
+        if (!state?.activated || state.outbox.stopping || state.outbox.sealed || state.targetTabId === tabId) {
+            return;
+        }
+
+        void chrome.tabs.sendMessage(tabId, { type: "ACTIVATE_CAPTURE" }).catch(() => undefined);
+    });
+});
+
 chrome.permissions.onRemoved.addListener(permissions => {
     if ((permissions.origins?.length ?? 0) === 0) {
         return;
@@ -89,7 +117,7 @@ chrome.permissions.onRemoved.addListener(permissions => {
     });
 });
 
-async function handleExternalMessage(message: unknown): Promise<unknown> {
+async function handleExternalMessage(message: unknown, sender: chrome.runtime.MessageSender): Promise<unknown> {
     const request = parseExternalRequest(message);
     if (!request) {
         return { ok: false, error: "malformed-message" };
@@ -126,16 +154,22 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                     throw new Error("credential-context-mismatch");
                 const adopting = connection.producerStreamId !== state.producerStreamId;
                 if (adopting && (state.outbox.items.length > 0 || state.outbox.highestCommitted > 0
+                    || state.outbox.snapshots.length > 0 || state.outbox.highestSnapshotCommitted > 0
                     || state.recentEvents.length > 0 || state.domFeatureSnapshots.length > 0))
                     throw new Error("cannot-adopt-stream-with-local-events");
                 const highest = request.highestAcceptedSequence ?? 0;
-                const connected = adopting ? {
+                const snapshotHighest = request.highestAcceptedDomSnapshotSequence ?? 0;
+                const connected = {
                     ...state,
                     producerStreamId: connection.producerStreamId,
-                    nextSequenceNumber: highest + 1,
-                    recentEvents: [],
-                    outbox: { ...state.outbox, highestCommitted: highest, lastBatch: [], error: undefined, retryAt: 0 }
-                } : { ...state, outbox: { ...state.outbox, error: undefined, retryAt: 0 } };
+                    nextSequenceNumber: adopting ? highest + 1 : Math.max(state.nextSequenceNumber, highest + 1),
+                    nextDomFeatureSnapshotSequence: adopting
+                        ? snapshotHighest + 1
+                        : Math.max(state.nextDomFeatureSnapshotSequence, snapshotHighest + 1),
+                    recentEvents: adopting ? [] : state.recentEvents,
+                    domFeatureSnapshots: adopting ? [] : state.domFeatureSnapshots,
+                    outbox: reconcileOutbox(state.outbox, highest, snapshotHighest)
+                };
                 await writeState({ ...connected, connection });
                 return { ok: true, connected: true };
             });
@@ -149,13 +183,28 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
             const acknowledgement = await post(state.connection, "browser-batches", { items: state.outbox.lastBatch });
             return { ok: true, acknowledgement };
         }
+        case "REPLAY_LAST_DOM_FEATURE_BATCH": {
+            const state = await readRequiredState();
+            if (!state.connection || !state.outbox.lastSnapshotBatch.length)
+                throw new Error("no-committed-dom-feature-batch");
+            const acknowledgement = await post(
+                state.connection,
+                "dom-feature-batches",
+                { items: state.outbox.lastSnapshotBatch });
+            return { ok: true, acknowledgement };
+        }
         case "PREPARE_SESSION_CONTEXT":
             return stateExecutor.run(async () => {
                 const existing = await readState();
                 if (existing?.context.sessionInterfaceExecutionId === request.context.sessionInterfaceExecutionId) {
                     if (existing.context.sessionId !== request.context.sessionId || existing.context.targetOrigin !== request.context.targetOrigin)
                         throw new Error("execution-context-conflict");
-                    return stateResponse(request.requestId, existing);
+                    const updated = existing.context.sessionTaskExecutionId === request.context.sessionTaskExecutionId
+                        ? existing
+                        : { ...existing, context: request.context, completionSignal: undefined, taskStepProgress: undefined };
+                    const prepared = { ...updated, participantTabId: sender.tab?.id ?? updated.participantTabId };
+                    await writeState(prepared);
+                    return stateResponse(request.requestId, prepared);
                 }
                 if (existing?.connection && !existing.outbox.sealed && existing.context.sessionInterfaceExecutionId !== request.context.sessionInterfaceExecutionId)
                     throw new Error("seal-current-stream-first");
@@ -167,11 +216,22 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                     activated: false,
                     observing: false,
                     targetTabId: undefined,
+                    participantTabId: sender.tab?.id,
                     currentDocumentInstanceId: undefined
                 };
                 await writeState(prepared);
                 return stateResponse(request.requestId, prepared);
             });
+
+        case "UPDATE_GAZE_POINT": {
+            const state = await readRequiredState();
+            if (state.targetTabId === undefined)
+                return { ok: true, visible: false };
+            void chrome.tabs.sendMessage(state.targetTabId, {
+                type: "UPDATE_GAZE_POINT", x: request.x, y: request.y, visible: request.visible
+            }).catch(() => undefined);
+            return { ok: true, visible: request.visible };
+        }
 
         case "OPEN_PERMISSION_UI":
             await readRequiredState();
@@ -183,7 +243,16 @@ async function handleExternalMessage(message: unknown): Promise<unknown> {
                 const state = await readRequiredState();
                 const current = { ...state, permissionGranted: await containsTargetPermission(state) };
                 await writeState(current);
-                return stateResponse(request.requestId, current);
+                const target = current.targetTabId === undefined ? null : await chrome.tabs.get(current.targetTabId).catch(() => null);
+                const targetWindow = target ? await chrome.windows.get(target.windowId).catch(() => null) : null;
+                const participant = current.participantTabId === undefined ? null : await chrome.tabs.get(current.participantTabId).catch(() => null);
+                const viewport = [...current.recentEvents].reverse().find(event =>
+                    typeof event.payload.viewportWidth === "number" && typeof event.payload.viewportHeight === "number")?.payload;
+                return { ...stateResponse(request.requestId, current), targetMeasurement: {
+                    active: !!target?.active && !!targetWindow?.focused && target.windowId === participant?.windowId && !!current.activated && !current.outbox.stopping,
+                    width: viewport?.viewportWidth ?? 0, height: viewport?.viewportHeight ?? 0,
+                    scrollX: viewport?.scrollX ?? 0, scrollY: viewport?.scrollY ?? 0
+                } };
             });
 
         case "ACTIVATE_AND_OPEN":
@@ -287,20 +356,121 @@ async function handleInternalMessage(
         case "CONTENT_ATTACH":
             return stateExecutor.run(async () => {
                 const state = await readRequiredState();
-                if (!isAuthorizedContentSender(state, sender) || !isUuid(message.documentInstanceId)) {
+                const adoptedTabId = sameOriginActiveSuccessorTabId({
+                    activated: state.activated,
+                    stopping: state.outbox.stopping,
+                    sealed: state.outbox.sealed,
+                    targetTabId: state.targetTabId,
+                    targetOrigin: state.context.targetOrigin
+                }, {
+                    id: sender.tab?.id,
+                    openerTabId: sender.tab?.openerTabId,
+                    active: sender.tab?.active,
+                    url: sender.url
+                });
+                if ((!isAuthorizedContentSender(state, sender) && adoptedTabId === null)
+                    || !isUuid(message.documentInstanceId)) {
                     return { ok: false, accepted: false };
                 }
 
+                const attachedState = adoptedTabId === null ? state : { ...state, targetTabId: adoptedTabId };
                 const initialDomFeatureTrigger = state.nextDomFeatureSnapshotSequence === 1
                     ? "execution-start"
                     : "document-ready";
                 await writeState({
-                    ...state,
+                    ...attachedState,
                     observing: true,
                     currentDocumentInstanceId: message.documentInstanceId
                 });
-                return { ok: true, accepted: true, initialDomFeatureTrigger };
+                if (adoptedTabId !== null && state.targetTabId !== undefined)
+                    void chrome.tabs.sendMessage(state.targetTabId, { type: "STOP_CAPTURE" }).catch(() => undefined);
+                return {
+                    ok: true,
+                    accepted: true,
+                    initialDomFeatureTrigger,
+                    trackingMode: state.context.trackingMode,
+                    sessionId: state.context.sessionId,
+                    sessionTaskExecutionId: state.context.sessionTaskExecutionId,
+                    experimentId: state.context.experimentId,
+                    experimentTaskId: state.context.experimentTaskId,
+                    conditionVariant: state.context.conditionVariant,
+                    completionRule: state.context.completionRule
+                    , significantActions: state.context.significantActions
+                    , errorDefinitions: state.context.errorDefinitions
+                    , instructionMode: state.context.instructionMode
+                    , experimentTitle: state.context.experimentTitle
+                    , taskTitle: state.context.taskTitle
+                    , taskInstruction: state.context.taskInstruction
+                    , taskSteps: state.context.taskSteps ?? []
+                    , taskStepProgress: state.taskStepProgress?.sessionTaskExecutionId === state.context.sessionTaskExecutionId
+                        ? state.taskStepProgress
+                        : null
+                };
             });
+        case "UPDATE_TASK_STEP_PROGRESS":
+            return stateExecutor.run(async () => {
+                const state = await readRequiredState();
+                const stepCount = state.context.taskSteps?.length ?? 0;
+                const currentStepIndex = message.currentStepIndex;
+                const currentPathIndex = message.currentPathIndex;
+                if (!isAuthorizedContentSender(state, sender)
+                    || message.sessionTaskExecutionId !== state.context.sessionTaskExecutionId
+                    || typeof currentStepIndex !== "number"
+                    || !Number.isInteger(currentStepIndex)
+                    || currentStepIndex < 0
+                    || currentStepIndex > stepCount
+                    || typeof currentPathIndex !== "number"
+                    || !Number.isInteger(currentPathIndex)
+                    || currentPathIndex < 1) {
+                    return { ok: false, accepted: false };
+                }
+
+                await writeState({
+                    ...state,
+                    taskStepProgress: {
+                        sessionTaskExecutionId: state.context.sessionTaskExecutionId,
+                        currentStepIndex,
+                        currentPathIndex,
+                        // Content sender is scoped to the active execution/tab above. Keep
+                        // bounded evidence across full-document navigations and worker restarts.
+                        ...(message.automaticBaseline && JSON.stringify(message.automaticBaseline).length <= 300000
+                            ? { automaticBaseline: message.automaticBaseline as import("./result-verification").VerificationState } : {}),
+                        ...(Array.isArray(message.automaticActions) && message.automaticActions.length <= 100
+                            && message.automaticActions.every((x: unknown) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x))
+                            ? { automaticActions: message.automaticActions } : {})
+                    }
+                });
+                return { ok: true, accepted: true };
+            });
+        case "COMPLETION_SIGNAL": {
+            const result = await stateExecutor.run(async () => {
+                const state = await readRequiredState();
+                const referenceFinish = message.rule === "ReferenceFinished"
+                    && ["verification", "reference", "researcher"].includes(state.context.trackingMode);
+                if (!(referenceFinish ? isTargetContentSender(state, sender) : isAuthorizedContentSender(state, sender))
+                    || message.sessionTaskExecutionId !== state.context.sessionTaskExecutionId
+                    || typeof message.rule !== "string" || typeof message.url !== "string")
+                    return { ok: false, accepted: false };
+                if (state.completionSignal) return { ok: true, accepted: true };
+                const completionSignal = {
+                    rule: message.rule,
+                    url: message.url.slice(0, 2048),
+                    clientTimestamp: new Date().toISOString(),
+                    completedStepIds: Array.isArray(message.completedStepIds)
+                        ? message.completedStepIds.filter(isUuid).slice(0, 100) : []
+                };
+                await writeState({ ...state, completionSignal });
+                return { ok: true, accepted: true };
+            });
+            // Bring the controller page forward so its completion/flush polling runs
+            // even when the target website was the active tab.
+            if (result.accepted && message.rule === "ReferenceFinished") {
+                const state = await stateExecutor.run(readRequiredState);
+                if (state.participantTabId !== undefined)
+                    await chrome.tabs.update(state.participantTabId, { active: true }).catch(() => undefined);
+            }
+            return result;
+        }
         case "DOM_FEATURE_SNAPSHOT":
             return stateExecutor.run(async () => {
                 const state = await readRequiredState();
@@ -310,7 +480,12 @@ async function handleInternalMessage(
                     || message.snapshot.origin !== state.context.targetOrigin) {
                     return { ok: false, accepted: false };
                 }
+                const fingerprint = await createDomFeatureFingerprint(message.snapshot);
                 const next = appendDomFeatureSnapshot(state, message.snapshot);
+                next.outbox = enqueueDomFeatureSnapshot(
+                    state.outbox,
+                    next.domFeatureSnapshots.at(-1)!,
+                    fingerprint);
                 await writeState(next);
                 return {
                     ok: true,
@@ -377,10 +552,10 @@ function isAllowedParticipant(senderUrl?: string): boolean {
     }
 }
 
-function isAuthorizedContentSender(
+function isTargetContentSender(
     state: ExtensionSessionState,
     sender: chrome.runtime.MessageSender): boolean {
-    if (!state.activated || state.outbox.stopping || state.outbox.sealed || sender.tab?.id !== state.targetTabId || !sender.url) {
+    if (sender.tab?.id !== state.targetTabId || !sender.url) {
         return false;
     }
 
@@ -389,6 +564,11 @@ function isAuthorizedContentSender(
     } catch {
         return false;
     }
+}
+
+function isAuthorizedContentSender(state: ExtensionSessionState, sender: chrome.runtime.MessageSender): boolean {
+    return state.activated && !state.outbox.stopping && !state.outbox.sealed
+        && isTargetContentSender(state, sender);
 }
 
 async function containsTargetPermission(state: ExtensionSessionState): Promise<boolean> {
@@ -417,7 +597,7 @@ async function unregisterDynamicContentScript(): Promise<void> {
     }
 }
 
-function stateResponse(requestId: string, state: ExtensionSessionState): unknown {
+function stateResponse(requestId: string, state: ExtensionSessionState): Record<string, unknown> {
     return {
         ok: true,
         requestId,
@@ -430,12 +610,17 @@ function stateResponse(requestId: string, state: ExtensionSessionState): unknown
         targetOrigin: state.context.targetOrigin,
         targetTabId: state.targetTabId ?? null,
         currentDocumentInstanceId: state.currentDocumentInstanceId ?? null,
+        context: state.context,
+        completionSignal: state.completionSignal ?? null,
         nextSequenceNumber: state.nextSequenceNumber,
         domFeatureSnapshotCount: state.domFeatureSnapshots.length,
         nextDomFeatureSnapshotSequence: state.nextDomFeatureSnapshotSequence,
         domFeatureSnapshotsDropped: state.domFeatureSnapshotsDropped,
         connected: !!state.connection, stopping: state.outbox.stopping, queued: state.outbox.items.length, dropped: state.outbox.dropped, sealed: state.outbox.sealed,
-        highestCommitted: state.outbox.highestCommitted, transportError: state.outbox.error ?? null
+        highestCommitted: state.outbox.highestCommitted, transportError: state.outbox.error ?? null,
+        queuedDomFeatureSnapshots: state.outbox.snapshots.length,
+        highestCommittedDomFeatureSnapshotSequence: state.outbox.highestSnapshotCommitted,
+        droppedDomFeatureSnapshots: state.outbox.snapshotDropped
     };
 }
 
@@ -478,6 +663,7 @@ async function pump(): Promise<void> {
         if (state.directive === "wait") return;
         snapshot = await stateExecutor.run(readRequiredState);
         const batch = snapshot.outbox.items.slice(0, BATCH_SIZE);
+        const snapshotBatch = snapshot.outbox.snapshots.slice(0, BATCH_SIZE);
         if (batch.length) {
             for (const epochId of new Set(batch.map(x => x.clockEpochId)))
                 await post(connection, "epochs", snapshot.outbox.epochs[epochId]);
@@ -489,9 +675,31 @@ async function pump(): Promise<void> {
             });
             if (ack.directive === "stop") await stopCapture();
         }
+        if (snapshotBatch.length) {
+            for (const epochId of new Set(snapshotBatch.map(x => x.clockEpochId)))
+                await post(connection, "epochs", snapshot.outbox.epochs[epochId]);
+            const ack = await post(connection, "dom-feature-batches", { items: snapshotBatch });
+            await stateExecutor.run(async () => {
+                const current = await readRequiredState();
+                if (current.producerStreamId !== connection.producerStreamId) return;
+                await writeState({
+                    ...current,
+                    outbox: acknowledgeDomFeatureSnapshots(
+                        current.outbox,
+                        snapshotBatch,
+                        ack.highestAcceptedSnapshotSequence)
+                });
+            });
+            if (ack.directive === "stop") await stopCapture();
+        }
         const current = await stateExecutor.run(readRequiredState);
-        if (current.outbox.stopping && !current.outbox.items.length) {
-            await post(connection, "seal", { finalSequenceNumber: current.outbox.highestCommitted, isIncomplete: current.outbox.dropped > 0 });
+        if (current.outbox.stopping && !current.outbox.items.length && !current.outbox.snapshots.length) {
+            await post(connection, "seal", {
+                finalSequenceNumber: current.outbox.highestCommitted,
+                isIncomplete: current.outbox.dropped > 0,
+                finalDomSnapshotSequenceNumber: current.outbox.highestSnapshotCommitted,
+                domSnapshotsIncomplete: current.outbox.snapshotDropped > 0
+            });
             await stateExecutor.run(async () => {
                 const latest = await readRequiredState();
                 await writeState({ ...latest, outbox: { ...latest.outbox, sealed: true } });

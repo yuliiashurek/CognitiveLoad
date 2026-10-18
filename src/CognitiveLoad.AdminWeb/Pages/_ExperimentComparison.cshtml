@@ -1,0 +1,42 @@
+@using CognitiveLoad.Contracts
+@model IndexModel
+@{
+    var variants = Model.SelectedExperiment!.Interfaces.OrderBy(v => v.DefaultPresentationOrder).ToArray();
+    var source = Model.SelectedDataset?.Rows ?? [];
+    var eligible = ExperimentComparison.Eligible(source);
+    var paired = ExperimentComparison.CompleteSets(source, variants.Select(v => v.Id).ToArray());
+    var metrics = new (string Name, Func<ExperimentDatasetRow, double?> Value)[] {
+        ("Час виконання, с", r => r.TaskCompletionTime / 1000),
+        ("Зважена частота помилок", r => r.WeightedErrorRate),
+        ("Успішність, %", r => r.TaskSuccess.HasValue ? (r.TaskSuccess.Value ? 100d : 0d) : null),
+        ("Повторні відвідування, %", r => r.RevisitRate * 100),
+        ("Надлишкові дії, %", r => r.InteractionOverhead * 100),
+        ("Неактивність, %", r => r.InactivityRatio * 100),
+        ("Відносний шлях миші, %", r => r.RelativeMousePathLength * 100),
+        ("Час погляду в квадранті, с", r => r.QuadrantGazeDwellDuration / 1000),
+        ("NASA-TLX, бал", r => r.RawNasaTlxScore)
+    };
+}
+<p>Середні значення за варіантами. Еталонні проходження, незавершені завдання та технічні збої не включено. Порожні показники не замінюються нулями; n - кількість вимірювань.</p>
+@foreach (var pairedOnly in new[] { true, false })
+{
+    var rows = pairedOnly ? paired : eligible;
+    <h3>@(pairedOnly ? "Ті самі проходження - усі варіанти завершені" : "Усі доступні результати")</h3>
+    <p>Проходжень @rows.Select(r => r.SessionId).Distinct().Count().</p>
+    <div class="table-scroll"><table class="metrics-table">
+        <thead><tr><th>Показник</th>@foreach(var variant in variants){<th>@variant.Name</th>}</tr></thead>
+        <tbody>
+        @foreach (var metric in metrics)
+        {
+            // For paired comparison require this measurement in every variant of each session.
+            var metricRows = pairedOnly ? rows.Where(r => rows.Where(x => x.SessionId == r.SessionId)
+                .GroupBy(x => x.ExperimentInterfaceId).Count(g => g.Any(x => metric.Value(x) is double v && double.IsFinite(v))) == variants.Length).ToArray() : rows;
+            <tr><th>@metric.Name</th>@foreach(var variant in variants){
+                var value = ExperimentComparison.Mean(metricRows.Where(r => r.ExperimentInterfaceId == variant.Id), metric.Value);
+                <td>@(value.Mean?.ToString("0.###") ?? "-") <small>n=@value.Count</small></td>
+            }</tr>
+        }
+        </tbody>
+    </table></div>
+}
+<p>Різні списки пунктів можуть мати різну складність. Ці таблиці описують результати, але не визначають автоматично «кращий» інтерфейс. Показники з автоматичною оцінкою правильності та обмеженнями якості залишаються у вибірці; їх можна перевірити в деталях проходжень.</p>

@@ -1,0 +1,17 @@
+@page "/reference/{taskId:guid}"
+@model CognitiveLoad.ParticipantWeb.Pages.ReferenceModel
+@using CognitiveLoad.Application.HostedInterfaces
+@{ Layout = null; }
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Еталонне проходження</title><link rel="stylesheet" href="~/css/hosted-runner.css" asp-append-version="true"></head><body>
+<header class="reference-shell"><p>Адміністратор · Підготовка експерименту</p><h1>Еталонне проходження - @(Model.Setup?.HostedTemplateKey == SurveyReferenceProtocol.VariantAKey ? "A" : "B")</h1><p>Виконайте завдання правильним оптимальним шляхом. Камера та оцінювання навантаження не потрібні. Еталон зберігається окремо від результатів учасників.</p><p><strong>@Model.Setup?.TaskTitle</strong></p><p>@Model.Setup?.TaskInstructions</p><small>Reference protocol @Model.Setup?.ReferenceProtocolVersion · interface @Model.Setup?.InterfaceVersion</small></header>
+@if (Model.Error is not null) { <p role="alert">@Model.Error</p> }
+else
+{
+<main id="reference-runner" data-task-id="@Model.TaskId" data-api-base-url="@Model.ApiBaseUrl" data-completion-url="@Model.CompletionUrl">
+  @if (Model.Setup!.HostedTemplateKey == SurveyReferenceProtocol.VariantAKey) { <partial name="HostedTemplates/_SurveyBuilderAV1" /> }
+  else { <partial name="HostedTemplates/_SurveyBuilderBV1" /> }
+</main>
+<aside class="reference-review"><h2>Перевірка еталону</h2><p id="reference-status" role="status">Запис взаємодії активний. Збережіть анкету, щоб перевірити кінцевий стан.</p><button id="record-reference" class="button button-primary" type="button" disabled>Записати еталон</button><button id="confirm-reference" class="button button-secondary" type="button" disabled>Підтвердити еталон</button><a id="reference-next" class="button button-primary" href="@Model.CompletionUrl" hidden>@Model.CompletionLabel</a><pre id="reference-summary"></pre></aside>
+<script src="~/js/reference-runner.js" asp-append-version="true"></script>
+}
+</body></html>

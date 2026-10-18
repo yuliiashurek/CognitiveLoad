@@ -22,7 +22,7 @@ let extractorBundle = "";
 
 async function main() {
     const bundleResult = await build({
-        entryPoints: ["src/dom-features.ts"], bundle: true, write: false, format: "iife",
+        entryPoints: ["../browser-tracking-core/src/dom-features.ts"], bundle: true, write: false, format: "iife",
         globalName: "CognitiveLoadDomFeatureExtractor", platform: "browser", target: "chrome120",
         minify: false, logLevel: "silent"
     });

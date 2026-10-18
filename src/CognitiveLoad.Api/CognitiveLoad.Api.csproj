@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CognitiveLoad.Application\CognitiveLoad.Application.csproj" />
-    <ProjectReference Include="..\CognitiveLoad.Infrastructure\CognitiveLoad.Infrastructure.csproj" />
+    <ProjectReference Include="..\CognitiveLoad.Bootstrapper\CognitiveLoad.Bootstrapper.csproj" />
     <ProjectReference Include="..\CognitiveLoad.Contracts\CognitiveLoad.Contracts.csproj" />
   </ItemGroup>
 

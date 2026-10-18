@@ -1,0 +1,6 @@
+<section id="interface-root" class="survey-builder survey-a" data-variant="A" data-requires-success="true" data-logical-state-id="GeneralSettings">
+  <div class="survey-top"><div><small>Анкети / Нова анкета</small><h2>Створення анкети</h2></div><button type="button" data-survey-save class="button button-primary">Зберегти анкету</button></div>
+  <div class="survey-grid"><section class="survey-card"><h3>Основні налаштування</h3><label>Назва анкети <input data-survey-field="title" type="text"></label><label>Пріоритет <select data-survey-field="priority"><option value="Normal">Звичайний</option><option value="High">Високий</option></select></label><label>Активна протягом (днів) <input data-survey-field="durationDays" type="number" min="1" value="1"></label><label><input data-survey-field="anonymous" type="checkbox"> Анонімні відповіді</label><label>Статус <select data-survey-field="status"><option value="Draft">Чернетка</option><option value="Active">Активна</option></select></label></section>
+  <section class="survey-card"><div class="survey-top"><h3>Питання</h3><button type="button" data-add-question class="button button-secondary">Додати питання</button></div><div data-questions></div></section></div>
+  <p data-survey-message role="status"></p>
+</section>

@@ -1,0 +1,331 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><title>Проходження експерименту — UML</title><style>body{margin:0;font:16px Arial}header{position:sticky;top:0;background:white;padding:12px;border-bottom:1px solid #ccc;z-index:3}button{padding:6px 12px;margin:0 4px}#viewport{height:calc(100vh - 60px);overflow:auto}svg{display:block;height:auto}</style><header><b>Проходження експерименту учасником</b> <button onclick="zoom(.8)">−</button><button onclick="zoom(1.25)">+</button><button onclick="fit()">Умістити ширину</button><span id="scale"></span></header><div id="viewport"><svg xmlns="http://www.w3.org/2000/svg" width="2560" height="4860" viewBox="0 0 2560 4860"><rect width="100%" height="100%" fill="white"/>
+<rect x="960.5078125" y="20" width="638.984375" height="36" fill="white"/><text x="963.5078125" y="52" font-family="Arial" font-size="32" font-weight="700">Проходження експерименту учасником</text>
+<rect x="918.5" y="65" width="723.0" height="24" fill="white"/><text x="921.5" y="85" font-family="Arial" font-size="20" font-weight="400">Оглядовий рівень · звичайна участь · допоміжні операції згруповано · без ref</text>
+<circle cx="145" cy="122" r="12" fill="white" stroke="#222"/>
+<polyline points="145,134 145,168" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="123,146 167,146" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="125,193 145,168 165,193" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="103.0" y="207" width="84.0" height="23" fill="white"/><text x="106.0" y="226" font-family="Arial" font-size="19" font-weight="700">Учасник</text>
+<polyline points="145,235 145,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="315" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="422.0" y="130" width="86.0" height="23" fill="white"/><text x="425.0" y="149" font-family="Arial" font-size="19" font-weight="700">Браузер</text>
+<rect x="353.0" y="162" width="224.0" height="20" fill="white"/><text x="356.0" y="178" font-family="Arial" font-size="16" font-weight="400">Інтерфейс / tracker / extension</text>
+<polyline points="465,205 465,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="635" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="712.0" y="130" width="146.0" height="23" fill="white"/><text x="715.0" y="149" font-family="Arial" font-size="19" font-weight="700">ParticipantWeb</text>
+<rect x="686.0078125" y="162" width="197.984375" height="20" fill="white"/><text x="689.0078125" y="178" font-family="Arial" font-size="16" font-weight="400">Razor Pages / ApiGateway</text>
+<polyline points="785,205 785,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="955" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="1086.0" y="130" width="38.0" height="23" fill="white"/><text x="1089.0" y="149" font-family="Arial" font-size="19" font-weight="700">API</text>
+<rect x="999.5078125" y="162" width="210.984375" height="20" fill="white"/><text x="1002.5078125" y="178" font-family="Arial" font-size="16" font-weight="400">Endpoints / фільтри доступу</text>
+<polyline points="1105,205 1105,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="1275" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="1315.5" y="130" width="219.0" height="23" fill="white"/><text x="1318.5" y="149" font-family="Arial" font-size="19" font-weight="700">Сценарії проходження</text>
+<rect x="1337.0078125" y="162" width="175.984375" height="20" fill="white"/><text x="1340.0078125" y="178" font-family="Arial" font-size="16" font-weight="400">Інтерфейси Application</text>
+<polyline points="1425,205 1425,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="1595" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="1660.5" y="130" width="169.0" height="23" fill="white"/><text x="1663.5" y="149" font-family="Arial" font-size="19" font-weight="700">Реалізації та дані</text>
+<rect x="1627.5" y="162" width="235.0" height="20" fill="white"/><text x="1630.5" y="178" font-family="Arial" font-size="16" font-weight="400">Infrastructure / Repository / UoW</text>
+<polyline points="1745,205 1745,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="1915" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="1963.5" y="130" width="203.0" height="23" fill="white"/><text x="1966.5" y="149" font-family="Arial" font-size="19" font-weight="700">Калькулятор метрик</text>
+<rect x="1960.0" y="162" width="210.0" height="20" fill="white"/><text x="1963.0" y="178" font-family="Arial" font-size="16" font-weight="400">Application: MetricCalculator</text>
+<polyline points="2065,205 2065,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="2235" y="115" width="300" height="90" fill="none" stroke="#555"/>
+<rect x="2328.5" y="130" width="113.0" height="23" fill="white"/><text x="2331.5" y="149" font-family="Arial" font-size="19" font-weight="700">База даних</text>
+<rect x="2338.5" y="162" width="93.0" height="20" fill="white"/><text x="2341.5" y="178" font-family="Arial" font-size="16" font-weight="400">PostgreSQL</text>
+<polyline points="2385,205 2385,4705" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="50" y="855" width="2460" height="3750" fill="none" stroke="#555"/>
+<rect x="50" y="855" width="70" height="30" fill="none" stroke="#555"/>
+<rect x="57" y="858" width="27.0" height="22" fill="white"/><text x="60" y="876" font-family="Arial" font-size="18" font-weight="700">alt</text>
+<rect x="127" y="862" width="157.0" height="21" fill="white"/><text x="130" y="879" font-family="Arial" font-size="17" font-weight="400">[доступ дозволено]</text>
+<rect x="50" y="1210" width="2460" height="2715" fill="none" stroke="#555"/>
+<rect x="50" y="1210" width="70" height="30" fill="none" stroke="#555"/>
+<rect x="57" y="1213" width="44.0" height="22" fill="white"/><text x="60" y="1231" font-family="Arial" font-size="18" font-weight="700">loop</text>
+<rect x="127" y="1217" width="334.0" height="21" fill="white"/><text x="130" y="1234" font-family="Arial" font-size="17" font-weight="400">[для кожного інтерфейсу та його завдань]</text>
+<rect x="370" y="1885" width="2140" height="355" fill="none" stroke="#555"/>
+<rect x="370" y="1885" width="70" height="30" fill="none" stroke="#555"/>
+<rect x="377" y="1888" width="44.0" height="22" fill="white"/><text x="380" y="1906" font-family="Arial" font-size="18" font-weight="700">loop</text>
+<rect x="447" y="1892" width="334.0" height="21" fill="white"/><text x="450" y="1909" font-family="Arial" font-size="17" font-weight="400">[поки триває збір; передавання пакетами]</text>
+<rect x="50" y="3125" width="2460" height="355" fill="none" stroke="#555"/>
+<rect x="50" y="3125" width="70" height="30" fill="none" stroke="#555"/>
+<rect x="57" y="3128" width="34.0" height="22" fill="white"/><text x="60" y="3146" font-family="Arial" font-size="18" font-weight="700">opt</text>
+<rect x="127" y="3132" width="409.0" height="21" fill="white"/><text x="130" y="3149" font-family="Arial" font-size="17" font-weight="400">[обов’язкова самооцінка після Completed-завдання]</text>
+<rect x="1650" y="2805" width="860" height="235" fill="none" stroke="#555"/>
+<rect x="1650" y="2805" width="70" height="30" fill="none" stroke="#555"/>
+<rect x="1657" y="2808" width="34.0" height="22" fill="white"/><text x="1660" y="2826" font-family="Arial" font-size="18" font-weight="700">opt</text>
+<rect x="1727" y="2812" width="374.0" height="21" fill="white"/><text x="1730" y="2829" font-family="Arial" font-size="17" font-weight="400">[потоки Sealed / Revoked; розрахунок потрібен]</text>
+<rect x="370" y="1685" width="2140" height="115" fill="none" stroke="#555"/>
+<rect x="370" y="1685" width="70" height="30" fill="none" stroke="#555"/>
+<rect x="377" y="1688" width="34.0" height="22" fill="white"/><text x="380" y="1706" font-family="Arial" font-size="18" font-weight="700">opt</text>
+<rect x="447" y="1692" width="199.0" height="21" fill="white"/><text x="450" y="1709" font-family="Arial" font-size="17" font-weight="400">[gaze tracking увімкнено]</text>
+<polyline points="145,304 465,304" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="183.0" y="261" width="244.0" height="21" fill="white"/><text x="186.0" y="278" font-family="Arial" font-size="17" font-weight="400">Відкрити посилання та почати</text>
+<rect x="252.0" y="283" width="106.0" height="21" fill="white"/><text x="255.0" y="300" font-family="Arial" font-size="17" font-weight="400">експеримент</text>
+<polyline points="454,299 465,304 454,309" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="460" y="295" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="465,364 785,364" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="499.5" y="321" width="251.0" height="21" fill="white"/><text x="502.5" y="338" font-family="Arial" font-size="17" font-weight="400">Відкрити сторінку проходження</text>
+<polyline points="774,359 785,364 774,369" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="355" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,424 465,424" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="511.0" y="381" width="228.0" height="21" fill="white"/><text x="514.0" y="398" font-family="Arial" font-size="17" font-weight="400">HTML / JavaScript та адреса</text>
+<rect x="581.0" y="403" width="88.0" height="21" fill="white"/><text x="584.0" y="420" font-family="Arial" font-size="17" font-weight="400">вебшлюзу</text>
+<polyline points="476,419 465,424 476,429" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="465,484 785,484" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="480.5" y="441" width="289.0" height="21" fill="white"/><text x="483.5" y="458" font-family="Arial" font-size="17" font-weight="400">Перевірити доступ і створити сесію</text>
+<polyline points="774,479 785,484 774,489" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="475" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,544 1105,544" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="810.0" y="501" width="270.0" height="21" fill="white"/><text x="813.0" y="518" font-family="Arial" font-size="17" font-weight="400">HTTPS: перевірка доступу / старт</text>
+<rect x="924.0" y="523" width="42.0" height="21" fill="white"/><text x="927.0" y="540" font-family="Arial" font-size="17" font-weight="400">сесії</text>
+<polyline points="1094,539 1105,544 1094,549" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="535" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,604 1425,604" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1123.0" y="561" width="284.0" height="21" fill="white"/><text x="1126.0" y="578" font-family="Arial" font-size="17" font-weight="400">Виклик через інтерфейси сценаріїв</text>
+<polyline points="1414,599 1425,604 1414,609" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1420" y="595" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1425,664 1745,664" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1432.0" y="621" width="306.0" height="21" fill="white"/><text x="1435.0" y="638" font-family="Arial" font-size="17" font-weight="400">Знайти посилання, експеримент і дані</text>
+<rect x="1558.0" y="643" width="54.0" height="21" fill="white"/><text x="1561.0" y="660" font-family="Arial" font-size="17" font-weight="400">участі</text>
+<polyline points="1734,659 1745,664 1734,669" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="655" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,724 2385,724" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2001.5" y="681" width="127.0" height="21" fill="white"/><text x="2004.5" y="698" font-family="Arial" font-size="17" font-weight="400">Прочитати дані</text>
+<polyline points="2374,719 2385,724 2374,729" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="715" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="2385,784 1745,784" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="2045.0" y="741" width="40.0" height="21" fill="white"/><text x="2048.0" y="758" font-family="Arial" font-size="17" font-weight="400">Дані</text>
+<polyline points="1756,779 1745,784 1756,789" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1425,834 1515,834 1515,859 1425,859" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1532" y="803" width="348.0" height="21" fill="white"/><text x="1535" y="820" font-family="Arial" font-size="17" font-weight="400">Перевірити посилання, профіль, аудиторію</text>
+<rect x="1532" y="825" width="407.0" height="21" fill="white"/><text x="1535" y="842" font-family="Arial" font-size="17" font-weight="400">та дозвіл повторної участі через відповідні сервіси</text>
+<polyline points="1436,854 1425,859 1436,864" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1425,949 1515,949 1515,974 1425,974" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1532" y="918" width="456.0" height="21" fill="white"/><text x="1535" y="935" font-family="Arial" font-size="17" font-weight="400">Перевірити готовність еталону; визначити порядок умов;</text>
+<rect x="1532" y="940" width="367.0" height="21" fill="white"/><text x="1535" y="957" font-family="Arial" font-size="17" font-weight="400">створити сесію та план за правилами Domain</text>
+<polyline points="1436,969 1425,974 1436,979" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1425,1019 1745,1019" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1449.0" y="976" width="272.0" height="21" fill="white"/><text x="1452.0" y="993" font-family="Arial" font-size="17" font-weight="400">Зберегти сесію та видати session</text>
+<rect x="1545.5" y="998" width="79.0" height="21" fill="white"/><text x="1548.5" y="1015" font-family="Arial" font-size="17" font-weight="400">credential</text>
+<polyline points="1734,1014 1745,1019 1734,1024" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="1010" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,1079 2385,1079" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1898.0" y="1036" width="334.0" height="21" fill="white"/><text x="1901.0" y="1053" font-family="Arial" font-size="17" font-weight="400">Записати сесію, проходження й credential</text>
+<polyline points="2374,1074 2385,1079 2374,1084" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="1070" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="2385,1139 1745,1139" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="2019.5" y="1096" width="91.0" height="21" fill="white"/><text x="2022.5" y="1113" font-family="Arial" font-size="17" font-weight="400">Збережено</text>
+<polyline points="1756,1134 1745,1139 1756,1144" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="785,1199 465,1199" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="473.5" y="1156" width="303.0" height="21" fill="white"/><text x="476.5" y="1173" font-family="Arial" font-size="17" font-weight="400">Показати план і доступний інтерфейс</text>
+<polyline points="476,1194 465,1199 476,1204" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="145,1314 465,1314" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="235.0" y="1271" width="140.0" height="21" fill="white"/><text x="238.0" y="1288" font-family="Arial" font-size="17" font-weight="400">Почати завдання</text>
+<polyline points="454,1309 465,1314 454,1319" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="460" y="1305" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="465,1374 785,1374" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="499.5" y="1331" width="251.0" height="21" fill="white"/><text x="502.5" y="1348" font-family="Arial" font-size="17" font-weight="400">Початок інтерфейсу / завдання</text>
+<polyline points="774,1369 785,1374 774,1379" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="1365" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,1434 1105,1434" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="797.5" y="1391" width="295.0" height="21" fill="white"/><text x="800.5" y="1408" font-family="Arial" font-size="17" font-weight="400">Передати запити з session credential</text>
+<polyline points="1094,1429 1105,1434 1094,1439" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="1425" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,1494 1425,1494" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1180.0" y="1451" width="170.0" height="21" fill="white"/><text x="1183.0" y="1468" font-family="Arial" font-size="17" font-weight="400">Почати проходження</text>
+<polyline points="1414,1489 1425,1494 1414,1499" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1420" y="1485" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1425,1554 1745,1554" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1441.0" y="1511" width="288.0" height="21" fill="white"/><text x="1444.0" y="1528" font-family="Arial" font-size="17" font-weight="400">Перевірити стан (Domain), зберегти</text>
+<rect x="1552.0" y="1533" width="66.0" height="21" fill="white"/><text x="1555.0" y="1550" font-family="Arial" font-size="17" font-weight="400">початок</text>
+<polyline points="1734,1549 1745,1554 1734,1559" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="1545" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,1614 2385,1614" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1932.5" y="1571" width="265.0" height="21" fill="white"/><text x="1935.5" y="1588" font-family="Arial" font-size="17" font-weight="400">Зберегти час і стан проходження</text>
+<polyline points="2374,1609 2385,1614 2374,1619" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="1605" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,1674 465,1674" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="482.0" y="1631" width="286.0" height="21" fill="white"/><text x="485.0" y="1648" font-family="Arial" font-size="17" font-weight="400">Дозволити виконання та збір даних</text>
+<polyline points="476,1669 465,1674 476,1679" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="465,1779 555,1779 555,1804 465,1804" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="572" y="1748" width="237.0" height="21" fill="white"/><text x="575" y="1765" font-family="Arial" font-size="17" font-weight="400">Калібрування та збір погляду</text>
+<rect x="572" y="1770" width="303.0" height="21" fill="white"/><text x="575" y="1787" font-family="Arial" font-size="17" font-weight="400">у браузері або через локальний агент</text>
+<polyline points="476,1799 465,1804 476,1809" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="145,1874 465,1874" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="161.0" y="1831" width="288.0" height="21" fill="white"/><text x="164.0" y="1848" font-family="Arial" font-size="17" font-weight="400">Виконувати завдання в інтерфейсі /</text>
+<rect x="227.5" y="1853" width="155.0" height="21" fill="white"/><text x="230.5" y="1870" font-family="Arial" font-size="17" font-weight="400">на цільовому сайті</text>
+<polyline points="454,1869 465,1874 454,1879" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="460" y="1865" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="465,1989 785,1989" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="482.5" y="1946" width="285.0" height="21" fill="white"/><text x="485.5" y="1963" font-family="Arial" font-size="17" font-weight="400">Пакет подій / DOM snapshots / gaze</text>
+<rect x="590.5" y="1968" width="69.0" height="21" fill="white"/><text x="593.5" y="1985" font-family="Arial" font-size="17" font-weight="400">samples</text>
+<polyline points="774,1984 785,1989 774,1994" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="1980" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,2049 1105,2049" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="799.5" y="2006" width="291.0" height="21" fill="white"/><text x="802.5" y="2023" font-family="Arial" font-size="17" font-weight="400">Передати пакет з producer credential</text>
+<polyline points="1094,2044 1105,2049 1094,2054" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="2040" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,2109 1745,2109" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1206.0078125" y="2066" width="437.984375" height="21" fill="white"/><text x="1209.0078125" y="2083" font-family="Arial" font-size="17" font-weight="400">Через ITelemetryService: перевірити та прийняти пакет</text>
+<polyline points="1734,2104 1745,2109 1734,2114" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="2100" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,2169 2385,2169" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1884.0078125" y="2126" width="361.984375" height="21" fill="white"/><text x="1887.0078125" y="2143" font-family="Arial" font-size="17" font-weight="400">Зберегти нові записи; не дублювати повтори</text>
+<polyline points="2374,2164 2385,2169 2374,2174" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="2160" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,2229 465,2229" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="482.5" y="2186" width="285.0" height="21" fill="white"/><text x="485.5" y="2203" font-family="Arial" font-size="17" font-weight="400">Підтвердження; повторити при збої</text>
+<rect x="586.5" y="2208" width="77.0" height="21" fill="white"/><text x="589.5" y="2225" font-family="Arial" font-size="17" font-weight="400">доставки</text>
+<polyline points="476,2224 465,2229 476,2234" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="145,2314 465,2314" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="181.0" y="2271" width="248.0" height="21" fill="white"/><text x="184.0" y="2288" font-family="Arial" font-size="17" font-weight="400">Завершити завдання / поточну</text>
+<rect x="213.5" y="2293" width="183.0" height="21" fill="white"/><text x="216.5" y="2310" font-family="Arial" font-size="17" font-weight="400">частину експерименту</text>
+<polyline points="454,2309 465,2314 454,2319" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="460" y="2305" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="465,2374 785,2374" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="475.5" y="2331" width="299.0" height="21" fill="white"/><text x="478.5" y="2348" font-family="Arial" font-size="17" font-weight="400">Фінальний стан; залишок телеметрії;</text>
+<rect x="550.0" y="2353" width="150.0" height="21" fill="white"/><text x="553.0" y="2370" font-family="Arial" font-size="17" font-weight="400">завершення збору</text>
+<polyline points="774,2369 785,2374 774,2379" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="2365" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,2434 1105,2434" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="793.0" y="2391" width="304.0" height="21" fill="white"/><text x="796.0" y="2408" font-family="Arial" font-size="17" font-weight="400">Передати lifecycle-запити та закриття</text>
+<rect x="914.5" y="2413" width="61.0" height="21" fill="white"/><text x="917.5" y="2430" font-family="Arial" font-size="17" font-weight="400">потоків</text>
+<polyline points="1094,2429 1105,2434 1094,2439" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="2425" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,2494 1745,2494" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1230.0078125" y="2451" width="389.984375" height="21" fill="white"/><text x="1233.0078125" y="2468" font-family="Arial" font-size="17" font-weight="400">ITelemetryService: перевірити watermarks та seal</text>
+<polyline points="1734,2489 1745,2494 1734,2499" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="2485" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,2554 2385,2554" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1947.0" y="2511" width="236.0" height="21" fill="white"/><text x="1950.0" y="2528" font-family="Arial" font-size="17" font-weight="400">Зберегти завершення потоків</text>
+<polyline points="2374,2549 2385,2554 2374,2559" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="2545" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,2614 1425,2614" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1179.5" y="2571" width="171.0" height="21" fill="white"/><text x="1182.5" y="2588" font-family="Arial" font-size="17" font-weight="400">Завершити завдання</text>
+<polyline points="1414,2609 1425,2614 1414,2619" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1420" y="2605" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1425,2664 1515,2664 1515,2689 1425,2689" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1532" y="2633" width="450.984375" height="21" fill="white"/><text x="1535" y="2650" font-family="Arial" font-size="17" font-weight="400">Перевірити результат і допустимість переходу (Domain)</text>
+<polyline points="1436,2684 1425,2689 1436,2694" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1425,2734 1745,2734" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1459.5078125" y="2691" width="250.984375" height="21" fill="white"/><text x="1462.5078125" y="2708" font-family="Arial" font-size="17" font-weight="400">Зберегти результат; викликати</text>
+<rect x="1509.0078125" y="2713" width="151.984375" height="21" fill="white"/><text x="1512.0078125" y="2730" font-family="Arial" font-size="17" font-weight="400">ITaskMetricService</text>
+<polyline points="1734,2729 1745,2734 1734,2739" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="2725" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,2794 2385,2794" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1893.5" y="2751" width="343.0" height="21" fill="white"/><text x="1896.5" y="2768" font-family="Arial" font-size="17" font-weight="400">Прочитати телеметрію, контекст та еталон</text>
+<polyline points="2374,2789 2385,2794 2374,2799" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="2785" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,2909 2065,2909" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1763.5" y="2866" width="283.0" height="21" fill="white"/><text x="1766.5" y="2883" font-family="Arial" font-size="17" font-weight="400">Обчислити метрики за протоколом</text>
+<polyline points="2054,2904 2065,2909 2054,2914" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2060" y="2900" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="2065,2969 1745,2969" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="1803.5" y="2926" width="203.0" height="21" fill="white"/><text x="1806.5" y="2943" font-family="Arial" font-size="17" font-weight="400">Метрики та ознаки якості</text>
+<polyline points="1756,2964 1745,2969 1756,2974" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1745,3029 2385,3029" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1943.0" y="2986" width="244.0" height="21" fill="white"/><text x="1946.0" y="3003" font-family="Arial" font-size="17" font-weight="400">Зберегти метрики й інтервали</text>
+<polyline points="2374,3024 2385,3029 2374,3034" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="3020" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,3114 465,3114" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="524.0" y="3071" width="202.0" height="21" fill="white"/><text x="527.0" y="3088" font-family="Arial" font-size="17" font-weight="400">Показати наступний крок</text>
+<polyline points="476,3109 465,3114 476,3119" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="145,3229 465,3229" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="194.5" y="3186" width="221.0" height="21" fill="white"/><text x="197.5" y="3203" font-family="Arial" font-size="17" font-weight="400">Заповнити шість шкал Raw</text>
+<rect x="261.5" y="3208" width="87.0" height="21" fill="white"/><text x="264.5" y="3225" font-family="Arial" font-size="17" font-weight="400">NASA-TLX</text>
+<polyline points="454,3224 465,3229 454,3234" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="460" y="3220" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="465,3289 785,3289" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="506.0" y="3246" width="238.0" height="21" fill="white"/><text x="509.0" y="3263" font-family="Arial" font-size="17" font-weight="400">Надіслати форму самооцінки</text>
+<polyline points="774,3284 785,3289 774,3294" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="3280" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,3349 1105,3349" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="820.0" y="3306" width="250.0" height="21" fill="white"/><text x="823.0" y="3323" font-family="Arial" font-size="17" font-weight="400">Передати відповіді з серверної</text>
+<rect x="910.0" y="3328" width="70.0" height="21" fill="white"/><text x="913.0" y="3345" font-family="Arial" font-size="17" font-weight="400">частини</text>
+<polyline points="1094,3344 1105,3349 1094,3354" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="3340" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,3409 1745,3409" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1199.0078125" y="3366" width="451.984375" height="21" fill="white"/><text x="1202.0078125" y="3383" font-family="Arial" font-size="17" font-weight="400">Через IPostTaskAssessmentService: перевірити відповіді</text>
+<polyline points="1734,3404 1745,3409 1734,3414" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="3400" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,3469 2385,3469" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1930.0" y="3426" width="270.0" height="21" fill="white"/><text x="1933.0" y="3443" font-family="Arial" font-size="17" font-weight="400">Зберегти самооцінку та raw score</text>
+<polyline points="2374,3464 2385,3469 2374,3474" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="3460" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="465,3554 785,3554" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="535.0" y="3511" width="180.0" height="21" fill="white"/><text x="538.0" y="3528" font-family="Arial" font-size="17" font-weight="400">Завершити інтерфейс</text>
+<rect x="519.5" y="3533" width="211.0" height="21" fill="white"/><text x="522.5" y="3550" font-family="Arial" font-size="17" font-weight="400">(або серверний крок після</text>
+<rect x="575.0" y="3555" width="100.0" height="21" fill="white"/><text x="578.0" y="3572" font-family="Arial" font-size="17" font-weight="400">самооцінки)</text>
+<polyline points="774,3549 785,3554 774,3559" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="3545" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,3614 1105,3614" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="807.0" y="3571" width="276.0" height="21" fill="white"/><text x="810.0" y="3588" font-family="Arial" font-size="17" font-weight="400">Передати завершення інтерфейсу</text>
+<polyline points="1094,3609 1105,3614 1094,3619" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="3605" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,3674 1425,3674" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1164.0" y="3631" width="202.0" height="21" fill="white"/><text x="1167.0" y="3648" font-family="Arial" font-size="17" font-weight="400">CompleteInterfaceAsync()</text>
+<polyline points="1414,3669 1425,3674 1414,3679" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1420" y="3665" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1425,3724 1515,3724 1515,3749 1425,3749" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1532" y="3693" width="392.0" height="21" fill="white"/><text x="1535" y="3710" font-family="Arial" font-size="17" font-weight="400">Перевірити самооцінки та стан завдань (Domain)</text>
+<polyline points="1436,3744 1425,3749 1436,3754" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1425,3794 1745,3794" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1462.0" y="3751" width="246.0" height="21" fill="white"/><text x="1465.0" y="3768" font-family="Arial" font-size="17" font-weight="400">Зберегти завершення; оцінити</text>
+<rect x="1511.5" y="3773" width="147.0" height="21" fill="white"/><text x="1514.5" y="3790" font-family="Arial" font-size="17" font-weight="400">відносно еталону;</text>
+<rect x="1458.0" y="3795" width="254.0" height="21" fill="white"/><text x="1461.0" y="3812" font-family="Arial" font-size="17" font-weight="400">повторно викликати розрахунок</text>
+<rect x="1509.0" y="3817" width="152.0" height="21" fill="white"/><text x="1512.0" y="3834" font-family="Arial" font-size="17" font-weight="400">метрик за потреби</text>
+<polyline points="1734,3789 1745,3794 1734,3799" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="3785" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,3854 2385,3854" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1933.5078125" y="3811" width="262.984375" height="21" fill="white"/><text x="1936.5078125" y="3828" font-family="Arial" font-size="17" font-weight="400">Прочитати / оновити результати</text>
+<polyline points="2374,3849 2385,3854 2374,3859" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="3845" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,3914 465,3914" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="520.0" y="3871" width="210.0" height="21" fill="white"/><text x="523.0" y="3888" font-family="Arial" font-size="17" font-weight="400">Наступний інтерфейс або</text>
+<rect x="575.0" y="3893" width="100.0" height="21" fill="white"/><text x="578.0" y="3910" font-family="Arial" font-size="17" font-weight="400">завершення</text>
+<polyline points="476,3909 465,3914 476,3919" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="465,3999 785,3999" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="553.5" y="3956" width="143.0" height="21" fill="white"/><text x="556.5" y="3973" font-family="Arial" font-size="17" font-weight="400">Завершити сесію</text>
+<rect x="519.5" y="3978" width="211.0" height="21" fill="white"/><text x="522.5" y="3995" font-family="Arial" font-size="17" font-weight="400">(або серверний крок після</text>
+<rect x="575.0" y="4000" width="100.0" height="21" fill="white"/><text x="578.0" y="4017" font-family="Arial" font-size="17" font-weight="400">самооцінки)</text>
+<polyline points="774,3994 785,3999 774,4004" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="780" y="3990" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,4059 1105,4059" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="834.0" y="4016" width="222.0" height="21" fill="white"/><text x="837.0" y="4033" font-family="Arial" font-size="17" font-weight="400">Передати завершення сесії</text>
+<polyline points="1094,4054 1105,4059 1094,4064" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1100" y="4050" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1105,4119 1425,4119" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1167.0" y="4076" width="196.0" height="21" fill="white"/><text x="1170.0" y="4093" font-family="Arial" font-size="17" font-weight="400">CompleteSessionAsync()</text>
+<polyline points="1414,4114 1425,4119 1414,4124" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1420" y="4110" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1425,4169 1515,4169 1515,4194 1425,4194" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1532" y="4138" width="395.0" height="21" fill="white"/><text x="1535" y="4155" font-family="Arial" font-size="17" font-weight="400">Перевірити завершення інтерфейсів і самооцінки</text>
+<polyline points="1436,4189 1425,4194 1436,4199" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="1425,4239 1745,4239" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1466.5" y="4196" width="237.0" height="21" fill="white"/><text x="1469.5" y="4213" font-family="Arial" font-size="17" font-weight="400">Зберегти Session зі статусом</text>
+<rect x="1542.0" y="4218" width="86.0" height="21" fill="white"/><text x="1545.0" y="4235" font-family="Arial" font-size="17" font-weight="400">Completed</text>
+<polyline points="1734,4234 1745,4239 1734,4244" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1740" y="4230" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="1745,4299 2385,4299" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="1987.5" y="4256" width="155.0" height="21" fill="white"/><text x="1990.5" y="4273" font-family="Arial" font-size="17" font-weight="400">Оновити стан сесії</text>
+<polyline points="2374,4294 2385,4299 2374,4304" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="2380" y="4290" width="10" height="28" fill="none" stroke="#555"/>
+<polyline points="785,4359 465,4359" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="495.0" y="4316" width="260.0" height="21" fill="white"/><text x="498.0" y="4333" font-family="Arial" font-size="17" font-weight="400">Повернути до сторінки учасника</text>
+<polyline points="476,4354 465,4359 476,4364" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="465,4419 145,4419" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="204.5" y="4376" width="201.0" height="21" fill="white"/><text x="207.5" y="4393" font-family="Arial" font-size="17" font-weight="400">Проходження завершено</text>
+<polyline points="156,4414 145,4419 156,4424" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="50,4430 2510,4430" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="62" y="4438" width="193.0" height="22" fill="white"/><text x="65" y="4456" font-family="Arial" font-size="18" font-weight="400">[доступ не дозволено]</text>
+<polyline points="785,4534 465,4534" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="551.0" y="4491" width="148.0" height="21" fill="white"/><text x="554.0" y="4508" font-family="Arial" font-size="17" font-weight="400">Показати причину</text>
+<polyline points="476,4529 465,4534 476,4539" fill="none" stroke="#222" stroke-width="1.5"/>
+<polyline points="465,4594 145,4594" fill="none" stroke="#222" stroke-width="1.5" stroke-dasharray="6 6"/>
+<rect x="202.0" y="4551" width="206.0" height="21" fill="white"/><text x="205.0" y="4568" font-family="Arial" font-size="17" font-weight="400">Проходження недоступне</text>
+<polyline points="156,4589 145,4594 156,4599" fill="none" stroke="#222" stroke-width="1.5"/>
+<rect x="718.015625" y="4735" width="1123.96875" height="24" fill="white"/><text x="721.015625" y="4755" font-family="Arial" font-size="20" font-weight="400">loop — повторення; opt — умовний крок; alt — альтернативні результати. Lifelines представляють логічні групи сервісів.</text>
+<rect x="721.015625" y="4773" width="1117.96875" height="23" fill="white"/><text x="724.015625" y="4792" font-family="Arial" font-size="19" font-weight="400">Пов’язані HTTP-виклики та внутрішні операції згруповано. API викликає інтерфейси Application; реалізації — у Infrastructure.</text>
+<rect x="702.5078125" y="4811" width="1154.984375" height="23" fill="white"/><text x="705.5078125" y="4830" font-family="Arial" font-size="19" font-weight="400">Hosted: seal перед завершенням завдання; External: seal при завершенні збору інтерфейсу. Метрики очікують закритих потоків.</text>
+</svg></div><script>let factor=1;const graphic=document.querySelector('svg');function apply(){graphic.style.width=(2560*factor)+'px';document.getElementById('scale').textContent=Math.round(factor*100)+'%'}function zoom(k){factor=Math.max(.1,Math.min(3,factor*k));apply()}function fit(){factor=(innerWidth-30)/2560;apply()}fit()</script></html>

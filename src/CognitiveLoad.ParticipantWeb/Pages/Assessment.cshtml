@@ -1,0 +1,52 @@
+@page "/assessment/{taskExecutionId:guid}"
+@model CognitiveLoad.ParticipantWeb.Pages.AssessmentModel
+@{ ViewData["Title"] = "Оцінка після завдання"; }
+<section class="flow-card journey-card">
+    <div class="step-label">Після завдання</div>
+    <h1>Оцініть виконане завдання</h1>
+    <p>@Model.TaskTitle</p>
+    <p>Оберіть число від 0 до 100 для кожної шкали. Це ваша суб’єктивна оцінка; правильних відповідей немає. Вона не є автоматичною метрикою.</p>
+    <p><strong>0</strong> = низька вимога/зусилля/розчарування; <strong>100</strong> = висока. Для результативності окремо <strong>0</strong> = дуже добре, <strong>100</strong> = дуже погано. Значення не перевертаються під час розрахунку.</p>
+    @if (Model.Error is not null) { <div class="notice notice-error">@Model.Error</div> }
+    <form method="post" class="assessment-form">
+        <input type="hidden" asp-for="TaskExecutionId" />
+        <div asp-validation-summary="All" class="notice notice-error"></div>
+        <article class="assessment-item">
+            <label asp-for="Answers.MentalDemand">Розумове навантаження - Mental Demand</label>
+            <p>Скільки потрібно було думати, концентруватися, запам’ятовувати й приймати рішення.</p>
+            <p class="assessment-scale"><span><strong>10</strong> - усе було очевидно</span><span><strong>50</strong> - потрібна була увага</span><span><strong>90</strong> - було складно вирішити</span></p>
+            <input asp-for="Answers.MentalDemand" type="number" min="0" max="100" required />
+        </article>
+        <article class="assessment-item">
+            <label asp-for="Answers.PhysicalDemand">Фізичне навантаження - Physical Demand</label>
+            <p>Скільки фізичних зусиль потребували рухи мишкою, натискання або введення.</p>
+            <p class="assessment-scale"><span><strong>10</strong> - майже без зусиль</span><span><strong>50</strong> - помітні зусилля</span><span><strong>90</strong> - дуже виснажливо</span></p>
+            <input asp-for="Answers.PhysicalDemand" type="number" min="0" max="100" required />
+        </article>
+        <article class="assessment-item">
+            <label asp-for="Answers.TemporalDemand">Часовий тиск - Temporal Demand</label>
+            <p>Наскільки поспішно або напружено ви працювали через темп чи нестачу часу.</p>
+            <p class="assessment-scale"><span><strong>10</strong> - часу достатньо</span><span><strong>50</strong> - інколи поспішала</span><span><strong>90</strong> - постійний поспіх</span></p>
+            <input asp-for="Answers.TemporalDemand" type="number" min="0" max="100" required />
+        </article>
+        <article class="assessment-item">
+            <label asp-for="Answers.Performance">Результативність - Performance</label>
+            <p>Наскільки успішно, на вашу думку, ви виконали завдання. Тут менше значення означає кращий результат.</p>
+            <p class="assessment-scale"><span><strong>10</strong> - дуже добре</span><span><strong>50</strong> - частково вдало</span><span><strong>90</strong> - дуже погано</span></p>
+            <input asp-for="Answers.Performance" type="number" min="0" max="100" required />
+        </article>
+        <article class="assessment-item">
+            <label asp-for="Answers.Effort">Зусилля - Effort</label>
+            <p>Скільки загальних розумових і фізичних зусиль ви доклали для результату.</p>
+            <p class="assessment-scale"><span><strong>10</strong> - легко</span><span><strong>50</strong> - відчутні зусилля</span><span><strong>90</strong> - максимум зусиль</span></p>
+            <input asp-for="Answers.Effort" type="number" min="0" max="100" required />
+        </article>
+        <article class="assessment-item">
+            <label asp-for="Answers.Frustration">Розчарування - Frustration</label>
+            <p>Наскільки ви відчували невпевненість, роздратування, стрес або збентеження.</p>
+            <p class="assessment-scale"><span><strong>10</strong> - спокійно</span><span><strong>50</strong> - трохи напружено</span><span><strong>90</strong> - дуже роздратовано</span></p>
+            <input asp-for="Answers.Frustration" type="number" min="0" max="100" required />
+        </article>
+        <button class="button button-primary" type="submit">Зберегти оцінку й продовжити</button>
+    </form>
+</section>

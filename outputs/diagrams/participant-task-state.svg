@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1120" viewBox="0 0 1100 1120">
+<defs><marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8" fill="black"/></marker></defs>
+<rect width="1100" height="1120" fill="white"/>
+<style>text{font-family:'Times New Roman',serif;fill:#111;font-size:20px}.small{font-size:18px}.title{font-size:23px;font-weight:bold}.edge{fill:none;stroke:#111;stroke-width:1.6;marker-end:url(#arrow)}.box{fill:white;stroke:#111;stroke-width:1.6}</style>
+<text x="550" y="32" text-anchor="middle" class="title">
+<tspan x="550" dy="0">Діаграма станів проходження завдання учасником</tspan>
+</text>
+<circle cx="680" cy="65" r="8" fill="black"/>
+<path class="edge" d="M680 73 V110"/>
+<rect class="box" x="510" y="110" width="340" height="80" rx="15"/>
+<text x="680.0" y="140" text-anchor="middle" class="">
+<tspan x="680.0" dy="0">Очікує початку</tspan>
+<tspan x="680.0" dy="25">Pending</tspan>
+</text>
+<rect class="box" x="35" y="110" width="260" height="80" rx="15"/>
+<text x="165.0" y="140" text-anchor="middle" class="">
+<tspan x="165.0" dy="0">Пропущено</tspan>
+<tspan x="165.0" dy="25">Skipped</tspan>
+</text>
+<path class="edge" d="M510 150 H295"/>
+<text x="402" y="138" text-anchor="middle" class="small">
+<tspan x="402" dy="0">Пропустити</tspan>
+</text>
+<circle cx="165" cy="250" r="12" fill="white" stroke="black" stroke-width="1.6"/>
+<circle cx="165" cy="250" r="7" fill="black"/>
+<path class="edge" d="M165 190 V237"/>
+<path class="edge" d="M680 190 V300"/>
+<text x="700" y="225" text-anchor="start" class="small">
+<tspan x="700" dy="0">Почати завдання</tspan>
+<tspan x="700" dy="25">[інтерфейс активний]</tspan>
+</text>
+<rect class="box" x="350" y="300" width="700" height="490" rx="18"/>
+<text x="700" y="330" text-anchor="middle" class="title">
+<tspan x="700" dy="0">Виконується · InProgress</tspan>
+</text>
+<path d="M350 347 H1050" stroke="black" fill="none"/>
+<circle cx="680" cy="373" r="8" fill="black"/>
+<path class="edge" d="M680 381 V405"/>
+<rect class="box" x="515" y="405" width="330" height="80" rx="15"/>
+<text x="680.0" y="435" text-anchor="middle" class="">
+<tspan x="680.0" dy="0">Виконання поточного пункту</tspan>
+<tspan x="680.0" dy="25">Збір подій взаємодії</tspan>
+</text>
+<path class="edge" d="M680 485 V560"/>
+<text x="700" y="520" text-anchor="start" class="small">
+<tspan x="700" dy="0">«Завершити пункт»</tspan>
+</text>
+<rect class="box" x="515" y="560" width="330" height="65" rx="15"/>
+<text x="680.0" y="590" text-anchor="middle" class="">
+<tspan x="680.0" dy="0">Перевірка виконання пункту</tspan>
+</text>
+<path class="edge" d="M515 590 H390 V445 H515"/>
+<text x="400" y="660" text-anchor="start" class="small">
+<tspan x="400" dy="0">[не підтверджено або</tspan>
+<tspan x="400" dy="25">перевірка недоступна]</tspan>
+<tspan x="400" dy="25">Повернення до виконання</tspan>
+</text>
+<path class="edge" d="M845 590 H1005 V445 H845"/>
+<text x="990" y="645" text-anchor="end" class="small">
+<tspan x="990" dy="0">[підтверджено,</tspan>
+<tspan x="990" dy="25">є наступний пункт]</tspan>
+<tspan x="990" dy="25">Перехід до наступного</tspan>
+</text>
+<path class="edge" d="M680 625 V870"/>
+<text x="700" y="755" text-anchor="start" class="small">
+<tspan x="700" dy="0">[останній пункт підтверджено]</tspan>
+</text>
+<text x="700" y="815" text-anchor="start" class="small">
+<tspan x="700" dy="0">Сервер прийняв завершення</tspan>
+</text>
+<rect class="box" x="35" y="490" width="260" height="80" rx="15"/>
+<text x="165.0" y="520" text-anchor="middle" class="">
+<tspan x="165.0" dy="0">Невдале виконання</tspan>
+<tspan x="165.0" dy="25">Failed</tspan>
+</text>
+<path class="edge" d="M350 530 H295"/>
+<text x="175" y="445" text-anchor="middle" class="small">
+<tspan x="175" dy="0">«Не вдалося виконати»</tspan>
+</text>
+<path d="M175 454 V478 H322 V519" fill="none" stroke="#555" stroke-dasharray="4 4"/>
+<circle cx="165" cy="640" r="12" fill="white" stroke="black" stroke-width="1.6"/>
+<circle cx="165" cy="640" r="7" fill="black"/>
+<path class="edge" d="M165 570 V627"/>
+<rect class="box" x="515" y="870" width="330" height="80" rx="15"/>
+<text x="680.0" y="900" text-anchor="middle" class="">
+<tspan x="680.0" dy="0">Завершено</tspan>
+<tspan x="680.0" dy="25">Completed</tspan>
+</text>
+<circle cx="680" cy="1035" r="12" fill="white" stroke="black" stroke-width="1.6"/>
+<circle cx="680" cy="1035" r="7" fill="black"/>
+<path class="edge" d="M680 950 V1022"/>
+<path d="M30 705 H285 L305 725 V820 H30 Z M285 705 V725 H305" fill="#fff" stroke="#555"/>
+<text x="45" y="732" text-anchor="start" class="small">
+<tspan x="45" dy="0">Підготовча умова</tspan>
+<tspan x="45" dy="25">Калібрування погляду</tspan>
+<tspan x="45" dy="25">за потреби виконують</tspan>
+<tspan x="45" dy="25">перед початком завдання.</tspan>
+</text>
+<path d="M30 860 H285 L305 880 V990 H30 Z M285 860 V880 H305" fill="#fff" stroke="#555"/>
+<text x="45" y="888" text-anchor="start" class="small">
+<tspan x="45" dy="0">Після Completed</tspan>
+<tspan x="45" dy="25">учаснику доступна анкета</tspan>
+<tspan x="45" dy="25">NASA-TLX. Її збереження</tspan>
+<tspan x="45" dy="25">не змінює статус завдання.</tspan>
+</text>
+<path d="M305 915 H515" fill="none" stroke="#555" stroke-dasharray="6 5"/>
+<text x="550" y="1090" text-anchor="middle" class="small">
+<tspan x="550" dy="0">Внутрішні стани деталізують виконання пунктів у браузерному розширенні.</tspan>
+</text>
+</svg>

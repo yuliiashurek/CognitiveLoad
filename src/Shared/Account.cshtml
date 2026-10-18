@@ -1,0 +1,48 @@
+@page
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Environment
+@{
+    var screen = Request.Query["screen"].ToString();
+    ViewData["Title"] = screen == "participants" ? "Учасники" : screen == "profile" ? "Мій профіль" : "Акаунт";
+    if (string.IsNullOrEmpty(screen) || new[] { "register", "login", "complete", "forgot", "reset", "invitation" }.Contains(screen)) Layout = "/Pages/Shared/_AuthLayout.cshtml";
+}
+<section data-app-mode="@(Environment.ApplicationName.Contains("AdminWeb") ? "Administrator" : "Participant")" class="account-panel" aria-labelledby="account-title">
+    <h1 id="account-title">Акаунт</h1>
+    <p id="account-context"></p>
+    <p id="account-message" role="status" aria-live="polite"></p>
+    <div id="account-content"></div>
+    <form id="account-form" autocomplete="@(screen == "login" || string.IsNullOrEmpty(screen) ? "on" : "off")" hidden>
+        <div id="role-field"><label for="role">Тип профілю</label><select id="role" name="role"><option value="Administrator">Адміністратор</option><option value="Participant">Учасник</option></select></div>
+        <div id="email-field"><label for="email">Електронна пошта</label><input id="email" name="username" type="email" maxlength="256" autocomplete="username" required /></div>
+        <div id="name-field" class="account-name-grid"><div><label for="firstName">Ім’я</label><input id="firstName" name="firstName" maxlength="60" autocomplete="given-name" required /></div><div><label for="lastName">Прізвище</label><input id="lastName" name="lastName" maxlength="60" autocomplete="family-name" required /></div></div>
+        <fieldset id="participant-fields"><legend>Характеристики учасника</legend>
+            <label for="visibility">Видимість акаунта</label><select id="visibility" name="visibility"><option value="private">Приватний</option><option value="public">Публічний</option></select>
+            <p class="account-hint">Приватний профіль бачать лише адміністратори, чиї запрошення ви прийняли. Публічний профіль видно у списку всіх учасників.</p>
+            <div id="invitation-consent-field"><label class="account-checkbox" for="allowExperimentInvitations"><input id="allowExperimentInvitations" name="allowExperimentInvitations" type="checkbox" /> Запрошувати мене для проходження експериментів</label></div>
+            <label for="age">Вік у повних роках (18-120)</label><input id="age" name="age" type="number" min="18" max="120" required />
+            <label for="activity">Сфера діяльності</label><select id="activity" name="activity" required></select>
+            <div id="other-field"><label for="activityOther">Уточнення «Інше»</label><input id="activityOther" name="activityOther" maxlength="120" /></div>
+            <label for="gender">Стать (необов’язково)</label><select id="gender" name="gender"><option value="">Не заповнено</option><option value="female">Жіноча</option><option value="male">Чоловіча</option><option value="other">Інша</option><option value="undisclosed">Не бажаю вказувати</option></select>
+            <label for="computerExperience">Досвід роботи з комп’ютером (необов’язково)</label><select id="computerExperience" name="computerExperience"><option value="">Не заповнено</option><option value="beginner">Початковий</option><option value="intermediate">Середній</option><option value="advanced">Високий</option></select>
+            <label for="webFrequency">Частота використання вебзастосунків (необов’язково)</label><select id="webFrequency" name="webFrequency"><option value="">Не заповнено</option><option value="rarely">Рідко</option><option value="weekly">Щотижня</option><option value="daily">Щодня</option></select>
+        </fieldset>
+        @if (screen != "login" && !string.IsNullOrEmpty(screen)) {
+        <div id="current-field"><label for="currentPassword">Поточний пароль</label><div class="password-input"><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required /><button class="password-eye" type="button" aria-label="Показати пароль" aria-controls="currentPassword" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div>
+        }
+        <div id="password-field"><label for="password">Пароль</label><div class="password-input"><input id="password" name="password" type="password" autocomplete="@(screen == "login" || string.IsNullOrEmpty(screen) ? "current-password" : "new-password")" required /><button class="password-eye" type="button" aria-label="Показати пароль" aria-controls="password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div><p id="password-requirements" class="account-hint">Від 10 символів великі й малі літери, цифри та символ.</p></div>
+        @if (screen != "login" && !string.IsNullOrEmpty(screen)) {
+        <div id="confirm-field"><label for="confirm">Повторіть пароль</label><div class="password-input"><input id="confirm" name="confirm" type="password" minlength="10" autocomplete="new-password" required /><button class="password-eye" type="button" aria-label="Показати пароль" aria-controls="confirm" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div>
+        }
+        <div id="experiment-field"><label for="experiment">Експеримент (необов’язково)</label><select id="experiment" name="experiment"><option value="">Загальне запрошення</option></select></div>
+        @if (screen == "login" || string.IsNullOrEmpty(screen)) {
+        <div class="login-help"><a id="forgot-password" href="/Account?screen=forgot">Забули пароль?</a></div>
+        }
+        <button id="submit-account" type="submit">Продовжити</button>
+    </form>
+    <nav aria-label="Навігація акаунта" id="account-navigation">
+        <a href="/Account?screen=login">Вхід</a> · <a href="/Account?screen=register">Реєстрація</a> · <a href="/Account?screen=forgot">Відновити пароль</a>
+    </nav>
+</section>
+@section Scripts {
+    <script src="~/js/participants.js" asp-append-version="true"></script>
+    <script src="~/js/accounts.js" asp-append-version="true"></script>
+}

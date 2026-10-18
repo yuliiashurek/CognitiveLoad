@@ -1,6 +1,10 @@
 # CognitiveLoad
 
-Клієнт-серверна система для дослідження когнітивного навантаження під час взаємодії з вебінтерфейсами. Browser extension і локальний webcam Tracking Agent надсилають raw telemetry до API через scoped producer credentials та HTTP batching.
+Клієнт-серверна система для дослідження когнітивного навантаження під час взаємодії з вебінтерфейсами. Розширення та браузерний модуль камери надсилають телеметрію через вебшлюз до внутрішнього API.
+
+Локальний `CognitiveLoad.TrackingAgent` і його тести вилучені з активного solution: поточне проходження використовує браузерний модуль погляду. C# код агента та його тестів закоментований як архів реалізації. Каталог його моделей залишається потрібним браузерному модулю, тому його не видалено. Спільні контракти та серверна обробка погляду також залишаються активними.
+
+Інтерфейс і CSV показують усі проходження вибраного набору без окремої ознаки походження. Для емпіричного аналізу використовується локальний перелік відомих реальних виконань `artifacts/analysis/real-execution-allowlist.json`. Видалення ознаки не змінює походження історичних записів. Старий генератор закоментований; резервні копії збережені локально.
 
 ## Компоненти
 
@@ -8,7 +12,8 @@
 - CognitiveLoad.Contracts — спільні API-контракти для клієнтів, агента та сервера.
 - CognitiveLoad.Application — сценарії застосунку та реєстрація application-сервісів.
 - CognitiveLoad.Infrastructure — EF Core, PostgreSQL та майбутні зовнішні інтеграції.
-- CognitiveLoad.Api — ASP.NET Core API, DI, logging і health checks.
+- CognitiveLoad.Api — внутрішній ASP.NET Core API, logging і health checks.
+- CognitiveLoad.Bootstrapper — композиція та реєстрація серверних залежностей.
 - CognitiveLoad.ParticipantWeb — Razor Pages клієнт для учасника експерименту.
 - CognitiveLoad.AdminWeb — Razor Pages панель дослідника або адміністратора.
 - CognitiveLoad.TrackingAgent — локальний .NET Worker для CPU-first webcam gaze spike, calibration і quantitative validation.
@@ -17,16 +22,19 @@
 
 ## Залежності між шарами
 
-    Domain             Contracts
-       ^                 ^  ^  ^
-       |                 |  |  +-- TrackingAgent
-       +-- Application --+  +----- ParticipantWeb / AdminWeb
-              ^                
-              +-- Infrastructure
-                       ^
-                       +-- Api
+```text
+Application → Domain
+Infrastructure → Application, Domain
+Bootstrapper → Application, Infrastructure
+Api → Application, Contracts, Bootstrapper
+AdminWeb → Contracts
+ParticipantWeb → Application, Contracts, Domain
+TrackingAgent → Contracts
+```
 
-Domain і Contracts не залежать від інших проєктів. Infrastructure реалізує технічні деталі для Application. Вебклієнти та Tracking Agent використовують лише спільні контракти й надалі спілкуватимуться з API через HTTP.
+Domain і Contracts не мають залежностей від інших проєктів. Application використовує власні моделі та інтерфейси; API перетворює транспортні DTO. Bootstrapper реєструє реалізації Infrastructure.
+
+Браузер, розширення та Tracking Agent надсилають запити на публічний вебсервер. AdminWeb і ParticipantWeb передають їх внутрішньому API зі своєї серверної частини. Налаштування описано в [архітектурі вебшлюзу](docs/web-gateway-architecture.md).
 
 ## Вимоги
 
@@ -36,6 +44,14 @@ Domain і Contracts не залежать від інших проєктів. In
 - PostgreSQL 18 або Docker з Compose
 
 ## Швидкий старт
+
+Для локального development найпростіше запустити PostgreSQL, зібрати клієнт і solution та відкрити API, Participant Web і Admin Web однією командою:
+
+       powershell -ExecutionPolicy Bypass -File scripts/start-development.ps1
+
+Сервіси запускаються у фоні; журнали зберігаються в `artifacts/development`. Внутрішній API захищений тимчасовим серверним ключем, який не записується у файли. Admin відкривається за `https://localhost:7073`; кнопка **Створити й отримати посилання** готує повний Hosted demo experiment без ручного копіювання ID.
+
+Альтернативний покроковий запуск:
 
 1. Запустити PostgreSQL:
 
@@ -58,7 +74,7 @@ Domain і Contracts не залежать від інших проєктів. In
 
 ## Experiment lifecycle API
 
-Admin endpoints поки не мають authentication/authorization:
+Admin endpoints потребують підтвердженого акаунта з роллю Administrator та перевіряють власника ресурсу. Реєстрація доступна на `/Account?screen=register`; конфігурація пошти, спільного входу та перехід наявних даних описані в [модулі акаунтів](docs/accounts.md).
 
     POST /api/admin/experiments
     GET  /api/admin/experiments
@@ -162,7 +178,7 @@ QC зберігає per-point statistics, причини відхилень і �
 
 Адреса API для вебклієнтів:
 
-    Api__BaseUrl
+    Api__InternalBaseUrl
 
 Налаштування Tracking Agent:
 
@@ -195,3 +211,19 @@ Read-only PostgreSQL verification:
     dotnet test CognitiveLoad.sln
 
 Integration tests використовують Testcontainers і потребують запущеного Docker. Для них створюється тимчасова PostgreSQL, до якої автоматично застосовується чинна EF Core migration.
+
+## Пілотне дослідження A/B
+
+У Development-режимі Admin (`http://localhost:5180`) кнопка «Створити пілотний A/B experiment» створює опублікований Hosted experiment з двома умовами одного logical task `request-a104-update-v1`. Умови мають однакову інструкцію й очікуваний результат, але окремі reference route/action count/mouse path. Reference mouse paths (A: 1000, B: 1900) — попередні значення для пілота; перед основним збором даних їх потрібно валідовувати. Порядок A/B чергується за атомарним ordinal учасника та зберігається як `PresentationOrder` у `SessionInterfaceExecution`. Створений experiment позначено `IsPilot`; у Dataset Preview доступний фільтр Pilot/Main/All.
+
+Для локального запуску спочатку запустіть `docker compose up -d`, потім в окремих терміналах `dotnet run --project src/CognitiveLoad.Api --launch-profile https`, `dotnet run --project src/CognitiveLoad.AdminWeb --launch-profile http` і `dotnet run --project src/CognitiveLoad.ParticipantWeb --launch-profile https`. У Admin створіть пілот і відкрийте одноразово показане participant link. Учасник проходить вступ, інструкцію, натискає «Почати завдання», налаштовує камеру й калібрування, виконує умову A або B, завершує завдання та заповнює Raw NASA-TLX; потім повторює це для другої умови. Після фінального екрана Admin → Experiment Dataset показує два рядки на завершену Session, Metrics Review та Export CSV. Експеримент не можна завершити, доки required assessment після виконаного завдання не збережено.
+
+Raw NASA-TLX (`NASA-TLX-RAW-1.0`) зберігає шість окремих цілих відповідей 0–100: Mental Demand, Physical Demand, Temporal Demand, Performance, Effort, Frustration. Для Performance 0 означає «дуже добре», 100 — «дуже погано»; значення не інвертується приховано. `RawScore = (MentalDemand + PhysicalDemand + TemporalDemand + Performance + Effort + Frustration) / 6`. Це суб'єктивний reference criterion, не ground truth cognitive load і не дев'ята автоматична метрика. CSV містить один рядок на `SessionTaskExecution`, включно з незавершеними/неякісними виконаннями; відсутні результати метрик експортуються порожніми, а не нулями. Нормалізацію, відсікання outliers, добір метрик, статистичні ваги й інтегральний CognitiveLoadScore тут не реалізовано.
+
+
+## Web gateway and project boundaries
+
+Client traffic follows **browser / extension / telemetry agent → AdminWeb or ParticipantWeb → API → PostgreSQL**.
+The public web applications forward `/api/*` to the configured internal API; existing Razor Pages operations also use a server-side HttpClient.
+Only `Api:InternalBaseUrl` in server configuration contains the application server address. Browser pages use their own web origin.
+For deployment settings, authentication, gateway protection, and project dependencies see [deployment and architecture](docs/web-gateway-architecture.md).
