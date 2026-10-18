@@ -17,12 +17,12 @@
         ("NASA-TLX, бал", r => r.RawNasaTlxScore)
     };
 }
-<p>Середні значення за варіантами. Еталонні проходження, незавершені завдання та технічні збої не включено. Порожні показники не замінюються нулями; n — кількість вимірювань.</p>
+<p>Середні значення за варіантами. Еталонні проходження, незавершені завдання та технічні збої не включено. Порожні показники не замінюються нулями; n - кількість вимірювань.</p>
 @foreach (var pairedOnly in new[] { true, false })
 {
     var rows = pairedOnly ? paired : eligible;
-    <h3>@(pairedOnly ? "Ті самі проходження — усі варіанти завершені" : "Усі доступні результати")</h3>
-    <p>Проходжень: @rows.Select(r => r.SessionId).Distinct().Count().</p>
+    <h3>@(pairedOnly ? "Ті самі проходження - усі варіанти завершені" : "Усі доступні результати")</h3>
+    <p>Проходжень @rows.Select(r => r.SessionId).Distinct().Count().</p>
     <div class="table-scroll"><table class="metrics-table">
         <thead><tr><th>Показник</th>@foreach(var variant in variants){<th>@variant.Name</th>}</tr></thead>
         <tbody>
@@ -33,7 +33,7 @@
                 .GroupBy(x => x.ExperimentInterfaceId).Count(g => g.Any(x => metric.Value(x) is double v && double.IsFinite(v))) == variants.Length).ToArray() : rows;
             <tr><th>@metric.Name</th>@foreach(var variant in variants){
                 var value = ExperimentComparison.Mean(metricRows.Where(r => r.ExperimentInterfaceId == variant.Id), metric.Value);
-                <td>@(value.Mean?.ToString("0.###") ?? "—") <small>n=@value.Count</small></td>
+                <td>@(value.Mean?.ToString("0.###") ?? "-") <small>n=@value.Count</small></td>
             }</tr>
         }
         </tbody>

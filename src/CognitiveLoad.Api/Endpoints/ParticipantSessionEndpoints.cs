@@ -69,7 +69,7 @@ internal static class ParticipantSessionEndpoints
         {
             if (request.ContentLength > 16_384)
                 throw new RequestValidationException(new Dictionary<string, string[]> { ["finalState"] = ["Final state is too large."] });
-            // Chunked requests may have Content-Type: application/json but no body.
+            // Chunked requests may have Content-Type application/json but no body.
             // Bound the actual bytes as well as Content-Length before parsing.
             var buffer = new byte[16_385];
             var count = 0;

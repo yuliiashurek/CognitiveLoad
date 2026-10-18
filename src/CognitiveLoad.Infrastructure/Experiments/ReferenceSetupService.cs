@@ -372,7 +372,7 @@ public sealed class ReferenceSetupService(CognitiveLoadDbContext db, TimeProvide
             && reference.ActionCount > 0 && reference.MousePathLength > 0 && task.InactivityThresholdMs > 0
             && navigationConfigured;
         var status = ready ? "Ready" : reference is null ? "Missing" : !current ? "Stale"
-            : reference.ConfirmedAt is null ? "Recorded — awaiting confirmation" : "Incomplete";
+            : reference.ConfirmedAt is null ? "Recorded - awaiting confirmation" : "Incomplete";
         return new(definition.ExperimentId, task.Id, definition.Id, task.Title, task.Instructions,
             definition.HostedTemplateKey ?? ArtifactKey(definition), definition.VersionLabel,
             survey ? SurveyReferenceProtocol.Version : "external-reference-1.0",

@@ -175,7 +175,7 @@ export async function captureVerificationState(doc: Document = document, include
                 values.push({ property: "loaded", value: element.complete && element.naturalWidth > 0 && element.naturalHeight > 0 });
         }
         return [{ id, priority: isCollection(element) ? 90 : element.matches("h1,h2,h3,[role=heading],dialog,[role=dialog]") ? 70 : 0, label: element.matches(cellSelector) ? `Клітинка «${normalized(element.textContent).slice(0,160)}»` : isCollection(element)
-            ? `${Array.from(element.classList).some(x => /wrapper/i.test(x)) ? "Контейнер таблиці" : "Таблиця / грід"}: ${name(element)}${collectionContext(element) ? ` — ${collectionContext(element)}` : ""}`
+            ? `${Array.from(element.classList).some(x => /wrapper/i.test(x)) ? "Контейнер таблиці" : "Таблиця / грід"} ${name(element)}${collectionContext(element) ? ` - ${collectionContext(element)}` : ""}`
             : name(element) || "Елемент зі стабільним ідентифікатором", values }];
     });
     const ready = doc.readyState === "complete" && !Array.from(doc.querySelectorAll('[aria-busy="true"]')).filter(eligible).some(visible);
@@ -202,7 +202,7 @@ export function proposeResults(before: VerificationState, after: VerificationSta
         const old = before.observations.filter(x => x.key === item.key && x.property === item.property);
         // No disappearance assertions from an absent node, nor unchanged ambient controls.
         return old.length === 1 ? old[0].value !== item.value : old.length === 0 && item.value;
-    }).map(item => ({ ...item, label: `${labels.get(item.key) ?? "Елемент"}: ${propertyLabel(item.property, item.value)}` }));
+    }).map(item => ({ ...item, label: `${labels.get(item.key) ?? "Елемент"} ${propertyLabel(item.property, item.value)}` }));
 }
 export async function elementCandidates(element: Element, state: VerificationState): Promise<Candidate[]> {
     const candidates = resultCandidates(state);
@@ -226,7 +226,7 @@ export async function elementCandidates(element: Element, state: VerificationSta
 }
 export function resultCandidates(state: VerificationState): Candidate[] {
     return state.observations.filter(item => state.observations.filter(x => x.key === item.key && x.property === item.property).length === 1)
-        .map(item => ({ ...item, label: `${labels.get(item.key) ?? "Елемент"}: ${propertyLabel(item.property, item.value)}` }));
+        .map(item => ({ ...item, label: `${labels.get(item.key) ?? "Елемент"} ${propertyLabel(item.property, item.value)}` }));
 }
 function propertyLabel(property: Property, value: boolean | string): string {
     if (property === "text") return "текст точно відповідає еталону";
@@ -393,6 +393,6 @@ export function matchTable(expected: TableCondition, tables: TableCondition[]): 
         }
         return false;
     }
-    // Missing evidence may be outside a virtualized/paginated grid: never claim failure from unseen rows.
+    // Missing evidence may be outside a virtualized/paginated grid never claim failure from unseen rows.
     return expected.rows.every((_, i) => assign(i, new Set())) ? true : null;
 }

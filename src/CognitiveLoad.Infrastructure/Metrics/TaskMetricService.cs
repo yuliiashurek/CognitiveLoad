@@ -42,7 +42,9 @@ public sealed class TaskMetricService(
         return result;
     }
 
-    public async Task CalculateAsync(Guid taskExecutionId, CancellationToken ct)
+    public Task CalculateAsync(Guid taskExecutionId, CancellationToken ct) => CalculateAsync(taskExecutionId, ct, null);
+
+    public async Task CalculateAsync(Guid taskExecutionId, CancellationToken ct, Guid? explicitRetrospectiveReferenceId)
     {
         var context = await LoadContextAsync(taskExecutionId, ct);
         if (context.Execution.Status is not (TaskExecutionStatus.Completed or TaskExecutionStatus.Failed)) return;
@@ -84,9 +86,17 @@ public sealed class TaskMetricService(
         var survey = SurveyReferenceProtocol.IsSurvey(definition.HostedTemplateKey);
         var artifactKey = definition.HostedTemplateKey ?? $"external:{definition.AllowedOrigin}";
         var artifactVersion = survey ? SurveyReferenceProtocol.ArtifactVersion(definition.VersionLabel) : definition.VersionLabel + "|measurement-2";
+        Guid? retrospectiveReferenceId = explicitRetrospectiveReferenceId;
+        if (existing is not null)
+        {
+            using var saved = JsonDocument.Parse(existing.InputsJson);
+            if (saved.RootElement.TryGetProperty("RetrospectiveReferenceExecutionId", out var chosen)
+                && chosen.ValueKind == JsonValueKind.String && chosen.TryGetGuid(out var chosenId))
+                retrospectiveReferenceId ??= chosenId;
+        }
         var reference = await db.ReferenceExecutions.AsNoTracking()
             .Where(x => x.ExperimentTaskId == context.Task.Id && x.ConfirmedAt != null
-                && x.ConfirmedAt <= context.Session.StartedAt
+                && (x.ConfirmedAt <= context.Session.StartedAt || x.Id == retrospectiveReferenceId)
                 && x.HostedTemplateKey == artifactKey
                 && x.InterfaceVersion == artifactVersion)
             .OrderByDescending(x => x.ConfirmedAt).FirstOrDefaultAsync(ct);
@@ -123,7 +133,8 @@ public sealed class TaskMetricService(
             timeline.Select(ToMetricEvent).ToArray(),
             pointers.Select(ToMouseSample).ToArray(),
             gazeRows.Select(x => new GazeMetricSample(x.ClientWallClockAt, x.RawIsValid && x.CalibratedIsValid == true,
-                x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized, x.SequenceNumber)).ToArray(), !context.Session.IsVerification && !legacyMeasurement, expectGaze,
+                x.IsInsideMeasuredArea == true, x.MeasuredXNormalized, x.MeasuredYNormalized, x.SequenceNumber)).ToArray(),
+            (!context.Session.IsVerification || retrospectiveReferenceId.HasValue) && !legacyMeasurement, expectGaze,
             IncorrectResult: context.Execution.ResultValidity == TaskResultValidity.IncorrectResult));
 
         var gazeQuality = CaptureQuality.Gaze(gazeRows.Select(x => new GazeMetricSample(x.ClientWallClockAt,
@@ -187,6 +198,7 @@ public sealed class TaskMetricService(
                 ReferenceMousePath = protocol.ReferenceMousePathLength,
                 ReferenceMouseCoordinateSystem = protocol.ReferenceMouseCoordinateSystem.ToString(),
                 ReferenceExecutionId = reference?.Id,
+                RetrospectiveReferenceExecutionId = retrospectiveReferenceId,
                 MouseFirst = pointers.FirstOrDefault() is { } first ? Point(first) : null,
                 MouseLast = pointers.LastOrDefault() is { } last ? Point(last) : null,
                 ViewportWidth = pointers.Select(x => PayloadNumber(x.Payload, "viewportWidth")).FirstOrDefault(x => x is > 0),
@@ -317,7 +329,7 @@ public sealed class TaskMetricService(
             if (hasScreenVisits && state?.StartsWith("screen", StringComparison.Ordinal) != true) state = null;
             if (hasV2 || hasV3) {
                 // v2 hashes mixed dialogs/headings with navigation. They cannot be
-                // decomposed retrospectively: use only recorded page changes.
+                // decomposed retrospectively use only recorded page changes.
                 state = hasV3 ? (Text(root,"logicalStateId")?.StartsWith("screen-v3:") == true ? Text(root,"logicalStateId") : null)
                     : (x.EventType is "document-start" or "page-navigation" ? Text(root,"pageKey") : null);
                 if (state is not null) {

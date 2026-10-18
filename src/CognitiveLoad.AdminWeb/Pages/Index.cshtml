@@ -81,7 +81,7 @@
                                 <label>Назва завдання<input name="External.Variants[@i].TaskTitle" value="@Model.External.Variants[i].TaskTitle" data-field="TaskTitle" class="form-control" required maxlength="200"></label>
                                 <label>Показ інструкції<select name="External.Variants[@i].InstructionMode" data-field="InstructionMode" class="form-select"><option value="FullTask" selected="@(Model.External.Variants[i].InstructionMode == "FullTask")">Усі пункти</option><option value="StepByStep" selected="@(Model.External.Variants[i].InstructionMode == "StepByStep")">По одному пункту</option></select></label>
                                 <label class="full">Інструкція<textarea name="External.Variants[@i].Instructions" data-field="Instructions" class="form-control" required maxlength="8000">@Model.External.Variants[i].Instructions</textarea></label>
-                                <label class="full">Пункти — кожен з нового рядка<textarea name="External.Variants[@i].StepsText" data-field="StepsText" class="form-control" rows="5" required>@Model.External.Variants[i].StepsText</textarea></label>
+                                <label class="full">Пункти - кожен з нового рядка<textarea name="External.Variants[@i].StepsText" data-field="StepsText" class="form-control" rows="5" required>@Model.External.Variants[i].StepsText</textarea></label>
                                 <button class="btn btn-secondary" type="button" data-variant-remove>Видалити варіант</button>
                             </section>
                         }

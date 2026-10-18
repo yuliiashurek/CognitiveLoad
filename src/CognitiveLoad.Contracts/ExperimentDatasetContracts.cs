@@ -2,8 +2,9 @@ namespace CognitiveLoad.Contracts;
 
 public sealed class ExperimentDatasetRow
 {
-    public bool IsSynthetic => AnonymousCode?.StartsWith("P-SYNTH", StringComparison.Ordinal) == true;
     public Guid ParticipantId { get; init; }
+    public int? ParticipantAge { get; init; }
+    public string? ParticipantActivity { get; init; }
     public Guid SessionId { get; init; }
     public bool IsVerification { get; init; }
     public string? AnonymousCode { get; init; }
@@ -70,6 +71,12 @@ public sealed class ExperimentDatasetRow
     public int? NasaEffort { get; init; }
     public int? NasaFrustration { get; init; }
     public double? RawNasaTlxScore { get; init; }
+    public double? IntegralIndex { get; init; }
+    public double? IntegralIndexDifference { get; init; }
+    public int IntegralIndexMetricCount { get; init; }
+    public string? IntegralIndexVersion { get; init; }
+    public string? IntegralIndexStatus { get; init; }
+    public string? IntegralIndexNote { get; init; }
     public string? AssessmentVersion { get; init; }
 }
 

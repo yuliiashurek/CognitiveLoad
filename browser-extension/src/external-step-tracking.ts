@@ -68,7 +68,7 @@ function sanitizeElement(element: Element, index: number, win: Window): Sanitize
     const rect = element.getBoundingClientRect();
     const role = element.getAttribute("role")?.toLowerCase() || inferredRole(element);
     const explicitIdentity = element.getAttribute("data-testid") || element.id || element.getAttribute("name");
-    // The raw attribute value never leaves the page: it is used only as input to the local hash.
+    // The raw attribute value never leaves the page it is used only as input to the local hash.
     // Prefer a stable explicit identity when one exists. Appending the candidate index or DOM
     // position made stateful controls change identity whenever a responsive page rebuilt its layout.
     const locatorHash = createPrivacySafeLocatorHash(element.tagName.toLowerCase(), role, input.type || null,

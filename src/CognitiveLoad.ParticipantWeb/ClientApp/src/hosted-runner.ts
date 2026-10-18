@@ -74,7 +74,7 @@ async function run(container: HTMLElement): Promise<void> {
                     status.classList.toggle("success",value.state==="capturing"||value.state==="sealed");
                 },
                 onDomFeatureSnapshot: (snapshot, sequence) => {
-                    features.textContent = `Snapshot ${sequence}: ${snapshot.features.totalDomNodes} root nodes, ${snapshot.features.visibleDomNodes} visible, ${snapshot.features.interactiveElementsCount} interactive; ${snapshot.extractionDurationMs.toFixed(2)} ms.`;
+                    features.textContent = `Snapshot ${sequence} ${snapshot.features.totalDomNodes} root nodes, ${snapshot.features.visibleDomNodes} visible, ${snapshot.features.interactiveElementsCount} interactive; ${snapshot.extractionDurationMs.toFixed(2)} ms.`;
                     diagnostics.snapshot(snapshot,sequence);
                 },
                 onBrowserEvent:(event,sequence)=>diagnostics.browserEvent(event,sequence),
@@ -141,9 +141,9 @@ async function run(container: HTMLElement): Promise<void> {
             try {
                 const eventDuplicates = await adapter.replayLastBatch();
                 const snapshotDuplicates = await adapter.replayLastSnapshotBatch();
-                message.textContent = `Retry verified: ${eventDuplicates} duplicate event(s) and ${snapshotDuplicates} duplicate snapshot(s), without duplicate PostgreSQL rows.`;
+                message.textContent = `Retry verified ${eventDuplicates} duplicate event(s) and ${snapshotDuplicates} duplicate snapshot(s), without duplicate PostgreSQL rows.`;
             } catch (error) {
-                diagnostics.log(`Replay error: ${error instanceof Error ? error.message : error}`);
+                diagnostics.log(`Replay error ${error instanceof Error ? error.message : error}`);
                 showError(message, error);
             } finally {
                 replayButton.disabled = false;
@@ -180,14 +180,14 @@ async function run(container: HTMLElement): Promise<void> {
                 diagnostics.lifecycle("completed");
                 globalThis.setTimeout(() => location.assign("/join"), 500);
             } catch (error) {
-                diagnostics.log(`Finish error: ${error instanceof Error ? error.message : error}`);
+                diagnostics.log(`Finish error ${error instanceof Error ? error.message : error}`);
                 showError(message, error);
                 setButtonLoading(finishButton,false,"Спробувати ще раз","Зберігаємо…");
             }
         });
     } catch (error) {
         lease?.release();
-        diagnostics.log(`Runner error: ${error instanceof Error ? error.message : error}`);
+        diagnostics.log(`Runner error ${error instanceof Error ? error.message : error}`);
         showError(message, error);
     }
 }
@@ -222,12 +222,12 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
                 await runtime.initialize(); start.disabled=false; allow.hidden=true;
                 if(calibrationResult){
                     start.textContent="Продовжити з наявним калібруванням";
-                    message.textContent="Камера готова. Калібрування цієї сесії вже виконано — повторювати 9 точок не потрібно.";
+                    message.textContent="Камера готова. Калібрування цієї сесії вже виконано - повторювати 9 точок не потрібно.";
                     diagnostics.calibration("reused for current session");
                 }else message.textContent="Камера готова. Переконайтеся, що обличчя видно, і починайте калібрування.";
                 diagnostics.camera("connected");
                 const faceIndicator=requiredElement("#face-indicator"),cameraState=requiredElement("#camera-state");
-                const checkFace=async()=>{try{const sample=await runtime!.sampleOnce();const detected=sample.valid;faceIndicator.textContent=detected?"Обличчя видно":"Розташуйте обличчя перед камерою";faceIndicator.classList.toggle("detected",detected);cameraState.textContent=detected?"✓ Обличчя видно — можна продовжувати":"○ Обличчя поки не визначено";cameraState.classList.toggle("ready",detected);diagnostics.camera(detected?"face-detected":"face-not-detected");}catch{/* next probe retries */}};
+                const checkFace=async()=>{try{const sample=await runtime!.sampleOnce();const detected=sample.valid;faceIndicator.textContent=detected?"Обличчя видно":"Розташуйте обличчя перед камерою";faceIndicator.classList.toggle("detected",detected);cameraState.textContent=detected?"✓ Обличчя видно - можна продовжувати":"○ Обличчя поки не визначено";cameraState.classList.toggle("ready",detected);diagnostics.camera(detected?"face-detected":"face-not-detected");}catch{/* next probe retries */}};
                 await checkFace(); previewTimer=globalThis.setInterval(()=>void checkFace(),1000);
             }catch(error){
                 console.error("Browser gaze initialization failed.",error);
@@ -236,7 +236,7 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
                     ? "Браузер не надав доступ до камери. Перевірте дозвіл для цього сайту."
                     : code==="NotReadableError"
                         ? "Камера зараз зайнята іншою програмою. Закрийте програму, яка використовує камеру, і спробуйте ще раз."
-                        : `Камера дозволена, але модуль визначення погляду не запустився (код: ${code}).`;
+                        : `Камера дозволена, але модуль визначення погляду не запустився (код ${code}).`;
                 runtime?.stop(); runtime=undefined; allow.disabled=false; allow.textContent="Спробувати ще раз"; diagnostics.camera(`error:${code}`); if(policy==="Optional")skip.hidden=false;
             }
         });
@@ -251,7 +251,7 @@ async function setupGaze(container:HTMLElement,policy:GazePolicy,diagnostics:Hos
             }catch(error){
                 console.error("Browser gaze calibration failed.",error);
                 const detail=error instanceof CalibrationQualityError?error.detail:String(error);
-                diagnostics.calibration(`failed: ${detail}`);
+                diagnostics.calibration(`failed ${detail}`);
                 message.textContent=calibrationFailureMessage(error);
                 start.disabled=false; if(policy==="Optional")skip.hidden=false;
             }
@@ -300,13 +300,13 @@ async function finishTasks(
 
 function requiredData(element: HTMLElement, name: keyof DOMStringMap): string {
     const value = element.dataset[name];
-    if (!value) throw new Error(`Missing Hosted runner configuration: ${String(name)}.`);
+    if (!value) throw new Error(`Missing Hosted runner configuration ${String(name)}.`);
     return value;
 }
 
 function requiredElement<T extends Element = HTMLElement>(selector: string): T {
     const element = document.querySelector<T>(selector);
-    if (!element) throw new Error(`Hosted runner element is missing: ${selector}.`);
+    if (!element) throw new Error(`Hosted runner element is missing ${selector}.`);
     return element;
 }
 

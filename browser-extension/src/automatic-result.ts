@@ -94,7 +94,7 @@ export async function captureScreen(doc: Document): Promise<ScreenModel> {
             if (tag === "img") {
                 const img = root as HTMLImageElement;
                 if (img.complete && img.naturalWidth > 0 && raw.media.size < limits.media) {
-                    // Resource URLs are deliberately not mandatory: signed/blob paths rotate.
+                    // Resource URLs are deliberately not mandatory signed/blob paths rotate.
                     raw.media.add(`image:${normalizeScreenText(img.alt)}:${Math.round(img.naturalWidth / Math.max(1, img.naturalHeight) * 10)}`);
                     raw.media.add(`image-size:${img.naturalWidth}:${img.naturalHeight}`);
                     try {

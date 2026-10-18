@@ -141,7 +141,7 @@ export function retryDelay(failures: number, random = Math.random()): number {
 }
 export class TransportError extends Error {
     constructor(public readonly status: number, detail?: string) {
-        super("Telemetry HTTP " + status + (detail ? ": " + detail.slice(0, 300) : ""));
+        super("Telemetry HTTP " + status + (detail ? " " + detail.slice(0, 300) : ""));
     }
 }
 export async function post(connection: ProducerConnection, path: string, body: unknown): Promise<any> {

@@ -11,15 +11,16 @@ internal static class ExperimentDatasetEndpoints
             .WithTags("Experiment Dataset").RequireAuthorization("Administrator");
         group.MapGet("/", async (Guid experimentId, string? population,
             IExperimentDatasetService service, CancellationToken ct) =>
-            Results.Ok(ToContract(await service.GetAsync(experimentId, Parse(population), ct))));
+            Results.Ok(ToContract(await service.GetAsync(experimentId, readPop(population), ct))));
         group.MapGet("/csv", async (Guid experimentId, string? population, [Microsoft.AspNetCore.Mvc.FromQuery] Guid[]? executionIds,
             IExperimentDatasetService service, CancellationToken ct) =>
-            Results.File(await service.ExportCsvAsync(experimentId, Parse(population), ct, executionIds),
+            Results.File(await service.ExportCsvAsync(experimentId, readPop(population), ct, executionIds),
                 "text/csv; charset=utf-8", $"experiment-{experimentId:D}-dataset.csv"));
         return endpoints;
     }
 
-    private static DatasetPopulation Parse(string? value) =>
+    // query filter, порожній означає всі
+    private static DatasetPopulation readPop( string? value ) =>
         Enum.TryParse<DatasetPopulation>(value ?? "All", ignoreCase: true, out var result)
             && Enum.IsDefined(result)
             ? result : throw new ArgumentException("population must be All, Pilot, Main, Normal, or Verification.");

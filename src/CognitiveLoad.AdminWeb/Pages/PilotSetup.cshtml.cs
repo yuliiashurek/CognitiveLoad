@@ -19,7 +19,7 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
         1 => "Вимкнене",
         2 => "Необов’язкове",
         3 => "Обов’язкове",
-        _ => "—"
+        _ => "-"
     };
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -51,7 +51,7 @@ public sealed class PilotSetupModel(IHttpClientFactory clients, IConfiguration c
         else
         {
             var problem = await response.Content.ReadFromJsonAsync<PilotProblem>(ct);
-            Error = problem?.Detail ?? $"Не вдалося створити посилання: HTTP {(int)response.StatusCode}.";
+            Error = problem?.Detail ?? $"Не вдалося створити посилання HTTP {(int)response.StatusCode}.";
         }
         await OnGetAsync(ct);
         return Page();

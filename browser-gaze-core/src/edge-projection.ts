@@ -1,4 +1,4 @@
-// Measurement policy, not calibration: preserve the original prediction separately.
+// Measurement policy, not calibration preserve the original prediction separately.
 export const EDGE_PROJECTION_MARGIN = .15;
 export function projectToScreen(point: {x:number;y:number} | null) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;

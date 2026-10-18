@@ -439,7 +439,7 @@ public sealed class IndexModel(
                 $"api/admin/experiments/{experiment.Id:D}/access-links", new { ExpiresAt = (DateTimeOffset?)null }, cancellationToken);
             var participantBase = HttpContext.RequestServices.GetRequiredService<IConfiguration>()["ParticipantWeb:BaseUrl"]?.TrimEnd('/') ?? "https://localhost:7016";
             ParticipantLink = $"{participantBase}/join#access={access.RawToken}";
-            ResultMessage = $"Пілот A/B створено. Dataset: /ExperimentDataset?experimentId={experiment.Id:D}. Reference mouse paths — попередні pilot values, їх потрібно окремо валідувати.";
+            ResultMessage = $"Пілот A/B створено. Dataset /ExperimentDataset?experimentId={experiment.Id:D}. Reference mouse paths - попередні pilot values, їх потрібно окремо валідувати.";
         }
         catch (Exception error) { ModelState.AddModelError(string.Empty, error.Message); }
         return Page();
@@ -541,7 +541,7 @@ public sealed class IndexModel(
             var modes = detail?.Interfaces.Select(item => item.DeliveryMode).Distinct().ToArray() ?? [];
             var deliveryMode = modes.Length switch
             {
-                0 => "—",
+                0 => "-",
                 1 when modes[0] == 1 => "External",
                 1 when modes[0] == 2 => "Hosted",
                 _ => "Mixed"
@@ -671,8 +671,8 @@ public sealed class SurveyPilotExperimentInput
 {
     public bool IsPublic { get; set; }
     public bool AllowRepeatParticipation { get; set; }
-    [Required, StringLength(300)] public string Title { get; set; } = "Пілот A/B — Конструктор анкет";
-    [Required, StringLength(4000)] public string Instructions { get; set; } = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді — анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
+    [Required, StringLength(300)] public string Title { get; set; } = "Пілот A/B - Конструктор анкет";
+    [Required, StringLength(4000)] public string Instructions { get; set; } = "Створіть анкету “Оцінка сервісу” з високим пріоритетом. Анкета має бути активною протягом 7 днів, а відповіді - анонімними. Додайте обов’язкове питання “Наскільки ви задоволені сервісом?” зі шкалою від 1 до 5. Додайте необов’язкове текстове питання “Що варто покращити?”. Збережіть анкету.";
     [Required] public string GazePolicy { get; set; } = "Required";
 }
 public sealed class ExternalExperimentInput

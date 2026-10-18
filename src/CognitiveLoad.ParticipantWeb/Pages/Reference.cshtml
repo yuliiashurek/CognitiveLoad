@@ -3,7 +3,7 @@
 @using CognitiveLoad.Application.HostedInterfaces
 @{ Layout = null; }
 <!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Еталонне проходження</title><link rel="stylesheet" href="~/css/hosted-runner.css" asp-append-version="true"></head><body>
-<header class="reference-shell"><p>Адміністратор · Підготовка експерименту</p><h1>Еталонне проходження — @(Model.Setup?.HostedTemplateKey == SurveyReferenceProtocol.VariantAKey ? "A" : "B")</h1><p>Виконайте завдання правильним оптимальним шляхом. Камера та оцінювання навантаження не потрібні. Еталон зберігається окремо від результатів учасників.</p><p><strong>@Model.Setup?.TaskTitle</strong></p><p>@Model.Setup?.TaskInstructions</p><small>Reference protocol: @Model.Setup?.ReferenceProtocolVersion · interface: @Model.Setup?.InterfaceVersion</small></header>
+<header class="reference-shell"><p>Адміністратор · Підготовка експерименту</p><h1>Еталонне проходження - @(Model.Setup?.HostedTemplateKey == SurveyReferenceProtocol.VariantAKey ? "A" : "B")</h1><p>Виконайте завдання правильним оптимальним шляхом. Камера та оцінювання навантаження не потрібні. Еталон зберігається окремо від результатів учасників.</p><p><strong>@Model.Setup?.TaskTitle</strong></p><p>@Model.Setup?.TaskInstructions</p><small>Reference protocol @Model.Setup?.ReferenceProtocolVersion · interface @Model.Setup?.InterfaceVersion</small></header>
 @if (Model.Error is not null) { <p role="alert">@Model.Error</p> }
 else
 {

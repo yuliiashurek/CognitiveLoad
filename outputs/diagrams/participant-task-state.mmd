@@ -1,0 +1,30 @@
+stateDiagram-v2
+    direction TB
+    state "Очікує початку (Pending)" as Pending
+    state "Пропущено (Skipped)" as Skipped
+    state "Невдале виконання (Failed)" as Failed
+    state "Завершено (Completed)" as Completed
+    [*] --> Pending
+    Pending --> InProgress: Почати [інтерфейс активний]
+    Pending --> Skipped: Пропустити
+    state "Виконується (InProgress)" as InProgress {
+        [*] --> Working
+        state "Виконання поточного пункту" as Working
+        state "Перевірка виконання пункту" as Checking
+        Working --> Checking: Завершити пункт
+        Checking --> Working: [не підтверджено або перевірка недоступна]
+        Checking --> Working: [підтверджено, є наступний пункт] / перейти до наступного
+    }
+    Checking --> Completed: [останній пункт підтверджено] / сервер прийняв завершення
+    InProgress --> Failed: Не вдалося виконати
+    Completed --> [*]
+    Failed --> [*]
+    Skipped --> [*]
+    note left of Pending
+        Калібрування погляду за потреби
+        виконують перед початком завдання.
+    end note
+    note right of Completed
+        NASA-TLX заповнюється після Completed.
+        Збереження анкети не змінює статус завдання.
+    end note

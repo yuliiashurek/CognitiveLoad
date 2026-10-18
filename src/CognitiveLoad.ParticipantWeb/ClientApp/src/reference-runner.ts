@@ -76,7 +76,7 @@ async function startReference(container: HTMLElement): Promise<void> {
             const response = await fetch(`${api}/api/admin/tasks/${task}/reference`, {
                 method: "POST", headers: await csrf(), body: JSON.stringify(body)
             });
-            if (!response.ok) throw new Error(`Запис не збережено: HTTP ${response.status}`);
+            if (!response.ok) throw new Error(`Запис не збережено HTTP ${response.status}`);
             const view = await response.json() as { referenceExecutionId: string };
             referenceId = view.referenceExecutionId;
             confirm.disabled = false;
@@ -88,7 +88,7 @@ async function startReference(container: HTMLElement): Promise<void> {
         confirm.disabled = true;
         const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST", headers: await csrf() });
         status.textContent = response.ok ? "Еталон підтверджено. Можна переходити до наступного кроку."
-            : `Не вдалося підтвердити еталон: HTTP ${response.status}`;
+            : `Не вдалося підтвердити еталон HTTP ${response.status}`;
         if (response.ok) next.hidden = false;
         else confirm.disabled = false;
     });

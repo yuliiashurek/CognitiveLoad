@@ -17,11 +17,14 @@
     let rawToken = readBootstrapToken();
     let session = null;
     let selectedInterface = null;
+    let lastDirectGazeAt = -Infinity;
     window.addEventListener("external-gaze-point", event => {
         if (!selectedInterface || selectedInterface.deliveryMode !== "External") return;
         const point = event.detail;
         void sendExtension({ type: "UPDATE_GAZE_POINT", requestId: crypto.randomUUID(), protocolVersion,
-            x: point.x, y: point.y, visible: point.visible }).catch(() => {});
+            x: point.x, y: point.y, visible: point.visible }).then(() => {
+                lastDirectGazeAt = performance.now();
+            }).catch(() => {});
     });
     let extensionId = sessionStorage.getItem(extensionIdStorageKey) || configuredExtensionId;
     let extensionCompatible = false;
@@ -52,8 +55,8 @@
         list.scrollTop = list.scrollHeight;
     };
     const humanError = message => {
-        if (/Configure significant action selectors/.test(message)) return "Записані дані збережені, але еталон ще не створено: на цьому сайті не розпізнано значущих дій. Потрібно налаштувати, які натискання зараховувати. Повторення проходження без зміни налаштувань не допоможе.";
-        if (/Extension handshake timed out|not installed or not reachable|extension messaging is unavailable/i.test(message)) return "Втрачено зв’язок із розширенням. Залиште цю сторінку відкритою: завершення буде повторено після відновлення зв’язку. Перевірте, чи розширення ввімкнене.";
+        if (/Configure significant action selectors/.test(message)) return "Записані дані збережені, але еталон ще не створено на цьому сайті не розпізнано значущих дій. Потрібно налаштувати, які натискання зараховувати. Повторення проходження без зміни налаштувань не допоможе.";
+        if (/Extension handshake timed out|not installed or not reachable|extension messaging is unavailable/i.test(message)) return "Втрачено зв’язок із розширенням. Залиште цю сторінку відкритою завершення буде повторено після відновлення зв’язку. Перевірте, чи розширення ввімкнене.";
         if (/Дані ще не збережено:/.test(message)) return message;
         if (/seal-current-stream-first/.test(message)) return "Розширення підключене, але ще зберігає попереднє проходження. Завершіть його у попередній вкладці або натисніть «Завершити попередній запис» нижче.";
         if (/sender-not-allowed/.test(message)) return "Розширення не дозволяє підключення з цієї адреси. Відкрийте сторінку учасника на https://localhost:7016.";
@@ -92,7 +95,7 @@
         button.textContent = "Перевіряємо…";
         try {
             const result = await sendExtension({ type: "REPLAY_LAST_BATCH", requestId: crypto.randomUUID(), protocolVersion });
-            button.textContent = `Retry перевірено: ${result.acknowledgement.duplicateCount} duplicates`;
+            button.textContent = `Retry перевірено ${result.acknowledgement.duplicateCount} duplicates`;
             log(`Browser batch replay accepted=${result.acknowledgement.acceptedCount}, duplicates=${result.acknowledgement.duplicateCount}`);
         } catch (error) {
             button.disabled = false;
@@ -131,7 +134,7 @@
         try {
             const experiment = await apiFetch("/api/public/access", { headers: tokenHeaders() });
             setText("experiment-title", experiment.title);
-            setText("experiment-description", experiment.description || "Дотримуйтесь інструкцій на екрані — система проведе вас через усі кроки.");
+            setText("experiment-description", experiment.description || "Дотримуйтесь інструкцій на екрані - система проведе вас через усі кроки.");
             setText("interface-count", String(experiment.interfaceCount));
             byId("gaze-intro").hidden = experiment.gazeTrackingPolicy === "Disabled";
             setText("access-expiry", experiment.accessExpiresAt
@@ -190,7 +193,7 @@
             setText("session-id", session.sessionId);
             setText("interface-execution-id", selectedInterface.executionId);
             setText("interface-name", selectedInterface.name);
-            setText("task-progress", `Завдань у цій частині: ${selectedInterface.tasks.length}`);
+            setText("task-progress", `Завдань у цій частині ${selectedInterface.tasks.length}`);
             setText("diagnostic-lifecycle", interfaceStarted ? "execution-active" : "ready");
             const isHosted = selectedInterface.deliveryMode === "Hosted";
             setText("target-origin", isHosted
@@ -338,7 +341,7 @@
             extensionCompatible = false;
             setText("extension-installed", detected ? "Installed" : "Not installed/reachable");
             setText("extension-compatible", "Not checked");
-            if (!detected) setText("extension-version", "—");
+            if (!detected) setText("extension-version", "-");
             setMessage(error.message, true);
             if (error.message === "seal-current-stream-first") offerPreviousRecordingFinish();
         }
@@ -472,9 +475,9 @@
                 window.cognitiveLoadExternalGaze.measurement(state.targetMeasurement ?? null);
                 byId("request-permission").disabled = state.permissionGranted === true;
                 byId("open-interface").disabled = state.permissionGranted !== true || state.activated === true || finishing || state.sealed || !window.cognitiveLoadExternalGaze.ready();
-                setText("ingestion-status", `Browser queued: ${state.queued}; committed sequence: ${state.highestCommitted}; dropped: ${state.dropped}; sealed: ${state.sealed}; ${state.transportError || ""}`);
+                setText("ingestion-status", `Browser queued ${state.queued}; committed sequence ${state.highestCommitted}; dropped ${state.dropped}; sealed ${state.sealed}; ${state.transportError || ""}`);
                 if (state.transportError)
-                    setMessage(`Дані ще не збережено: ${state.transportError}. Черга залишається в розширенні.`, true);
+                    setMessage(`Дані ще не збережено ${state.transportError}. Черга залишається в розширенні.`, true);
                 if (finishing) {
                     await finishInterface();
                     await tryCompleteInterface();
@@ -565,10 +568,10 @@
             lastDomSnapshotSequenceNumber,
             ...response.snapshots.map(item => item.snapshotSequenceNumber));
         const latest = domFeatureSnapshots.at(-1);
-        setText("dom-features-status", `${domFeatureSnapshots.length} snapshot(s); latest extraction ${latest.extractionDurationMs.toFixed(2)} ms; ${latest.features.totalDomNodes} nodes; bounded-storage drops: ${domFeatureSnapshotsDropped}.`);
+        setText("dom-features-status", `${domFeatureSnapshots.length} snapshot(s); latest extraction ${latest.extractionDurationMs.toFixed(2)} ms; ${latest.features.totalDomNodes} nodes; bounded-storage drops ${domFeatureSnapshotsDropped}.`);
         byId("dom-features-preview").textContent = JSON.stringify(latest, null, 2);
         byId("download-dom-report").disabled = false;
-        log(`DOM snapshot #${latest.snapshotSequenceNumber}: ${latest.trigger}`);
+        log(`DOM snapshot #${latest.snapshotSequenceNumber} ${latest.trigger}`);
         show("dom-features-section");
     }
 
@@ -591,27 +594,37 @@
 
     function updateExtensionState(state) {
         setText("permission-state", state.permissionGranted ? "надано" : "потрібен дозвіл");
-        setText("producer-stream-id", state.producerStreamId || "—");
+        setText("producer-stream-id", state.producerStreamId || "-");
         setText("diagnostic-lifecycle", state.sealed ? "sealed" : state.stopping ? "stopping" : state.activated ? "capturing" : "ready");
     }
 
     async function relayLatestGaze() {
-        if (!session?.isVerification || !selectedInterface || selectedInterface.deliveryMode !== "External") return;
+        if (!session || !selectedInterface || selectedInterface.deliveryMode !== "External"
+            || performance.now() - lastDirectGazeAt < 2000) return;
         try {
             const response = await fetch(`${apiBaseUrl}/api/public/sessions/${session.sessionId}/interfaces/${selectedInterface.executionId}/latest-gaze`, {
                 headers: { Authorization: `Bearer ${sessionCredential.token}` }, cache: "no-store"
             });
             if (response.status === 204) {
+                if (performance.now() - lastDirectGazeAt < 2000) return;
                 await sendExtension({ type: "UPDATE_GAZE_POINT", requestId: crypto.randomUUID(), protocolVersion,
                     x: 0, y: 0, visible: false });
                 return;
             }
             if (!response.ok) return;
             const gaze = await response.json();
+            // A live camera message wins over a slower database response.
+            if (performance.now() - lastDirectGazeAt < 2000) return;
             const activeTask = selectedInterface.tasks.find(x => x.status === 2);
             const sameTask = !gaze.sessionTaskExecutionId || gaze.sessionTaskExecutionId === activeTask?.executionId;
+            const age = Date.now() - Date.parse(gaze.clientWallClockAt);
+            const x = gaze.screenXNormalized, y = gaze.screenYNormalized;
+            const clampedX = Math.max(0, Math.min(1, x)), clampedY = Math.max(0, Math.min(1, y));
+            const valid = Number.isFinite(x) && Number.isFinite(y)
+                && Math.hypot(x - clampedX, y - clampedY) <= .15;
             await sendExtension({ type: "UPDATE_GAZE_POINT", requestId: crypto.randomUUID(), protocolVersion,
-                x: gaze.screenXNormalized, y: gaze.screenYNormalized, visible: sameTask });
+                x: valid ? clampedX : 0, y: valid ? clampedY : 0,
+                visible: sameTask && valid && age >= -1000 && age <= 5000 });
         } catch { /* Debug visualization must never interrupt experiment lifecycle. */ }
     }
 
@@ -666,7 +679,7 @@
             await window.cognitiveLoadExternalGaze.stop();
             stopAcknowledged = true;
             setMessage(session.isVerification
-                ? "Зберігаємо еталон: передаємо дані та закриваємо потоки. Не закривайте сторінку."
+                ? "Зберігаємо еталон передаємо дані та закриваємо потоки. Не закривайте сторінку."
                 : "Зберігаємо дані та закриваємо потоки. Не закривайте сторінку до завершення збереження.");
         })();
         try { await finishRequest; }

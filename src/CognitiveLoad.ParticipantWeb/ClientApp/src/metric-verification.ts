@@ -16,7 +16,7 @@ export function initializeMetricVerificationInterface(root: HTMLElement): void {
     };
     const find = <T extends Element>(selector: string): T => {
         const element = root.querySelector<T>(selector);
-        if (!element) throw new Error(`Metric verification element is missing: ${selector}.`);
+        if (!element) throw new Error(`Metric verification element is missing ${selector}.`);
         return element;
     };
     const showState = (name: MetricState): void => {

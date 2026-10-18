@@ -26,7 +26,7 @@ test("additional time does not bypass quality or accuracy criteria",async()=>{
 });
 test("failure messages distinguish slow collection, accuracy and technical failures",()=>{
     const slow=calibrationFailureMessage(new CalibrationQualityError("insufficient-valid-samples"));
-    const accuracy=calibrationFailureMessage(new CalibrationQualityError("validation: 5/5 points; p95=0.4"));
+    const accuracy=calibrationFailureMessage(new CalibrationQualityError("validation 5/5 points; p95=0.4"));
     assert.notEqual(slow,accuracy);
     assert.notEqual(accuracy,calibrationFailureMessage(new Error("runtime failure")));
     assert.ok(!accuracy.includes("освітлення"));

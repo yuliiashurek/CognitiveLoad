@@ -178,18 +178,21 @@ public sealed class ExperimentalCollectionApiTests(ApiFixture fixture)
             $"/api/admin/experiments/{experimentId}/dataset/csv?population=Pilot&executionIds={Guid.NewGuid()}");
         Assert.Single(unknownCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries));
 
-        var participantId = rows[0].GetProperty("participantId").GetGuid();
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE participants SET anonymous_code = 'P-SYNTHDEMO01' WHERE id = {participantId}");
-        var realDataset = await JsonAsync(await _client.GetAsync(
+        var allDataset = await JsonAsync(await _client.GetAsync(
             $"/api/admin/experiments/{experimentId}/dataset?population=All"));
-        Assert.DoesNotContain(realDataset.GetProperty("rows").EnumerateArray(),
+        Assert.Contains(allDataset.GetProperty("rows").EnumerateArray(),
             row => row.GetProperty("sessionId").GetGuid() == firstSessionId);
-        var syntheticDataset = await JsonAsync(await _client.GetAsync(
-            $"/api/admin/experiments/{experimentId}/dataset?population=Synthetic"));
-        Assert.Equal(2, syntheticDataset.GetProperty("rows").GetArrayLength());
-        Assert.All(syntheticDataset.GetProperty("rows").EnumerateArray(),
-            row => Assert.True(row.GetProperty("isSynthetic").GetBoolean()));
+        Assert.All(allDataset.GetProperty("rows").EnumerateArray(),
+            row => Assert.False(row.TryGetProperty("isSynthetic", out _)));
+        Assert.DoesNotContain("IsSynthetic", selectedCsv);
+        Assert.Contains("IntegralIndexDifference", selectedCsv);
+        Assert.All(allDataset.GetProperty("rows").EnumerateArray(), row =>
+        {
+            Assert.True(row.TryGetProperty("integralIndex", out _));
+            Assert.True(row.TryGetProperty("integralIndexDifference", out _));
+            Assert.Equal("ridge-all-data-excel-2026-10-17-v2", row.GetProperty("integralIndexVersion").GetString());
+        });
+
     }
 
     private async Task<JsonElement> StartSessionAsync(string token)

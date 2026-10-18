@@ -41,6 +41,10 @@ let overlayIntegrityObserver: MutationObserver | undefined;
 let overlayActivity: HTMLElement | undefined;
 let gazePoint: HTMLElement | undefined;
 let developerGazeEnabled = false;
+let lastGazePoint: Record<string, unknown> | undefined;
+let lastGazeAt = 0;
+let gazeExpiry: number | undefined;
+let lastPointerPreviewAt = 0;
 let overlayGazeStatus: HTMLElement | undefined;
 let semanticClickListener: ((event: Event) => void) | undefined;
 let semanticChangeListener: ((event: Event) => void) | undefined;
@@ -152,7 +156,9 @@ async function attachToActiveExecution(documentInstanceId: string): Promise<Reco
 function publishBrowserEvent(event: CapturedBrowserEvent): Promise<void> {
     if (referenceMode && referenceClock.paused && event.eventType !== "state-changed") return Promise.resolve();
     const delivery = sendMessage({ type: "CAPTURE_EVENT", ...event });
-    if (["click", "scroll", "page-navigation"].includes(event.eventType)) {
+    if (["click", "scroll", "page-navigation", "meaningful-interaction", "error", "input-activity", "state-changed"].includes(event.eventType)
+        || event.eventType === "pointer" && performance.now() - lastPointerPreviewAt > 500) {
+        if (event.eventType === "pointer") lastPointerPreviewAt = performance.now();
         appendOverlayActivity(event.eventType);
     }
     if (event.eventType === "page-navigation") checkUrlCompletion();
@@ -229,6 +235,9 @@ function stopCapture(): void {
     overlayHost = undefined;
     gazePoint = undefined;
     overlayGazeStatus = undefined;
+    overlayActivity = undefined;
+    lastGazePoint = undefined;
+    if (gazeExpiry !== undefined) clearTimeout(gazeExpiry);
 }
 
 function installSemanticRules(): void {
@@ -455,7 +464,7 @@ async function finishReference(button: HTMLButtonElement, status: HTMLElement): 
         button.disabled = false;
         button.textContent = "Завершити еталон";
         status.textContent = response?.error
-            ? `Не вдалося завершити еталон: ${String(response.error)}`
+            ? `Не вдалося завершити еталон ${String(response.error)}`
             : "Не вдалося передати завершення. Перевірте, чи відкрито сторінку керування та чи не перезавантажувалося розширення.";
         return;
     }
@@ -503,7 +512,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
     const collapse = document.createElement("button");
     collapse.className = "collapse"; collapse.textContent = "−";
     const title = document.createElement("strong");
-    title.textContent = researcher ? "CognitiveLoad — запис еталона" : "CognitiveLoad — завдання";
+    title.textContent = researcher ? "CognitiveLoad - запис еталона" : "CognitiveLoad - завдання";
     const meta = document.createElement("div"); meta.className = "meta";
     const instruction = document.createElement("div"); instruction.className = "instruction";
     const list = document.createElement("ol"); list.className = "all";
@@ -521,8 +530,8 @@ function installStepOverlay(context: Record<string, unknown>): void {
         const paused = referenceClock.has("manual") || referenceClock.has("review");
         pause.textContent = paused ? "▶" : "Ⅱ";
         pause.title = paused ? "Продовжити запис" : "Пауза запису"; pause.setAttribute("aria-label",pause.title);
-        if (debug.firstChild) debug.firstChild.textContent = referenceClock.paused ? "Recording: Ⅱ Paused · Gaze: " : "Recording: ● Active · Gaze: ";
-        pauseStatus.textContent = referenceClock.paused ? "Пауза: дії та час налаштування не входять до еталона." : "Запис дій і часу триває.";
+        if (debug.firstChild) debug.firstChild.textContent = referenceClock.paused ? "Recording Ⅱ Paused · Gaze " : "Recording ● Active · Gaze ";
+        pauseStatus.textContent = referenceClock.paused ? "Пауза дії та час налаштування не входять до еталона." : "Запис дій і часу триває.";
     };
     pause.addEventListener("click", () => {
         if (referenceClock.has("manual") || referenceClock.has("review")) {
@@ -556,7 +565,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
 
     overlayActivity = document.createElement("ol");
     if (researcher) {
-        debug.textContent = `Recording: ● Active · Gaze: `;
+        debug.textContent = `Recording ● Active · Gaze `;
         overlayGazeStatus = document.createElement("span"); overlayGazeStatus.textContent = "Unavailable";
         debug.append(overlayGazeStatus, overlayActivity);
     }
@@ -585,11 +594,26 @@ function installStepOverlay(context: Record<string, unknown>): void {
         const gazeLabel=document.createElement("label"), eventsLabel=document.createElement("label");
         const gazeToggle=document.createElement("input"), eventsToggle=document.createElement("input");
         gazeToggle.type=eventsToggle.type="checkbox";
+        gazeToggle.dataset.developerGaze = "true"; eventsToggle.dataset.developerEvents = "true";
         gazeLabel.append(gazeToggle," Показати точку погляду"); eventsLabel.append(eventsToggle," Показати поточні події");
         overlayActivity!.hidden=true;developerGazeEnabled=false;
-        gazeToggle.onchange=()=>{developerGazeEnabled=gazeToggle.checked;if(!developerGazeEnabled&&gazePoint)gazePoint.style.display="none";};
-        eventsToggle.onchange=()=>{overlayActivity!.hidden=!eventsToggle.checked;};
-        developer.append(summary,gazeLabel,eventsLabel,overlayActivity!);panel.append(developer);
+        overlayGazeStatus=document.createElement("span"); overlayGazeStatus.dataset.gazeStatus="true";
+        overlayGazeStatus.textContent="Точку вимкнено";
+        gazeToggle.onchange=()=>{
+            developerGazeEnabled=gazeToggle.checked;
+            void chrome.storage?.local?.set({participantDeveloperGaze:gazeToggle.checked}).catch(()=>{});
+            if (lastGazePoint && performance.now()-lastGazeAt<2000) updateGazePoint(lastGazePoint);
+            else {
+                if(gazePoint)gazePoint.style.display="none";
+                overlayGazeStatus!.textContent=developerGazeEnabled ? "Очікування погляду. Залиште сторінку камери відкритою." : "Точку вимкнено";
+            }
+        };
+        eventsToggle.onchange=()=>{
+            void chrome.storage?.local?.set({participantDeveloperEvents:eventsToggle.checked}).catch(()=>{});
+            overlayActivity!.hidden=!eventsToggle.checked;
+            if(eventsToggle.checked) appendOverlayActivity("Показ подій увімкнено");
+        };
+        developer.append(summary,gazeLabel,overlayGazeStatus,eventsLabel,overlayActivity!);panel.append(developer);
     }
     shadow.append(style, panel);
     makePanelMovable(overlayHost, panel, title, active => { if(researcher)setReferencePause("panel-resize", active); });
@@ -715,7 +739,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                         row.element.style.display=match ? "block" : "none";
                         if(match) count++;
                     }
-                    searchCount.textContent = `Знайдено: ${count}. Вибрано: ${selected.size}.` + (count ? "" : " Спробуйте іншу назву або виберіть елемент на сторінці.");
+                    searchCount.textContent = `Знайдено ${count}. Вибрано ${selected.size}.` + (count ? "" : " Спробуйте іншу назву або виберіть елемент на сторінці.");
                 };
                 let mode: "result" | "action" | "both" = reviewMode;
                 const modeField = document.createElement("fieldset");
@@ -737,7 +761,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                 }
                 actionChoice.value = reviewAction;
                 const actionEmpty = document.createElement("p");
-                actionEmpty.textContent = "Якщо потрібної дії немає: натисніть «Продовжити запис», виконайте її на сайті й знову відкрийте налаштування завершення.";
+                actionEmpty.textContent = "Якщо потрібної дії немає натисніть «Продовжити запис», виконайте її на сайті й знову відкрийте налаштування завершення.";
                 actionArea.append(actionHint,actionChoice,actionEmpty);
                 const selectedList=document.createElement("div"); selectedList.dataset.selectedResults="true";
                 const checkboxes=new Map<string,HTMLInputElement>();
@@ -760,7 +784,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     for(const item of tableSelected){
                         if(!rowIds.has(item.row))rowIds.set(item.row,rowIds.size+1);
                         const row=document.createElement("div");row.className="selection-row";
-                        const label=document.createElement("span");label.textContent=`Група рядка ${rowIds.get(item.row)}: ${item.label}`;
+                        const label=document.createElement("span");label.textContent=`Група рядка ${rowIds.get(item.row)} ${item.label}`;
                         const remove=document.createElement("button");remove.textContent="×";remove.title="Прибрати клітинку";
                         remove.onclick=()=>{tableSelected.splice(tableSelected.indexOf(item),1);updateMode();};
                         row.append(label,remove);selectedList.append(row);
@@ -829,7 +853,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     cancelResultPicker?.();
                     if(wasPicking)return;
                     activeButton.setAttribute("aria-pressed","true");
-                    status.textContent = "Натисніть потрібний елемент. Цей клік не виконає дію сайту і не потрапить у метрики. Escape — скасувати.";
+                    status.textContent = "Натисніть потрібний елемент. Цей клік не виконає дію сайту і не потрапить у метрики. Escape - скасувати.";
                     const cleanup = () => {
                         window.removeEventListener("click", choose, true);
                         window.removeEventListener("keydown", escape, true);
@@ -846,7 +870,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                                 if(!stillCurrent() || !cell){status.textContent="Не вдалося визначити колонку й рядок. Виберіть клітинку всередині таблиці.";return;}
                                 const old=tableSelected.findIndex(x=>x.table===cell.table && x.row===cell.row && x.column===cell.column);
                                 if(old>=0)tableSelected[old]=cell;else tableSelected.push(cell);
-                                updateMode();status.textContent="Клітинку додано. Клітинки однієї групи мають бути в одному рядку. Escape — завершити вибір.";
+                                updateMode();status.textContent="Клітинку додано. Клітинки однієї групи мають бути в одному рядку. Escape - завершити вибір.";
                             });
                             return;
                         }
@@ -872,7 +896,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     cancelResultPicker?.(); save.disabled = true;
                     const rule = makeRule();
                     const json = JSON.stringify(rule);
-                    // Re-read twice: a stale or transient result cannot become a confirmed reference.
+                    // Re-read twice a stale or transient result cannot become a confirmed reference.
                     for (let attempt = 0; attempt < 2; attempt++) {
                         await new Promise(resolve => setTimeout(resolve, 300));
                         const current = await captureVerificationState(document, true);
@@ -895,7 +919,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     finish.disabled = currentStepIndex + 1 < taskSteps.length;
                     const confirmed=document.createElement("p");confirmed.textContent="✓ Пункт підтверджено";
                     const summary=document.createElement("div");
-                    if(actionChoice.value){const line=document.createElement("p");line.textContent="Дія: "+actionChoice.selectedOptions[0].textContent;summary.append(line);}
+                    if(actionChoice.value){const line=document.createElement("p");line.textContent="Дія "+actionChoice.selectedOptions[0].textContent;summary.append(line);}
                     for(const item of [...selected.values(),...tableSelected]){const line=document.createElement("div");line.textContent=item.label;summary.append(line);}
                     review.classList.remove("editing");
                     review.replaceChildren(confirmed,summary,next,finish,alternative);
@@ -907,9 +931,9 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     const rule = makeRule();
                     const outcome = evaluateResult(await captureVerificationState(document, true), JSON.stringify(rule), actionKeys);
                     if (!stillCurrent()) return;
-                    status.textContent = outcome === "matched" ? "Умови виконані. Якщо це неправильний стан, уточніть критерії — вони ще недостатні."
+                    status.textContent = outcome === "matched" ? "Умови виконані. Якщо це неправильний стан, уточніть критерії - вони ще недостатні."
                         : outcome === "not-matched" ? "Умови не виконані. Для запису поверніть сайт у правильний стан."
-                        : "Перевірка невизначена: бракує однозначних даних. Це не помилка учасника.";
+                        : "Перевірка невизначена бракує однозначних даних. Це не помилка учасника.";
                 });
                 hint.textContent += " Перевірте також схожий неправильний стан кнопкою перевірки; перед записом поверніться до правильного результату.";
                 const tools=document.createElement("div");tools.className="result-tools";tools.append(pick,tablePick,automatic,all);
@@ -977,7 +1001,7 @@ function installStepOverlay(context: Record<string, unknown>): void {
                     status.textContent = "Перевірка підтвердила невиконані умови. Зараховано одну помилку спроби завершення. Виправте результат і повторіть перевірку.";
                 } else {
                     publishPrivacySafeBrowserEvent("state-changed", { kind: "verification-unconfirmed", stepId: step.id });
-                    status.textContent = "Результат ще не підтверджено. Зараховано невдалу спробу завершення: перші дві — Minor, від третьої для цього пункту — Major. Завершіть потрібні дії та повторіть перевірку.";
+                    status.textContent = "Результат ще не підтверджено. Зараховано невдалу спробу завершення перші дві - Minor, від третьої для цього пункту - Major. Завершіть потрібні дії та повторіть перевірку.";
                 }
             }
         } catch {
@@ -1041,7 +1065,16 @@ function installStepOverlay(context: Record<string, unknown>): void {
         gazePoint = document.createElement("div");
         Object.assign(gazePoint.style, { display: "none", position: "fixed", width: "12px", height: "12px",
             margin: "-6px", borderRadius: "50%", background: "#ff4f64", boxShadow: "0 0 0 3px #fff8", pointerEvents: "none" });
+        gazePoint.dataset.gazePoint="true";
+        gazePoint.style.zIndex="2147483647";
         shadow.append(gazePoint);
+        if(!researcher) void chrome.storage?.local?.get(["participantDeveloperGaze","participantDeveloperEvents"]).then(saved=>{
+            if(!panel.isConnected)return;
+            for(const [selector,key] of [["[data-developer-gaze]","participantDeveloperGaze"],["[data-developer-events]","participantDeveloperEvents"]]){
+                const box=shadow.querySelector<HTMLInputElement>(selector);
+                if(box && saved[key]===true){box.checked=true;box.dispatchEvent(new Event("change"));}
+            }
+        }).catch(()=>{});
     }
 }
 
@@ -1096,7 +1129,7 @@ function installResearchOverlay(context: Record<string, unknown>): void {
     const manualCompletionButton = `<button type="button" class="finish" data-complete-task data-finish-reference>Завершити еталон</button><div data-finish-status></div>`;
     panel.innerHTML = `<button type="button" class="collapse" data-collapse>−</button><strong>CognitiveLoad Research Mode</strong>
         <dl><dt>Tracking</dt><dd>Active</dd><dt>Gaze</dt><dd data-gaze-status>Unavailable</dd>
-        <dt>Task</dt><dd>${escapeHtml(String(context.experimentTaskId ?? "—"))}</dd>
+        <dt>Task</dt><dd>${escapeHtml(String(context.experimentTaskId ?? "-"))}</dd>
         <dt>URL</dt><dd>${escapeHtml(location.pathname)}</dd></dl><ol></ol>${manualCompletionButton}`;
     const style = document.createElement("style");
     style.textContent = `:host{all:initial}section{pointer-events:auto;width:260px;padding:12px;border-radius:10px;background:#201b18e6;color:#fff;font:12px/1.35 system-ui;box-shadow:0 8px 28px #0006}strong{display:block;margin-bottom:8px;color:#f4c95d}button{font:inherit;color:#fff;border:1px solid #ffffff55;border-radius:6px;cursor:pointer}.collapse{float:right;background:transparent}.finish{display:block;width:100%;margin-top:10px;padding:8px 10px;background:#a4512ccc;border-color:#e9b190aa;font-weight:650}.finish:hover{background:#ba6038ee}.finish:disabled{cursor:default;opacity:.6}dl{display:grid;grid-template-columns:65px 1fr;gap:3px;margin:0}dt{color:#cfc6bd}dd{margin:0;overflow:hidden;text-overflow:ellipsis}ol{max-height:90px;overflow:hidden;padding-left:20px;margin:8px 0 0}`;
@@ -1155,19 +1188,25 @@ function appendOverlayActivity(kind: string): void {
     const item = document.createElement("li");
     item.textContent = `${new Date().toLocaleTimeString()} ${kind}`;
     overlayActivity.prepend(item);
-    while (overlayActivity.children.length > 5) overlayActivity.lastElementChild?.remove();
+    while (overlayActivity.children.length > 12) overlayActivity.lastElementChild?.remove();
 }
 
 function updateGazePoint(message: Record<string, unknown>): void {
+    lastGazePoint=message; lastGazeAt=performance.now();
     if (!gazePoint) return;
     const x = Number(message.x), y = Number(message.y);
     const visible = (referenceMode || developerGazeEnabled) && message.visible === true && Number.isFinite(x) && Number.isFinite(y);
-    if (overlayGazeStatus) overlayGazeStatus.textContent = visible ? "Active" : "Unavailable";
+    if (overlayGazeStatus) overlayGazeStatus.textContent = visible ? "Погляд надходить" : developerGazeEnabled ? "Немає поточного сигналу погляду" : "Точку вимкнено";
     gazePoint.style.display = visible ? "block" : "none";
     if (visible) {
-        gazePoint.style.left = `${Math.max(0, Math.min(1, x)) * innerWidth}px`;
-        gazePoint.style.top = `${Math.max(0, Math.min(1, y)) * innerHeight}px`;
+        gazePoint.style.left = `${Math.max(6, Math.min(innerWidth-6, x * innerWidth))}px`;
+        gazePoint.style.top = `${Math.max(6, Math.min(innerHeight-6, y * innerHeight))}px`;
     }
+    if(gazeExpiry!==undefined)clearTimeout(gazeExpiry);
+    gazeExpiry=window.setTimeout(()=>{
+        if(gazePoint)gazePoint.style.display="none";
+        if(developerGazeEnabled&&overlayGazeStatus)overlayGazeStatus.textContent="Очікування нового сигналу погляду";
+    },2000);
 }
 
 function escapeHtml(value: string): string {

@@ -30,7 +30,7 @@ export class CalibrationController {
                     const captured=await this.collect(1600);
                     const quality=evaluatePoint(captured); accepted=quality.accepted;
                     if(accepted) all.push(aggregatePoint(x,y,captured));
-                    else { rejected++; lastDetail=`точка ${index+1}: ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`; this.onProgress?.(`Calibration point ${index+1} rejected: ${quality.reasons.join(",")}`,index+1,9); if(attempt<5){repeats++; this.prompt.textContent="Точка була нестабільною. Подивіться на неї ще раз."; await wait(700); } }
+                    else { rejected++; lastDetail=`точка ${index+1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`; this.onProgress?.(`Calibration point ${index+1} rejected ${quality.reasons.join(",")}`,index+1,9); if(attempt<5){repeats++; this.prompt.textContent="Точка була нестабільною. Подивіться на неї ще раз."; await wait(700); } }
                 }
                 if(!accepted)throw new CalibrationQualityError(lastDetail);
             }
@@ -39,17 +39,17 @@ export class CalibrationController {
                 this.onProgress?.(refining ? "Calibration refinement validation" : "Calibration validation");
                 for(let index=0;index<points.length;index++){
                     const [x,y]=points[index];
-                    this.prompt.textContent=`${refining ? "Уточнюємо точність" : "Перевірка точності"}: дивіться на точку (${index+1} з 5)`;
+                    this.prompt.textContent=`${refining ? "Уточнюємо точність" : "Перевірка точності"} дивіться на точку (${index+1} з 5)`;
                     this.place(x,y); await wait(600);
                     const captured=await this.collect(1600);
                     const quality=evaluatePoint(captured);
-                    if(!quality.accepted)throw new CalibrationQualityError(`перевірка, точка ${index+1}: ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
+                    if(!quality.accepted)throw new CalibrationQualityError(`перевірка, точка ${index+1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
                     validation.push(aggregatePoint(x,y,captured));
                 }
                 return validation;
             });
             const {model,metrics,validation,refined}=result;
-            if(!acceptsValidation(metrics, validation.length))throw new CalibrationQualityError(`validation: ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean)?metrics.mean.toFixed(3):"n/a"}; p95=${Number.isFinite(metrics.p95)?metrics.p95.toFixed(3):"n/a"}; model=${model.modelType}; refined=${refined}`);
+            if(!acceptsValidation(metrics, validation.length))throw new CalibrationQualityError(`validation ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean)?metrics.mean.toFixed(3):"n/a"}; p95=${Number.isFinite(metrics.p95)?metrics.p95.toFixed(3):"n/a"}; model=${model.modelType}; refined=${refined}`);
             const acquisition=captureQuality(capture);
             if(this.requireFrameQuality && !acquisition.accepted)throw new CalibrationQualityError("capture-rate");
             return {id:crypto.randomUUID(),clientCreatedAt:new Date().toISOString(),devicePixelRatio:globalThis.devicePixelRatio??1,
@@ -84,12 +84,12 @@ export async function collectCalibrationSamples(read:()=>RawGazeObservation[],mi
 export function calibrationFailureMessage(error:unknown):string {
     if(!(error instanceof CalibrationQualityError))return "Сталася технічна помилка калібрування. Повторіть підключення камери та спробу.";
     const detail=error.detail;
-    if(detail.includes("capture-rate"))return "Камера або модель не забезпечує потрібну частоту: необхідно щонайменше 5 вимірювань/с та 80% розпізнаних кадрів. Закрийте зайві програми й повторіть перевірку перед дослідженням.";
+    if(detail.includes("capture-rate"))return "Камера або модель не забезпечує потрібну частоту необхідно щонайменше 5 вимірювань/с та 80% розпізнаних кадрів. Закрийте зайві програми й повторіть перевірку перед дослідженням.";
     if(detail.includes("tracking-loss") || detail.includes("low-confidence"))return "Камера недостатньо стабільно розпізнавала обличчя. Розташуйте його повністю в кадрі, перевірте відблиски та повторіть спробу.";
     if(detail.includes("insufficient-valid-samples"))return "Не вдалося зібрати достатньо вимірювань. Обробка камери може бути повільною. Закрийте зайві програми та повторіть спробу.";
     if(detail.includes("unstable-signal"))return "Напрямок погляду був нестабільним. Тримайте голову нерухомо й дивіться на точку до її переміщення.";
     const mean=/mean=([0-9.]+)/.exec(detail)?.[1], p95=/p95=([0-9.]+)/.exec(detail)?.[1];
-    const measured=mean && p95 ? ` Середня похибка: ${Number(mean).toFixed(3)} (межа 0.150); найбільша з 5 точок: ${Number(p95).toFixed(3)} (межа 0.250).` : "";
+    const measured=mean && p95 ? ` Середня похибка ${Number(mean).toFixed(3)} (межа 0.150); найбільша з 5 точок ${Number(p95).toFixed(3)} (межа 0.250).` : "";
     return (detail.includes("refined=true") ? "Автоматичне уточнення завершено, але потрібну точність погляду не підтверджено. Це може бути обмеженням поточного сигналу камери або моделі; повторення тих самих дій не гарантує покращення." : "Точки пройдено, але контрольна перевірка не підтвердила потрібну точність погляду.")+measured;
 }
 

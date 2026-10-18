@@ -13,9 +13,12 @@
     form.insertBefore(holder,form.querySelector('.form-action'));
     editor.querySelector('legend').hidden=true;
     editor.querySelector('[data-variant-add]').hidden=true;
-    let active=0;
+    let active =  0;
+
+    // tab номер, починаємо з першого
     const cards=()=>[first,...list.children];
-    function prepareSteps(card) {
+    function stepsStuff( card ) {
+        // steps text ще потрібен для submit
         const source=card.querySelector('[data-field="StepsText"]');
         if(!source || source.dataset.enhanced)return;
         source.dataset.enhanced='true';source.required=false;source.closest('label').hidden=true;
@@ -39,21 +42,23 @@
         addStep.onclick=()=>{append();rows.lastElementChild.querySelector('input').focus();};steps.append(addStep);
         source.closest('label').after(steps);
     }
-    function draw(){
+
+    function DrawTabs() {
         active=Math.min(active,cards().length-1);tabs.replaceChildren();tabs.hidden=!enabled.checked;
         editor.hidden=!enabled.checked||active===0;editor.disabled=!enabled.checked;
         cards().forEach((card,index)=>{
             card.classList.add('interface-settings');
-            prepareSteps(card);
+            stepsStuff(card);
             card.hidden=index!==active;card.id=`interface-settings-${index}`;card.setAttribute('role','tabpanel');
             const tab=document.createElement('button');tab.type='button';tab.textContent=`Інтерфейс ${index+1}`;
             tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(index===active));tab.setAttribute('aria-controls',card.id);
-            tab.onclick=()=>{active=index;draw();};tabs.append(tab);
+            tab.onclick=()=>{active=index;DrawTabs();};tabs.append(tab);
         });
         const plus=document.createElement('button');plus.type='button';plus.textContent='＋';plus.setAttribute('aria-label','Додати інтерфейс');
         plus.disabled=cards().length>=5;plus.onclick=add;tabs.append(plus);
     }
-    const reindex = () => [...list.children].forEach((card, index) => {
+    // після remove оновлюємо індекси полів
+    const fixNumbers  = () => [...list.children].forEach((card, index) => {
         card.querySelector('[data-variant-title]').textContent = `Варіант ${index + 2}`;
         for (const field of card.querySelectorAll('[data-field]')) field.name = `External.Variants[${index}].${field.dataset.field}`;
         card.querySelector('[data-variant-remove]').disabled = false;
@@ -70,22 +75,22 @@
             <label>Назва завдання<input data-field="TaskTitle" class="form-control" required maxlength="200" value="Виконайте завдання на сайті"></label>
             <label>Показ інструкції<select data-field="InstructionMode" class="form-select"><option value="FullTask">Усі пункти</option><option value="StepByStep">По одному пункту</option></select></label>
             <label class="full">Інструкція<textarea data-field="Instructions" class="form-control" required maxlength="8000"></textarea></label>
-            <label class="full">Пункти — кожен з нового рядка<textarea data-field="StepsText" class="form-control" rows="5" required></textarea></label>
+            <label class="full">Пункти - кожен з нового рядка<textarea data-field="StepsText" class="form-control" rows="5" required></textarea></label>
             <button class="btn btn-secondary" type="button" data-variant-remove>Видалити варіант</button>`;
         list.append(card);
-        reindex();
-        active=cards().length-1;draw();
+        fixNumbers();
+        active=cards().length-1;DrawTabs();
     };
     const update = () => {
-        active=0;draw();
+        active=0;DrawTabs();
     };
     list.addEventListener('click', event => {
         const remove = event.target.closest('[data-variant-remove]');
-        if (remove) { remove.closest('[data-variant]').remove(); reindex(); active=0;draw(); }
+        if (remove) { remove.closest('[data-variant]').remove(); fixNumbers(); active=0;DrawTabs(); }
     });
     editor.querySelector('[data-variant-add]').addEventListener('click', add);
     enabled.addEventListener('change', update);
-    form.addEventListener('invalid',event=>{const index=cards().findIndex(card=>card.contains(event.target));if(index>=0){active=index;draw();}},true);
-    tabs.addEventListener('keydown',event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();active=(active+(event.key==='ArrowRight'?1:-1)+cards().length)%cards().length;draw();tabs.children[active].focus();}});
-    reindex(); update();
+    form.addEventListener('invalid',event=>{const index=cards().findIndex(card=>card.contains(event.target));if(index>=0){active=index;DrawTabs();}},true);
+    tabs.addEventListener('keydown',event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();active=(active+(event.key==='ArrowRight'?1:-1)+cards().length)%cards().length;DrawTabs();tabs.children[active].focus();}});
+    fixNumbers(); update();
 })();

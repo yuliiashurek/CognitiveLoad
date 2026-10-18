@@ -1,3 +1,4 @@
+using CognitiveLoad.Application.Analytics;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -31,9 +32,13 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
                 && (population != DatasetPopulation.Normal || !s.IsVerification)
                 && (population != DatasetPopulation.Verification || s.IsVerification))
             .ToListAsync(ct);
-        var syntheticIds = await db.Participants.AsNoTracking().Where(p => p.AnonymousCode.StartsWith("P-SYNTH")).Select(p => p.Id).ToListAsync(ct);
-        sessionRows = sessionRows.Where(s => population == DatasetPopulation.Synthetic ? syntheticIds.Contains(s.ParticipantId) : !syntheticIds.Contains(s.ParticipantId)).ToList();
         var sessionIds = sessionRows.Select(x => x.Id).ToArray();
+        var profiles = await db.Sessions.AsNoTracking().Where(x => sessionIds.Contains(x.Id))
+            .Select(x => new { x.Id, Profile = EF.Property<string>(x, "ParticipantProfileSnapshot") })
+            .ToDictionaryAsync(x => x.Id, x => x.Profile, ct);
+        var calibrations = await db.Set<CalibrationRun>().AsNoTracking()
+            .Where(x => sessionIds.Contains(x.SessionId))
+            .Select(x => new { x.SessionId, x.ClientCreatedAt }).ToListAsync(ct);
         var participantIds = sessionRows.Select(x => x.ParticipantId).ToArray();
         var participants = await db.Participants.AsNoTracking().Where(x => participantIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.AnonymousCode, ct);
@@ -92,9 +97,23 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
                 || ((MetricQualityFlag)(metric?.QualityFlags ?? 0)).HasFlag(MetricQualityFlag.TechnicalFailure);
             var flags = (MetricQualityFlag)(metric?.QualityFlags ?? 0);
             if (technicalFailure) flags |= MetricQualityFlag.TechnicalFailure;
-            rows.Add(new ExperimentDatasetRow
+            int? age = null;
+            string? activity = null;
+            if (profiles.GetValueOrDefault(session.Id) is { Length: > 0 } profile)
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(profile);
+                    if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("Age", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) age = number;
+                    if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("Activity", out var activityValue) && activityValue.ValueKind == JsonValueKind.String) activity = activityValue.GetString();
+                }
+                catch (JsonException) { }
+            }
+            var row = new ExperimentDatasetRow
             {
                 ParticipantId = session.ParticipantId,
+                ParticipantAge = age,
+                ParticipantActivity = activity,
                 AnonymousCode = participants.GetValueOrDefault(session.ParticipantId),
                 SessionId = session.Id,
                 IsVerification = session.IsVerification,
@@ -166,7 +185,21 @@ internal sealed class ExperimentDatasetService(CognitiveLoadDbContext db) : IExp
                 NasaFrustration = assessment?.Frustration,
                 RawNasaTlxScore = assessment?.RawScore,
                 AssessmentVersion = assessment?.AssessmentVersion
-            });
+            };
+            var index = IntegralWorkloadIndex.Calculate(row, session.IsVerification
+                ? CognitiveLoad.Domain.Experiments.GazeTrackingPolicy.Disabled : experiment.GazeTrackingPolicy,
+                calibrations.Any(x => x.SessionId == session.Id && x.ClientCreatedAt <= (taskExecution.FinishedAt ?? DateTimeOffset.MinValue)),
+                taskExecution.Status == TaskExecutionStatus.Completed);
+            row.IntegralIndex = index.Score;
+            row.IntegralIndexDifference = index.Difference;
+            row.IntegralIndexMetricCount = index.MetricCount;
+            row.IntegralIndexVersion = index.Version;
+            row.IntegralIndexStatus = index.Status;
+            row.IntegralIndexNote = index.Note;
+            if (session.IsVerification) row.IntegralIndexNote += " Розрахунок для еталонного виконання без погляду.";
+            if (metric is not null && ReadInputGuid(metric.InputsJson, "RetrospectiveReferenceExecutionId") is not null)
+                row.IntegralIndexNote += " Еталон застосовано ретроспективно.";
+            rows.Add(row);
         }
         var ordered = rows.OrderBy(x => x.SessionId).ThenBy(x => x.ExecutionOrder).ToArray();
         return new(sessionRows.Select(x => x.ParticipantId).Distinct().Count(), ordered.Length,
@@ -222,8 +255,8 @@ public static class ExperimentDatasetCsv
     private const char Delimiter = ';';
     private static readonly string[] Columns =
     [
-        nameof(ExperimentDatasetRow.ParticipantId), nameof(ExperimentDatasetRow.AnonymousCode), nameof(ExperimentDatasetRow.SessionId),
-        nameof(ExperimentDatasetRow.IsVerification), nameof(ExperimentDatasetRow.IsSynthetic),
+        nameof(ExperimentDatasetRow.ParticipantAge), nameof(ExperimentDatasetRow.ParticipantActivity), nameof(ExperimentDatasetRow.ParticipantId), nameof(ExperimentDatasetRow.AnonymousCode), nameof(ExperimentDatasetRow.SessionId),
+        nameof(ExperimentDatasetRow.IsVerification),
         nameof(ExperimentDatasetRow.SessionTaskExecutionId), nameof(ExperimentDatasetRow.ExperimentId),
         nameof(ExperimentDatasetRow.ExperimentInterfaceId), nameof(ExperimentDatasetRow.InterfaceCondition),
         nameof(ExperimentDatasetRow.ExperimentTaskId), nameof(ExperimentDatasetRow.TaskKey),
@@ -251,7 +284,10 @@ public static class ExperimentDatasetCsv
         nameof(ExperimentDatasetRow.NasaMentalDemand), nameof(ExperimentDatasetRow.NasaPhysicalDemand),
         nameof(ExperimentDatasetRow.NasaTemporalDemand), nameof(ExperimentDatasetRow.NasaPerformance),
         nameof(ExperimentDatasetRow.NasaEffort), nameof(ExperimentDatasetRow.NasaFrustration),
-        nameof(ExperimentDatasetRow.RawNasaTlxScore), nameof(ExperimentDatasetRow.AssessmentVersion)
+        nameof(ExperimentDatasetRow.RawNasaTlxScore), nameof(ExperimentDatasetRow.IntegralIndex),
+        nameof(ExperimentDatasetRow.IntegralIndexDifference), nameof(ExperimentDatasetRow.IntegralIndexMetricCount),
+        nameof(ExperimentDatasetRow.IntegralIndexVersion), nameof(ExperimentDatasetRow.IntegralIndexStatus),
+        nameof(ExperimentDatasetRow.IntegralIndexNote), nameof(ExperimentDatasetRow.AssessmentVersion)
     ];
 
     public static byte[] Write(IReadOnlyList<ExperimentDatasetRow> rows)

@@ -446,8 +446,8 @@ test("content script characterization remains stable across core extraction", as
                     const root=this.getRootNode(), panel=root.querySelector('.participant-panel');
                     const menu=root.querySelector('.developer-menu'), boxes=menu.querySelectorAll('input');
                     const collapsed=!menu.open, eventsHidden=menu.querySelector('ol').hidden;
-                    boxes[0].click(); boxes[1].click();
                     globalThis.__clContentListeners.forEach(l=>l({type:'UPDATE_GAZE_POINT',x:.3,y:.4,visible:true}));
+                    boxes[0].click(); boxes[1].click();
                     const marker=[...root.children].find(n=>n.style?.position==='fixed');
                     const gazeVisible=marker.style.display==='block';boxes[0].click();
                     return {collapsed, eventsHidden, gazeVisible, gazeHidden:marker.style.display==='none',
@@ -775,6 +775,29 @@ test("content script characterization remains stable across core extraction", as
                     addEnabled:!document.querySelector('.interface-tabs button:last-child').disabled};
             })()`);
             assert.deepEqual(state,{count:5,cap:true,visible:1,retained:'Fifth',finalName:'External.Variants[2].Name',addEnabled:true});
+        });
+        await t.test("admin sorting preserves selection and orders numbers, dates and missing values", async () => {
+            await navigate(cdp, 'about:blank');
+            await evaluate(cdp, `document.body.innerHTML = '<table data-sortable-executions><thead><tr><th data-sort-skip><input type="checkbox"></th><th>Код</th><th data-sort-type="number">Бал</th><th data-sort-type="number">Дата</th></tr></thead><tbody>' +
+                [['a','P-10','10.05','300'],['b','P-2','-2.3','100'],['c','P-1','','200'],['d','P-3','0','400']].map(([id,code,value,date]) =>
+                '<tr id="'+id+'"><td><input type="checkbox" '+(id==='a'?'checked':'')+'></td><td>'+code+'</td><td data-sort-value="'+value+'">'+(value||'-')+'<small>8 показників</small></td><td data-sort-value="'+date+'">дата</td></tr>').join('')+'</tbody></table>';
+                document.querySelector('#a').classList.add('selected');
+                window.sortClicked=0;document.querySelector('#a').onclick=()=>window.sortClicked++;`);
+            await evaluate(cdp, await readFile(path.join(extensionRoot,'../src/CognitiveLoad.AdminWeb/wwwroot/js/execution-sorting.js'),'utf8'));
+            const state = await evaluate(cdp, `(() => {
+                const headers=[...document.querySelectorAll('th')];
+                const order=()=>[...document.querySelectorAll('tbody tr')].map(r=>r.id).join('');
+                headers[2].querySelector('button').click();const asc=order();
+                headers[2].querySelector('button').click();const desc=order();
+                const direction=headers[2].getAttribute('aria-sort');
+                headers[3].querySelector('button').click();const dates=order();
+                headers[1].querySelector('button').click();const codes=order();
+                document.querySelector('#a').click();
+                return {asc,desc,dates,codes,direction,reset:headers[2].getAttribute('aria-sort'),
+                    checked:document.querySelector('#a input').checked,selected:document.querySelector('#a').classList.contains('selected'),
+                    clicked:window.sortClicked,buttons:document.querySelectorAll('th button').length};
+            })()`);
+            assert.deepEqual(state,{asc:'bdac',desc:'adbc',dates:'bcad',codes:'cbda',direction:'descending',reset:'none',checked:true,selected:true,clicked:1,buttons:3});
         });
     } finally {
         cdp?.close();

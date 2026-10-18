@@ -23,7 +23,7 @@
             {
                 <div class="task-copy"><strong>@task.Title</strong><span>@task.Instructions</span></div>
                 <ol>@foreach (var step in task.Steps.OrderBy(x => x.Order)){<li>@step.Instruction</li>}</ol>
-                <p>Режим: @(task.InstructionMode == 2 ? "По одному пункту" : "Усі пункти одразу")</p>
+                <p>Режим @(task.InstructionMode == 2 ? "По одному пункту" : "Усі пункти одразу")</p>
             }
         }
         <p>Для кожного варіанта зберігається та підтверджується власний еталон. Запис зовнішніх сайтів послідовно охоплює всі варіанти експерименту.</p>
@@ -37,7 +37,7 @@
         var referenceUrl = $"{Model.ParticipantBase}/reference/{item.ExperimentTaskId:D}" + (nextTaskId.HasValue ? $"?nextTaskId={nextTaskId.Value:D}" : "");
         <article class="admin-card reference-card" id="reference-@item.ExperimentTaskId">
             <div class="action-row"><p class="eyebrow">Крок @(index + 1) · Variant @(item.ConditionCode ?? definition.Name)</p><span class="status-chip @(item.Ready ? "ready" : "stale")">@item.Status</span></div>
-            <h3>@(item.Ready ? "Еталон готовий" : item.Status == "Stale" ? "Еталон застарів — запишіть повторно" : item.ReferenceExecutionId is not null ? "Еталон записано — очікує підтвердження" : "Потрібно записати еталон")</h3>
+            <h3>@(item.Ready ? "Еталон готовий" : item.Status == "Stale" ? "Еталон застарів - запишіть повторно" : item.ReferenceExecutionId is not null ? "Еталон записано - очікує підтвердження" : "Потрібно записати еталон")</h3>
             @if(definition.DeliveryMode == 2)
             {
                 <a class="btn btn-primary" href="@referenceUrl" target="_blank" rel="noopener">@(item.ReferenceExecutionId is null ? "Записати еталон" : "Оновити еталон")</a>
@@ -58,11 +58,11 @@
                         </form>
                     }
                 </div>
-                <p class="field-help">Виконайте пункт і натисніть «Визначити ознаки результату». Виберіть умови, що доводять його правильність: потрібний текст, значення поля або стан елемента. Можна вибрати елемент прямо на сторінці та перевірити умови на неправильному стані. Потім підтвердьте умови й запишіть пункт. Для нового протоколу старі еталони потрібно перезаписати.</p>
+                <p class="field-help">Виконайте пункт і натисніть «Визначити ознаки результату». Виберіть умови, що доводять його правильність потрібний текст, значення поля або стан елемента. Можна вибрати елемент прямо на сторінці та перевірити умови на неправильному стані. Потім підтвердьте умови й запишіть пункт. Для нового протоколу старі еталони потрібно перезаписати.</p>
             }
             @if(item.StepStatuses?.Count > 0){<ol class="compact-step-list">@foreach(var step in item.StepStatuses.OrderBy(x=>x.Order)){<li><span>@step.Instruction</span><span class="status-chip @(step.Status == "Ready" ? "ready" : "stale")">@step.Status · @step.ReadyPathCount path</span></li>}</ol>}
-            <dl class="review-grid"><dt>Значущі дії</dt><dd>@(item.ReferenceActionCount?.ToString() ?? "—")</dd><dt>Mouse path</dt><dd>@(item.ReferenceMousePathLength?.ToString("0.####") ?? "—") normalized</dd><dt>Viewport</dt><dd>@item.ViewportWidth × @item.ViewportHeight · DPR @item.DevicePixelRatio</dd><dt>Підтверджено</dt><dd>@(item.ConfirmedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</dd></dl>
-            <details><summary>Технічні деталі</summary><p>Протокол: @item.ReferenceProtocolVersion · interface: @item.InterfaceVersion</p><p>Дії: @string.Join(" → ", item.SignificantActionSequence)</p><p>Стани: @string.Join(" → ", item.NavigationSequence)</p><p>Raw path: @item.RawMousePathLength CSS px · @item.MouseCoordinateSystem</p></details>
+            <dl class="review-grid"><dt>Значущі дії</dt><dd>@(item.ReferenceActionCount?.ToString() ?? "-")</dd><dt>Mouse path</dt><dd>@(item.ReferenceMousePathLength?.ToString("0.####") ?? "-") normalized</dd><dt>Viewport</dt><dd>@item.ViewportWidth × @item.ViewportHeight · DPR @item.DevicePixelRatio</dd><dt>Підтверджено</dt><dd>@(item.ConfirmedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-")</dd></dl>
+            <details><summary>Технічні деталі</summary><p>Протокол @item.ReferenceProtocolVersion · interface @item.InterfaceVersion</p><p>Дії @string.Join(" → ", item.SignificantActionSequence)</p><p>Стани @string.Join(" → ", item.NavigationSequence)</p><p>Raw path @item.RawMousePathLength CSS px · @item.MouseCoordinateSystem</p></details>
         </article>
     }
     </div>

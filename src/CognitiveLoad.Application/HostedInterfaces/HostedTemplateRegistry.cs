@@ -39,13 +39,13 @@ public sealed class HostedTemplateRegistry : IHostedTemplateRegistry
             HostedTemplateRenderer.CognitiveLoadDemoV1),
         new(
             MetricVerificationV1Key,
-            "Перевірка розрахунку метрик: обробка заявки",
+            "Перевірка розрахунку метрик обробка заявки",
             "1.0.0",
             HostedTemplateRenderer.MetricVerificationV1),
         new(RequestProcessingBV1Key, "Інтерфейс 2", "1.0.0", HostedTemplateRenderer.RequestProcessingBV1),
         new(RequestProcessingAV1Key, "Інтерфейс 1", "1.0.0", HostedTemplateRenderer.RequestProcessingAV1)
-        ,new(SurveyReferenceProtocol.VariantAKey, "Конструктор анкет — інтерфейс 1", "1.0.0", HostedTemplateRenderer.SurveyBuilderAV1)
-        ,new(SurveyReferenceProtocol.VariantBKey, "Конструктор анкет — інтерфейс 2", "1.0.0", HostedTemplateRenderer.SurveyBuilderBV1)
+        ,new(SurveyReferenceProtocol.VariantAKey, "Конструктор анкет - інтерфейс 1", "1.0.0", HostedTemplateRenderer.SurveyBuilderAV1)
+        ,new(SurveyReferenceProtocol.VariantBKey, "Конструктор анкет - інтерфейс 2", "1.0.0", HostedTemplateRenderer.SurveyBuilderBV1)
     ];
 
     public IReadOnlyList<HostedTemplateDefinition> List() => Templates;

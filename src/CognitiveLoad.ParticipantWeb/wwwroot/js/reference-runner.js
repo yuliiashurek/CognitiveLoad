@@ -729,7 +729,7 @@
     };
     const field = (name) => {
       const element = root.querySelector(`[data-survey-field="${name}"]`);
-      if (!element) throw new Error(`Missing survey field: ${name}`);
+      if (!element) throw new Error(`Missing survey field ${name}`);
       return element;
     };
     const questions = root.querySelector("[data-questions]");
@@ -946,7 +946,7 @@
           headers: await csrf(),
           body: JSON.stringify(body)
         });
-        if (!response.ok) throw new Error(`\u0417\u0430\u043F\u0438\u0441 \u043D\u0435 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E: HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`\u0417\u0430\u043F\u0438\u0441 \u043D\u0435 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E HTTP ${response.status}`);
         const view = await response.json();
         referenceId = view.referenceExecutionId;
         confirm.disabled = false;
@@ -960,7 +960,7 @@
       if (!referenceId) return;
       confirm.disabled = true;
       const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST", headers: await csrf() });
-      status.textContent = response.ok ? "\u0415\u0442\u0430\u043B\u043E\u043D \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u041C\u043E\u0436\u043D\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0438\u0442\u0438 \u0434\u043E \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u043A\u0440\u043E\u043A\u0443." : `\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0438 \u0435\u0442\u0430\u043B\u043E\u043D: HTTP ${response.status}`;
+      status.textContent = response.ok ? "\u0415\u0442\u0430\u043B\u043E\u043D \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u041C\u043E\u0436\u043D\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0438\u0442\u0438 \u0434\u043E \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u043A\u0440\u043E\u043A\u0443." : `\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0438 \u0435\u0442\u0430\u043B\u043E\u043D HTTP ${response.status}`;
       if (response.ok) next.hidden = false;
       else confirm.disabled = false;
     });

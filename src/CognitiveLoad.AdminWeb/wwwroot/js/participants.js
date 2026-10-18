@@ -39,7 +39,7 @@
     const labels = ['Пошта', 'Ім’я та прізвище', 'Прийнято', 'Лист надіслано', 'Надіслати лист', 'Прибрати з моїх'];
     const filterInputs = labels.map((label, index) => {
       const cell = make('th'), input = make('input'); input.type = 'search'; input.placeholder = index < 2 ? 'Фільтр…' : 'Так / ні';
-      input.setAttribute('aria-label', 'Фільтр: ' + label);
+      input.setAttribute('aria-label', 'Фільтр ' + label);
       input.oninput = () => { filters[index] = input.value.trim().toLocaleLowerCase('uk'); draw(); };
       cell.append(input); filterRow.append(cell); headerRow.append(make('th', label)); return input;
     });
@@ -75,8 +75,8 @@
       for (const row of visible) {
         const tr = make('tr', '', selected === row.key ? 'selected' : ''); tr.dataset.key = row.key; tr.tabIndex = 0; tr.setAttribute('aria-label', row.email);
         tr.onclick = () => select(row); tr.onkeydown = event => { if (event.target !== tr) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(row); } };
-        tr.append(make('td', row.email), make('td', row.name || '—'));
-        for (const value of [row.accepted, row.sent]) { const cell = make('td', value ? '✓' : '—', 'participant-check'); cell.setAttribute('aria-label', value ? 'Так' : 'Ні'); tr.append(cell); }
+        tr.append(make('td', row.email), make('td', row.name || '-'));
+        for (const value of [row.accepted, row.sent]) { const cell = make('td', value ? '✓' : '-', 'participant-check'); cell.setAttribute('aria-label', value ? 'Так' : 'Ні'); tr.append(cell); }
         const sendCell = make('td');
         const send = iconButton('mail', 'Надіслати запрошення на ' + row.email, button => perform(button, async () => {
           if (!window.confirm('Надіслати запрошення на ' + row.email + '?')) return;

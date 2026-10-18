@@ -82,7 +82,7 @@ const api = {
     update(selected: SessionInterface): void { if (execution) execution.tasks = selected.tasks; },
     measurement(value: ExternalGazeMeasurement | null): void { target = value; targetAt = performance.now(); },
     async prepare(): Promise<void> {
-        if (!ready()) throw new Error("Камера ще не готова: завершіть калібрування.");
+        if (!ready()) throw new Error("Камера ще не готова завершіть калібрування.");
         if (adapter || policy === "Disabled" || skipped) return;
         if (!execution || !runtime || !calibration) throw new Error("camera-not-ready");
         adapter = new HostedGazeAdapter(credential, execution, transport, runtime, calibration, {

@@ -38,7 +38,7 @@ test("transport rejection includes the server validation reason", async () => {
     try {
         await assert.rejects(post({ sessionId: crypto.randomUUID(), sessionInterfaceExecutionId: crypto.randomUUID(),
             producerStreamId: crypto.randomUUID(), producerType: "Browser", rawToken: "test", expiresAt: "" },
-            "browser-batches", { items: [] }), /Telemetry HTTP 400: Invalid numeric browser payload field 'normalizedX'/);
+            "browser-batches", { items: [] }), /Telemetry HTTP 400 Invalid numeric browser payload field 'normalizedX'/);
     } finally { globalThis.fetch = originalFetch; }
 });
 

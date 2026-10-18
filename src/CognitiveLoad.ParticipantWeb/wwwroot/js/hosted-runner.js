@@ -12684,8 +12684,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             if (accepted) all.push(aggregatePoint(x, y, captured));
             else {
               rejected++;
-              lastDetail = `\u0442\u043E\u0447\u043A\u0430 ${index + 1}: ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`;
-              this.onProgress?.(`Calibration point ${index + 1} rejected: ${quality.reasons.join(",")}`, index + 1, 9);
+              lastDetail = `\u0442\u043E\u0447\u043A\u0430 ${index + 1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`;
+              this.onProgress?.(`Calibration point ${index + 1} rejected ${quality.reasons.join(",")}`, index + 1, 9);
               if (attempt < 5) {
                 repeats++;
                 this.prompt.textContent = "\u0422\u043E\u0447\u043A\u0430 \u0431\u0443\u043B\u0430 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E\u044E. \u041F\u043E\u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u043D\u0435\u0457 \u0449\u0435 \u0440\u0430\u0437.";
@@ -12700,18 +12700,18 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           this.onProgress?.(refining ? "Calibration refinement validation" : "Calibration validation");
           for (let index = 0; index < points.length; index++) {
             const [x, y] = points[index];
-            this.prompt.textContent = `${refining ? "\u0423\u0442\u043E\u0447\u043D\u044E\u0454\u043C\u043E \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C" : "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u0442\u043E\u0447\u043D\u043E\u0441\u0442\u0456"}: \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 (${index + 1} \u0437 5)`;
+            this.prompt.textContent = `${refining ? "\u0423\u0442\u043E\u0447\u043D\u044E\u0454\u043C\u043E \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C" : "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u0442\u043E\u0447\u043D\u043E\u0441\u0442\u0456"} \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 (${index + 1} \u0437 5)`;
             this.place(x, y);
             await wait(600);
             const captured = await this.collect(1600);
             const quality = evaluatePoint(captured);
-            if (!quality.accepted) throw new CalibrationQualityError(`\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430, \u0442\u043E\u0447\u043A\u0430 ${index + 1}: ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
+            if (!quality.accepted) throw new CalibrationQualityError(`\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430, \u0442\u043E\u0447\u043A\u0430 ${index + 1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
             validation2.push(aggregatePoint(x, y, captured));
           }
           return validation2;
         });
         const { model, metrics, validation, refined } = result;
-        if (!acceptsValidation(metrics, validation.length)) throw new CalibrationQualityError(`validation: ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean) ? metrics.mean.toFixed(3) : "n/a"}; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}; model=${model.modelType}; refined=${refined}`);
+        if (!acceptsValidation(metrics, validation.length)) throw new CalibrationQualityError(`validation ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean) ? metrics.mean.toFixed(3) : "n/a"}; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}; model=${model.modelType}; refined=${refined}`);
         const acquisition = captureQuality(capture);
         if (this.requireFrameQuality && !acquisition.accepted) throw new CalibrationQualityError("capture-rate");
         return {
@@ -12770,12 +12770,12 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   function calibrationFailureMessage(error) {
     if (!(error instanceof CalibrationQualityError)) return "\u0421\u0442\u0430\u043B\u0430\u0441\u044F \u0442\u0435\u0445\u043D\u0456\u0447\u043D\u0430 \u043F\u043E\u043C\u0438\u043B\u043A\u0430 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F. \u041F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u043A\u0430\u043C\u0435\u0440\u0438 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443.";
     const detail = error.detail;
-    if (detail.includes("capture-rate")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u044C \u043D\u0435 \u0437\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0443\u0454 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0447\u0430\u0441\u0442\u043E\u0442\u0443: \u043D\u0435\u043E\u0431\u0445\u0456\u0434\u043D\u043E \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 5 \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C/\u0441 \u0442\u0430 80% \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u043D\u0438\u0445 \u043A\u0430\u0434\u0440\u0456\u0432. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0439 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0443 \u043F\u0435\u0440\u0435\u0434 \u0434\u043E\u0441\u043B\u0456\u0434\u0436\u0435\u043D\u043D\u044F\u043C.";
+    if (detail.includes("capture-rate")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u044C \u043D\u0435 \u0437\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0443\u0454 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0447\u0430\u0441\u0442\u043E\u0442\u0443 \u043D\u0435\u043E\u0431\u0445\u0456\u0434\u043D\u043E \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 5 \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C/\u0441 \u0442\u0430 80% \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u043D\u0438\u0445 \u043A\u0430\u0434\u0440\u0456\u0432. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0439 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0443 \u043F\u0435\u0440\u0435\u0434 \u0434\u043E\u0441\u043B\u0456\u0434\u0436\u0435\u043D\u043D\u044F\u043C.";
     if (detail.includes("tracking-loss") || detail.includes("low-confidence")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u0432\u0430\u043B\u0430 \u043E\u0431\u043B\u0438\u0447\u0447\u044F. \u0420\u043E\u0437\u0442\u0430\u0448\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u043F\u043E\u0432\u043D\u0456\u0441\u0442\u044E \u0432 \u043A\u0430\u0434\u0440\u0456, \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0432\u0456\u0434\u0431\u043B\u0438\u0441\u043A\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
     if (detail.includes("insufficient-valid-samples")) return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0437\u0456\u0431\u0440\u0430\u0442\u0438 \u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C. \u041E\u0431\u0440\u043E\u0431\u043A\u0430 \u043A\u0430\u043C\u0435\u0440\u0438 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0432\u0456\u043B\u044C\u043D\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
     if (detail.includes("unstable-signal")) return "\u041D\u0430\u043F\u0440\u044F\u043C\u043E\u043A \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u0431\u0443\u0432 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u0438\u043C. \u0422\u0440\u0438\u043C\u0430\u0439\u0442\u0435 \u0433\u043E\u043B\u043E\u0432\u0443 \u043D\u0435\u0440\u0443\u0445\u043E\u043C\u043E \u0439 \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 \u0434\u043E \u0457\u0457 \u043F\u0435\u0440\u0435\u043C\u0456\u0449\u0435\u043D\u043D\u044F.";
     const mean = /mean=([0-9.]+)/.exec(detail)?.[1], p95 = /p95=([0-9.]+)/.exec(detail)?.[1];
-    const measured = mean && p95 ? ` \u0421\u0435\u0440\u0435\u0434\u043D\u044F \u043F\u043E\u0445\u0438\u0431\u043A\u0430: ${Number(mean).toFixed(3)} (\u043C\u0435\u0436\u0430 0.150); \u043D\u0430\u0439\u0431\u0456\u043B\u044C\u0448\u0430 \u0437 5 \u0442\u043E\u0447\u043E\u043A: ${Number(p95).toFixed(3)} (\u043C\u0435\u0436\u0430 0.250).` : "";
+    const measured = mean && p95 ? ` \u0421\u0435\u0440\u0435\u0434\u043D\u044F \u043F\u043E\u0445\u0438\u0431\u043A\u0430 ${Number(mean).toFixed(3)} (\u043C\u0435\u0436\u0430 0.150); \u043D\u0430\u0439\u0431\u0456\u043B\u044C\u0448\u0430 \u0437 5 \u0442\u043E\u0447\u043E\u043A ${Number(p95).toFixed(3)} (\u043C\u0435\u0436\u0430 0.250).` : "";
     return (detail.includes("refined=true") ? "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u043D\u0435 \u0443\u0442\u043E\u0447\u043D\u0435\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E, \u0430\u043B\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u0426\u0435 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043E\u0431\u043C\u0435\u0436\u0435\u043D\u043D\u044F\u043C \u043F\u043E\u0442\u043E\u0447\u043D\u043E\u0433\u043E \u0441\u0438\u0433\u043D\u0430\u043B\u0443 \u043A\u0430\u043C\u0435\u0440\u0438 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u0456; \u043F\u043E\u0432\u0442\u043E\u0440\u0435\u043D\u043D\u044F \u0442\u0438\u0445 \u0441\u0430\u043C\u0438\u0445 \u0434\u0456\u0439 \u043D\u0435 \u0433\u0430\u0440\u0430\u043D\u0442\u0443\u0454 \u043F\u043E\u043A\u0440\u0430\u0449\u0435\u043D\u043D\u044F." : "\u0422\u043E\u0447\u043A\u0438 \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u043E, \u0430\u043B\u0435 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430 \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043B\u0430 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443.") + measured;
   }
   async function validateAndRefineCalibration(training, capture) {
@@ -12962,10 +12962,10 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
     browserStatus(value) {
       this.set("lifecycle", value.state);
-      this.set("browser-stream", value.producerStreamId ?? "\u2014");
+      this.set("browser-stream", value.producerStreamId ?? "-");
       this.set("browser-outbox", `${value.queued} / ${value.retries}`);
-      this.set("final-sequences", value.state === "sealed" ? `browser ${value.highestCommitted}; DOM ${value.highestSnapshotCommitted}` : "\u2014");
-      if (value.message) this.log(`Browser transport: ${value.message}`);
+      this.set("final-sequences", value.state === "sealed" ? `browser ${value.highestCommitted}; DOM ${value.highestSnapshotCommitted}` : "-");
+      if (value.message) this.log(`Browser transport ${value.message}`);
     }
     browserEvent(value, sequence) {
       this.eventTotal++;
@@ -12980,7 +12980,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.set("snapshot-trigger", value.trigger);
       this.set("page-key", value.pageKey);
       this.set("extraction-duration", `${value.extractionDurationMs.toFixed(2)} ms`);
-      this.log(`DOM snapshot #${sequence}: ${value.trigger}`);
+      this.log(`DOM snapshot #${sequence} ${value.trigger}`);
     }
     gazeStream(state, streamId) {
       if (streamId) this.set("eye-stream", streamId);
@@ -12992,27 +12992,27 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.set("eye-sequence", String(sequence));
       this.set("face", sample.valid ? `detected (${(sample.faceConfidence ?? 0).toFixed(2)})` : sample.invalidReason ?? "not detected");
       this.set("inference", `${sample.inferenceLatencyMs.toFixed(1)} ms`);
-      this.set("yaw-pitch", sample.valid ? `${sample.yawRadians.toFixed(3)} / ${sample.pitchRadians.toFixed(3)}` : "\u2014");
+      this.set("yaw-pitch", sample.valid ? `${sample.yawRadians.toFixed(3)} / ${sample.pitchRadians.toFixed(3)}` : "-");
       this.gazePosition = calibrated;
       this.set("gaze-position", calibrated ? `${calibrated.x.toFixed(3)} / ${calibrated.y.toFixed(3)} \xB7 ${calibrated.zone3x3}` : "invalid");
       const elapsed = Math.max(1, performance.now() - stats.startedAt);
       const fps = stats.attempts * 1e3 / elapsed;
       this.set("gaze-fps", `${fps.toFixed(1)} / ${stats.skipped}`);
-      this.overlay.textContent = `face: ${sample.valid ? "yes" : "no"} \xB7 fps: ${fps.toFixed(1)} \xB7 x/y: ${calibrated ? `${calibrated.x.toFixed(2)}/${calibrated.y.toFixed(2)}` : "\u2014"}`;
+      this.overlay.textContent = `face ${sample.valid ? "yes" : "no"} \xB7 fps ${fps.toFixed(1)} \xB7 x/y ${calibrated ? `${calibrated.x.toFixed(2)}/${calibrated.y.toFixed(2)}` : "-"}`;
       if (calibrated) {
         this.gazeDot.style.left = `${calibrated.x * 100}%`;
         this.gazeDot.style.top = `${calibrated.y * 100}%`;
         this.gazeDot.hidden = !this.required("#toggle-gaze-dot").checked;
       }
       if (!this.lastGazeAt || performance.now() - this.lastGazeAt > 3e3) {
-        this.log(`Gaze #${sequence}: ${sample.valid ? calibrated?.zone3x3 ?? "raw" : sample.invalidReason}`);
+        this.log(`Gaze #${sequence} ${sample.valid ? calibrated?.zone3x3 ?? "raw" : sample.invalidReason}`);
         this.lastGazeAt = performance.now();
       }
     }
     batch(kind, accepted, duplicates) {
-      this.set("last-batch", `${kind}: ${accepted} accepted, ${duplicates} duplicate`);
+      this.set("last-batch", `${kind} ${accepted} accepted, ${duplicates} duplicate`);
       this.set("transport", "HTTP 200 / 0");
-      this.log(`${kind} batch accepted: ${accepted}; duplicates: ${duplicates}`);
+      this.log(`${kind} batch accepted ${accepted}; duplicates ${duplicates}`);
     }
     log(message) {
       const item = document.createElement("li");
@@ -13031,7 +13031,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
     required(selector) {
       const value = this.root.querySelector(selector);
-      if (!value) throw new Error(`Missing diagnostics element: ${selector}`);
+      if (!value) throw new Error(`Missing diagnostics element ${selector}`);
       return value;
     }
   };
@@ -13074,7 +13074,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     };
     const find = (selector) => {
       const element = root.querySelector(selector);
-      if (!element) throw new Error(`Metric verification element is missing: ${selector}.`);
+      if (!element) throw new Error(`Metric verification element is missing ${selector}.`);
       return element;
     };
     const showState = (name) => {
@@ -13186,7 +13186,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     };
     const field = (name) => {
       const element = root.querySelector(`[data-survey-field="${name}"]`);
-      if (!element) throw new Error(`Missing survey field: ${name}`);
+      if (!element) throw new Error(`Missing survey field ${name}`);
       return element;
     };
     const questions = root.querySelector("[data-questions]");
@@ -13393,7 +13393,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             status.classList.toggle("success", value.state === "capturing" || value.state === "sealed");
           },
           onDomFeatureSnapshot: (snapshot, sequence) => {
-            features2.textContent = `Snapshot ${sequence}: ${snapshot.features.totalDomNodes} root nodes, ${snapshot.features.visibleDomNodes} visible, ${snapshot.features.interactiveElementsCount} interactive; ${snapshot.extractionDurationMs.toFixed(2)} ms.`;
+            features2.textContent = `Snapshot ${sequence} ${snapshot.features.totalDomNodes} root nodes, ${snapshot.features.visibleDomNodes} visible, ${snapshot.features.interactiveElementsCount} interactive; ${snapshot.extractionDurationMs.toFixed(2)} ms.`;
             diagnostics.snapshot(snapshot, sequence);
           },
           onBrowserEvent: (event, sequence) => diagnostics.browserEvent(event, sequence),
@@ -13455,9 +13455,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         try {
           const eventDuplicates = await adapter.replayLastBatch();
           const snapshotDuplicates = await adapter.replayLastSnapshotBatch();
-          message.textContent = `Retry verified: ${eventDuplicates} duplicate event(s) and ${snapshotDuplicates} duplicate snapshot(s), without duplicate PostgreSQL rows.`;
+          message.textContent = `Retry verified ${eventDuplicates} duplicate event(s) and ${snapshotDuplicates} duplicate snapshot(s), without duplicate PostgreSQL rows.`;
         } catch (error) {
-          diagnostics.log(`Replay error: ${error instanceof Error ? error.message : error}`);
+          diagnostics.log(`Replay error ${error instanceof Error ? error.message : error}`);
           showError(message, error);
         } finally {
           replayButton.disabled = false;
@@ -13494,14 +13494,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           diagnostics.lifecycle("completed");
           globalThis.setTimeout(() => location.assign("/join"), 500);
         } catch (error) {
-          diagnostics.log(`Finish error: ${error instanceof Error ? error.message : error}`);
+          diagnostics.log(`Finish error ${error instanceof Error ? error.message : error}`);
           showError(message, error);
           setButtonLoading(finishButton, false, "\u0421\u043F\u0440\u043E\u0431\u0443\u0432\u0430\u0442\u0438 \u0449\u0435 \u0440\u0430\u0437", "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E\u2026");
         }
       });
     } catch (error) {
       lease?.release();
-      diagnostics.log(`Runner error: ${error instanceof Error ? error.message : error}`);
+      diagnostics.log(`Runner error ${error instanceof Error ? error.message : error}`);
       showError(message, error);
     }
   }
@@ -13546,7 +13546,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           allow.hidden = true;
           if (calibrationResult) {
             start.textContent = "\u041F\u0440\u043E\u0434\u043E\u0432\u0436\u0438\u0442\u0438 \u0437 \u043D\u0430\u044F\u0432\u043D\u0438\u043C \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F\u043C";
-            message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0446\u0456\u0454\u0457 \u0441\u0435\u0441\u0456\u0457 \u0432\u0436\u0435 \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E \u2014 \u043F\u043E\u0432\u0442\u043E\u0440\u044E\u0432\u0430\u0442\u0438 9 \u0442\u043E\u0447\u043E\u043A \u043D\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u043E.";
+            message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0446\u0456\u0454\u0457 \u0441\u0435\u0441\u0456\u0457 \u0432\u0436\u0435 \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E - \u043F\u043E\u0432\u0442\u043E\u0440\u044E\u0432\u0430\u0442\u0438 9 \u0442\u043E\u0447\u043E\u043A \u043D\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u043E.";
             diagnostics.calibration("reused for current session");
           } else message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041F\u0435\u0440\u0435\u043A\u043E\u043D\u0430\u0439\u0442\u0435\u0441\u044F, \u0449\u043E \u043E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E, \u0456 \u043F\u043E\u0447\u0438\u043D\u0430\u0439\u0442\u0435 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F.";
           diagnostics.camera("connected");
@@ -13557,7 +13557,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
               const detected = sample.valid;
               faceIndicator.textContent = detected ? "\u041E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E" : "\u0420\u043E\u0437\u0442\u0430\u0448\u0443\u0439\u0442\u0435 \u043E\u0431\u043B\u0438\u0447\u0447\u044F \u043F\u0435\u0440\u0435\u0434 \u043A\u0430\u043C\u0435\u0440\u043E\u044E";
               faceIndicator.classList.toggle("detected", detected);
-              cameraState.textContent = detected ? "\u2713 \u041E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E \u2014 \u043C\u043E\u0436\u043D\u0430 \u043F\u0440\u043E\u0434\u043E\u0432\u0436\u0443\u0432\u0430\u0442\u0438" : "\u25CB \u041E\u0431\u043B\u0438\u0447\u0447\u044F \u043F\u043E\u043A\u0438 \u043D\u0435 \u0432\u0438\u0437\u043D\u0430\u0447\u0435\u043D\u043E";
+              cameraState.textContent = detected ? "\u2713 \u041E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E - \u043C\u043E\u0436\u043D\u0430 \u043F\u0440\u043E\u0434\u043E\u0432\u0436\u0443\u0432\u0430\u0442\u0438" : "\u25CB \u041E\u0431\u043B\u0438\u0447\u0447\u044F \u043F\u043E\u043A\u0438 \u043D\u0435 \u0432\u0438\u0437\u043D\u0430\u0447\u0435\u043D\u043E";
               cameraState.classList.toggle("ready", detected);
               diagnostics.camera(detected ? "face-detected" : "face-not-detected");
             } catch {
@@ -13568,7 +13568,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         } catch (error) {
           console.error("Browser gaze initialization failed.", error);
           const code = error instanceof DOMException ? error.name : "runtime-initialization";
-          message.textContent = code === "NotAllowedError" || code === "SecurityError" ? "\u0411\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u043D\u0430\u0434\u0430\u0432 \u0434\u043E\u0441\u0442\u0443\u043F \u0434\u043E \u043A\u0430\u043C\u0435\u0440\u0438. \u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0434\u043E\u0437\u0432\u0456\u043B \u0434\u043B\u044F \u0446\u044C\u043E\u0433\u043E \u0441\u0430\u0439\u0442\u0443." : code === "NotReadableError" ? "\u041A\u0430\u043C\u0435\u0440\u0430 \u0437\u0430\u0440\u0430\u0437 \u0437\u0430\u0439\u043D\u044F\u0442\u0430 \u0456\u043D\u0448\u043E\u044E \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0443, \u044F\u043A\u0430 \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u043E\u0432\u0443\u0454 \u043A\u0430\u043C\u0435\u0440\u0443, \u0456 \u0441\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437." : `\u041A\u0430\u043C\u0435\u0440\u0430 \u0434\u043E\u0437\u0432\u043E\u043B\u0435\u043D\u0430, \u0430\u043B\u0435 \u043C\u043E\u0434\u0443\u043B\u044C \u0432\u0438\u0437\u043D\u0430\u0447\u0435\u043D\u043D\u044F \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u043D\u0435 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0432\u0441\u044F (\u043A\u043E\u0434: ${code}).`;
+          message.textContent = code === "NotAllowedError" || code === "SecurityError" ? "\u0411\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u043D\u0430\u0434\u0430\u0432 \u0434\u043E\u0441\u0442\u0443\u043F \u0434\u043E \u043A\u0430\u043C\u0435\u0440\u0438. \u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0434\u043E\u0437\u0432\u0456\u043B \u0434\u043B\u044F \u0446\u044C\u043E\u0433\u043E \u0441\u0430\u0439\u0442\u0443." : code === "NotReadableError" ? "\u041A\u0430\u043C\u0435\u0440\u0430 \u0437\u0430\u0440\u0430\u0437 \u0437\u0430\u0439\u043D\u044F\u0442\u0430 \u0456\u043D\u0448\u043E\u044E \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0443, \u044F\u043A\u0430 \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u043E\u0432\u0443\u0454 \u043A\u0430\u043C\u0435\u0440\u0443, \u0456 \u0441\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437." : `\u041A\u0430\u043C\u0435\u0440\u0430 \u0434\u043E\u0437\u0432\u043E\u043B\u0435\u043D\u0430, \u0430\u043B\u0435 \u043C\u043E\u0434\u0443\u043B\u044C \u0432\u0438\u0437\u043D\u0430\u0447\u0435\u043D\u043D\u044F \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u043D\u0435 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0432\u0441\u044F (\u043A\u043E\u0434 ${code}).`;
           runtime?.stop();
           runtime = void 0;
           allow.disabled = false;
@@ -13600,7 +13600,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         } catch (error) {
           console.error("Browser gaze calibration failed.", error);
           const detail = error instanceof CalibrationQualityError ? error.detail : String(error);
-          diagnostics.calibration(`failed: ${detail}`);
+          diagnostics.calibration(`failed ${detail}`);
           message.textContent = calibrationFailureMessage(error);
           start.disabled = false;
           if (policy === "Optional") skip.hidden = false;
@@ -13638,12 +13638,12 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   function requiredData(element, name) {
     const value = element.dataset[name];
-    if (!value) throw new Error(`Missing Hosted runner configuration: ${String(name)}.`);
+    if (!value) throw new Error(`Missing Hosted runner configuration ${String(name)}.`);
     return value;
   }
   function requiredElement(selector) {
     const element = document.querySelector(selector);
-    if (!element) throw new Error(`Hosted runner element is missing: ${selector}.`);
+    if (!element) throw new Error(`Hosted runner element is missing ${selector}.`);
     return element;
   }
   function showError(element, error) {

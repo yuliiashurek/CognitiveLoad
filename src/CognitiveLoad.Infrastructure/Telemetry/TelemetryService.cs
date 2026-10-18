@@ -114,7 +114,7 @@ internal sealed class TelemetryService(
         var session = await db.Sessions.FromSqlInterpolated($"SELECT * FROM sessions WHERE id = {sessionId} FOR UPDATE").SingleAsync(ct);
         var execution = await db.SessionInterfaceExecutions.FromSqlInterpolated($"SELECT * FROM session_interface_executions WHERE id = {executionId} FOR UPDATE").SingleAsync(ct);
         var stream = await db.Set<TelemetryStream>().FromSqlInterpolated($"SELECT * FROM telemetry_streams WHERE id = {id} FOR UPDATE").SingleAsync(ct);
-        // Recheck after waiting for locks: a concurrent token rotation may have revoked the initial grant.
+        // Recheck after waiting for locks a concurrent token rotation may have revoked the initial grant.
         Require(await db.Set<TelemetryProducerCredential>().AnyAsync(x => x.Id == grant.Id && x.RevokedAt == null && x.ExpiresAt > Now, ct), "Credential revoked.", 401);
         if (!allowClosed)
             Require(session.Status == SessionStatus.InProgress && execution.Status is InterfaceExecutionStatus.Pending or InterfaceExecutionStatus.InProgress

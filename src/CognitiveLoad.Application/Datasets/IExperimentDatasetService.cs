@@ -2,7 +2,7 @@ using CognitiveLoad.Application.Models;
 
 namespace CognitiveLoad.Application.Datasets;
 
-public enum DatasetPopulation { All, Pilot, Main, Normal, Verification, Synthetic }
+public enum DatasetPopulation { All, Pilot, Main, Normal, Verification }
 
 public interface IExperimentDatasetService
 {

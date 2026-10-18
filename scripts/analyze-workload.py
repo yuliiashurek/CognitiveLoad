@@ -4,7 +4,9 @@ import json, math, itertools, statistics, html
 from pathlib import Path
 
 rows=json.loads(Path('artifacts/analysis/real-data.json').read_text(encoding='utf-8'))
-assert all(not r['participant'].startswith('P-SYNTH') for r in rows)
+allowlist=json.loads(Path('artifacts/analysis/real-execution-allowlist.json').read_text(encoding='utf-8'))
+real_ids={r['session_task_execution_id'] for r in allowlist['executions'] if r['assessed']}
+assert {r['session_task_execution_id'] for r in rows}==real_ids
 fields=[('task_completion_time_ms','Час виконання'),('weighted_error_rate','Зважені помилки'),
         ('interaction_overhead','Надлишкові дії'),('inactivity_ratio','Бездіяльність'),
         ('relative_mouse_path_length','Відносний шлях миші'),('revisit_rate','Revisits'),

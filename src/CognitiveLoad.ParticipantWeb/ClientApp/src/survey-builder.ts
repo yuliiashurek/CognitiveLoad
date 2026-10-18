@@ -28,7 +28,7 @@ export function initializeSurveyBuilder(root: HTMLElement): () => SurveyState {
     };
     const field = <T extends HTMLInputElement | HTMLSelectElement>(name: string): T => {
         const element = root.querySelector<T>(`[data-survey-field="${name}"]`);
-        if (!element) throw new Error(`Missing survey field: ${name}`);
+        if (!element) throw new Error(`Missing survey field ${name}`);
         return element;
     };
     const questions = root.querySelector<HTMLElement>("[data-questions]")!;

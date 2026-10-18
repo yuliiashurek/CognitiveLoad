@@ -9,7 +9,7 @@ public static class AccountEmailTemplate
     {
         static string E(string value) => WebUtility.HtmlEncode(value);
         var actionHtml = string.IsNullOrEmpty(url) ? "" : $"<a href=\"{E(url)}\" style=\"display:inline-block;background:#b45309;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 22px;border-radius:9px\">{E(action)}</a>";
-        var fallbackHtml = string.IsNullOrEmpty(url) ? "" : $"<hr style=\"border:0;border-top:1px solid #e7e1d9;margin:24px 0\"><p style=\"font-size:12px;color:#78716c\">Якщо кнопка не відкривається, скопіюйте це посилання у браузер:</p><p style=\"font-size:12px;word-break:break-all\"><a href=\"{E(url)}\" style=\"color:#7c2d12\">{E(url)}</a></p>";
+        var fallbackHtml = string.IsNullOrEmpty(url) ? "" : $"<hr style=\"border:0;border-top:1px solid #e7e1d9;margin:24px 0\"><p style=\"font-size:12px;color:#78716c\">Якщо кнопка не відкривається, скопіюйте це посилання у браузер</p><p style=\"font-size:12px;word-break:break-all\"><a href=\"{E(url)}\" style=\"color:#7c2d12\">{E(url)}</a></p>";
         return $"""
             <!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
             <body style="margin:0;background:#f7f5f2;color:#292524;font-family:Arial,sans-serif">
