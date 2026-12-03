@@ -18,7 +18,7 @@ try {
     $excelInstance.AskToUpdateLinks = $false
     $excelInstance.AutomationSecurity = 3
     $book = $excelInstance.Workbooks.Open($targetFile, 0, $false)
-    Write-Output 'Opened generated workbook.'
+    Write-Output 'Opened in_registry workbook.'
     Start-Sleep -Milliseconds 500
     $excelInstance.Calculation = -4135
     $areas = Get-Content (Join-Path $PSScriptRoot 'chart-formulas.json') -Raw | ConvertFrom-Json

@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="25c5ef47-c890-4070-ab7f-59ba4681b026" name="Yuliia@YULIIAPC 2026-11-15 22:26:30" runUser="YULIIAPC\CodexSandboxOffline" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-15T22:26:30.7185686+02:00" queuing="2026-11-15T22:26:30.7185689+02:00" start="2026-11-15T22:26:28.9337768+02:00" finish="2026-11-15T22:26:30.7222299+02:00" />
+  <TestSettings name="default" id="b0c02c53-761a-419e-a960-aa9c0c5b6edf">
+    <Deployment runDeploymentRoot="Yuliia_YULIIAPC_2026-11-15_22_26_30" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="f06fc3c3-1abe-4b44-89f2-002a6fff128a" testId="196ff0e4-812d-0b02-d019-b12836472d10" testName="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Verification_can_select_one_variant_but_rejects_empty_duplicate_and_foreign_selections" computerName="YULIIAPC" duration="00:00:00.0185171" startTime="2026-11-15T22:26:30.5959592+02:00" endTime="2026-11-15T22:26:30.6021295+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f06fc3c3-1abe-4b44-89f2-002a6fff128a" />
+    <UnitTestResult executionId="e2382600-7b82-4bf9-bfca-f3f8f292e42f" testId="805c057b-7997-9cbb-085f-f7b994fee530" testName="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Factory_materializes_actual_interface_order_and_one_participant" computerName="YULIIAPC" duration="00:00:00.0157011" startTime="2026-11-15T22:26:30.6031107+02:00" endTime="2026-11-15T22:26:30.6183023+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e2382600-7b82-4bf9-bfca-f3f8f292e42f" />
+    <UnitTestResult executionId="c4816d61-f731-44e3-97aa-b46620f206f6" testId="698f7d83-63f2-7b32-55e6-4348bdbb9d95" testName="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Abandonment_does_not_mark_current_interface_as_failed" computerName="YULIIAPC" duration="00:00:00.0057933" startTime="2026-11-15T22:26:30.6184953+02:00" endTime="2026-11-15T22:26:30.6242096+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c4816d61-f731-44e3-97aa-b46620f206f6" />
+    <UnitTestResult executionId="d82371c0-5452-4087-9293-7594890e13a9" testId="87407525-8204-21c5-d194-190a76aa1304" testName="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Anonymous_code_is_not_a_second_uuid" computerName="YULIIAPC" duration="00:00:00.0003751" startTime="2026-11-15T22:26:30.6029173+02:00" endTime="2026-11-15T22:26:30.6029712+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d82371c0-5452-4087-9293-7594890e13a9" />
+    <UnitTestResult executionId="224245f6-de25-49eb-87f8-68ce1c02ed5a" testId="96b7b79a-a4e1-dd63-7228-2fe3f058c5f9" testName="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Factory_rejects_incomplete_or_foreign_interface_order" computerName="YULIIAPC" duration="00:00:00.1332925" startTime="2026-11-15T22:26:30.4423876+02:00" endTime="2026-11-15T22:26:30.5834088+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="224245f6-de25-49eb-87f8-68ce1c02ed5a" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Verification_can_select_one_variant_but_rejects_empty_duplicate_and_foreign_selections" storage="c:\users\yuliia\documents\cognitiveload\tmp\single-variant-unit\cognitiveload.architecturetests.dll" id="196ff0e4-812d-0b02-d019-b12836472d10">
+      <Execution id="f06fc3c3-1abe-4b44-89f2-002a6fff128a" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\single-variant-unit\CognitiveLoad.ArchitectureTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests" name="Verification_can_select_one_variant_but_rejects_empty_duplicate_and_foreign_selections" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Anonymous_code_is_not_a_second_uuid" storage="c:\users\yuliia\documents\cognitiveload\tmp\single-variant-unit\cognitiveload.architecturetests.dll" id="87407525-8204-21c5-d194-190a76aa1304">
+      <Execution id="d82371c0-5452-4087-9293-7594890e13a9" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\single-variant-unit\CognitiveLoad.ArchitectureTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests" name="Anonymous_code_is_not_a_second_uuid" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Factory_rejects_incomplete_or_foreign_interface_order" storage="c:\users\yuliia\documents\cognitiveload\tmp\single-variant-unit\cognitiveload.architecturetests.dll" id="96b7b79a-a4e1-dd63-7228-2fe3f058c5f9">
+      <Execution id="224245f6-de25-49eb-87f8-68ce1c02ed5a" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\single-variant-unit\CognitiveLoad.ArchitectureTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests" name="Factory_rejects_incomplete_or_foreign_interface_order" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Abandonment_does_not_mark_current_interface_as_failed" storage="c:\users\yuliia\documents\cognitiveload\tmp\single-variant-unit\cognitiveload.architecturetests.dll" id="698f7d83-63f2-7b32-55e6-4348bdbb9d95">
+      <Execution id="c4816d61-f731-44e3-97aa-b46620f206f6" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\single-variant-unit\CognitiveLoad.ArchitectureTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests" name="Abandonment_does_not_mark_current_interface_as_failed" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests.Factory_materializes_actual_interface_order_and_one_participant" storage="c:\users\yuliia\documents\cognitiveload\tmp\single-variant-unit\cognitiveload.architecturetests.dll" id="805c057b-7997-9cbb-085f-f7b994fee530">
+      <Execution id="e2382600-7b82-4bf9-bfca-f3f8f292e42f" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\single-variant-unit\CognitiveLoad.ArchitectureTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.ArchitectureTests.Domain.SessionInvariantTests" name="Factory_materializes_actual_interface_order_and_one_participant" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="196ff0e4-812d-0b02-d019-b12836472d10" executionId="f06fc3c3-1abe-4b44-89f2-002a6fff128a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="805c057b-7997-9cbb-085f-f7b994fee530" executionId="e2382600-7b82-4bf9-bfca-f3f8f292e42f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="698f7d83-63f2-7b32-55e6-4348bdbb9d95" executionId="c4816d61-f731-44e3-97aa-b46620f206f6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="87407525-8204-21c5-d194-190a76aa1304" executionId="d82371c0-5452-4087-9293-7594890e13a9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="96b7b79a-a4e1-dd63-7228-2fe3f058c5f9" executionId="224245f6-de25-49eb-87f8-68ce1c02ed5a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="5" executed="5" passed="5" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.15)&#xD;
+[xUnit.net 00:00:00.49]   Discovering: CognitiveLoad.ArchitectureTests&#xD;
+[xUnit.net 00:00:00.61]   Discovered:  CognitiveLoad.ArchitectureTests&#xD;
+[xUnit.net 00:00:00.64]   Starting:    CognitiveLoad.ArchitectureTests&#xD;
+[xUnit.net 00:00:00.86]   Finished:    CognitiveLoad.ArchitectureTests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

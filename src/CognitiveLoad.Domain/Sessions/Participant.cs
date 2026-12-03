@@ -5,44 +5,44 @@ namespace CognitiveLoad.Domain.Sessions;
 
 public sealed partial class Participant : Entity
 {
-    public const int AnonymousCodeMaxLength = 23;
+	public const int AnonymousCodeMaxLength = 23;
 
-    private Participant()
-    {
-    }
+	private Participant()
+	{
+	}
 
-    private Participant(Guid id, string anonymousCode, DateTimeOffset createdAt)
-        : base(id)
-    {
-        AnonymousCode = NormalizeAnonymousCode(anonymousCode);
-        CreatedAt = createdAt;
-    }
+	private Participant(Guid id, string anonymousCode, DateTimeOffset createdAt)
+		: base(id)
+	{
+		AnonymousCode = NormalizeAnonymousCode(anonymousCode);
+		CreatedAt = createdAt;
+	}
 
-    public string AnonymousCode { get; private set; } = string.Empty;
+	public string AnonymousCode { get; private set; } = string.Empty;
 
-    public DateTimeOffset CreatedAt { get; private set; }
+	public DateTimeOffset CreatedAt
+	{
+		get; private set;
+	}
 
-    internal static Participant Create(string anonymousCode, DateTimeOffset createdAt)
-    {
-        return new Participant(Guid.NewGuid(), anonymousCode, createdAt);
-    }
+	internal static Participant Create(string anonymousCode, DateTimeOffset createdAt)
+	{
+		return new Participant(Guid.NewGuid(), anonymousCode, createdAt);
+	}
 
-    private static string NormalizeAnonymousCode(string anonymousCode)
-    {
-        var normalized = Guard.Required(
-            anonymousCode,
-            nameof(AnonymousCode),
-            AnonymousCodeMaxLength).ToUpperInvariant();
+	private static string NormalizeAnonymousCode(string anonymousCode)
+	{
+		var normalized = Guard.Required(anonymousCode, nameof(AnonymousCode), AnonymousCodeMaxLength).ToUpperInvariant();
 
-        if (!AnonymousCodePattern().IsMatch(normalized))
-        {
-            throw new DomainRuleViolationException(
-                "AnonymousCode must use the format P- followed by 8 to 20 uppercase letters or digits.");
-        }
+		if (!AnonymousCodePattern().IsMatch(normalized))
+		{
+			throw new DomainRuleViolationException(
+				"AnonymousCode must use the format P- followed by 8 to 20 uppercase letters or digits.");
+		}
 
-        return normalized;
-    }
+		return normalized;
+	}
 
-    [GeneratedRegex("^P-[A-Z0-9]{8,20}$", RegexOptions.CultureInvariant)]
-    private static partial Regex AnonymousCodePattern();
+	[GeneratedRegex("^P-[A-Z0-9]{8,20}$", RegexOptions.CultureInvariant)]
+	private static partial Regex AnonymousCodePattern();
 }

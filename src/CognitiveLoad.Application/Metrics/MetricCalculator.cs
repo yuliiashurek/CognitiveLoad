@@ -1,388 +1,1112 @@
+﻿using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Metrics;
-using CognitiveLoad.Domain.Experiments;
 
 namespace CognitiveLoad.Application.Metrics;
 
-public sealed record MetricProtocol(
-    int? ReferenceMeaningfulActionCount,
-    double? ReferenceMousePathLength,
-    int InactivityThresholdMs,
-    bool IncludeOutOfAppInInactivity,
-    int MinorErrorWeight = 1,
-    int MajorErrorWeight = 2,
-    int CriticalErrorWeight = 3,
-    double GazeBoundaryHysteresis = 0.03,
-    int GazeMinimumStableDurationMs = 150,
-    string AlgorithmVersion = "1.0",
-    MouseCoordinateSystem ReferenceMouseCoordinateSystem = MouseCoordinateSystem.NormalizedViewport);
+public record MetricProtocol(int? ReferenceMeaningfulActionCount, double? ReferenceMousePathLength,
+	int InactivityThresholdMs, bool IncludeOutOfAppInInactivity, int MinorErrorWeight = 1, int MajorErrorWeight = 2,
+	int CriticalErrorWeight = 3, double GazeBoundaryHysteresis = 0.03, int GazeMinimumStableDurationMs = 150,
+	string AlgorithmVersion = "1.0",
+	MouseCoordinateSystem ReferenceMouseCoordinateSystem = MouseCoordinateSystem.NormalizedViewport);
 
-public sealed record MetricTimelineEvent(
-    DateTimeOffset Timestamp,
-    string EventType,
-    string? LogicalStateId = null,
-    ErrorSeverity? ErrorSeverity = null,
-    long SequenceNumber = 0);
+public record MetricTimelineEvent(DateTimeOffset Timestamp, string EventType, string? LogicalStateId = null,
+	ErrorSeverity? ErrorSeverity = null, long SequenceNumber = 0);
 
 public sealed record MouseMetricSample(DateTimeOffset Timestamp, double X, double Y, long SequenceNumber = 0,
-    double? NormalizedX = null, double? NormalizedY = null, double? ViewportWidth = null,
-    double? ViewportHeight = null, double? DevicePixelRatio = null, string? DocumentId = null);
+	double? NormalizedX = null, double? NormalizedY = null, double? ViewportWidth = null, double? ViewportHeight = null,
+	double? DevicePixelRatio = null, string? DocumentId = null);
 
-public sealed record GazeMetricSample(
-    DateTimeOffset Timestamp,
-    bool IsValid,
-    bool IsInsideMeasuredArea,
-    double? X,
-    double? Y,
-    long SequenceNumber = 0);
+public sealed record GazeMetricSample(DateTimeOffset Timestamp, bool IsValid, bool IsInsideMeasuredArea, double? X,
+	double? Y, long SequenceNumber = 0);
 
-public sealed record CalculatedInterval(
-    DateTimeOffset StartedAt,
-    DateTimeOffset FinishedAt,
-    double DurationMs,
-    InactivityIntervalType? InactivityType = null,
-    bool IncludedInMetric = true,
-    string? Quadrant = null);
+public record CalculatedInterval(DateTimeOffset StartedAt, DateTimeOffset FinishedAt, double DurationMs,
+	InactivityIntervalType? InactivityType = null, bool IncludedInMetric = true, string? Quadrant = null);
 
-public sealed record MetricCalculationInput(
-    DateTimeOffset StartedAt,
-    DateTimeOffset? FinishedAt,
-    bool TaskSuccess,
-    bool TechnicalFailure,
-    MetricProtocol Protocol,
-    IReadOnlyList<MetricTimelineEvent> Timeline,
-    IReadOnlyList<MouseMetricSample> MouseSamples,
-    IReadOnlyList<GazeMetricSample> GazeSamples,
-    bool CompareWithReference = true, bool ExpectGaze = true, bool IncorrectResult = false);
+public record MetricCalculationInput(DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, bool TaskSuccess,
+	bool TechnicalFailure, MetricProtocol Protocol, IReadOnlyList<MetricTimelineEvent> Timeline,
+	IReadOnlyList<MouseMetricSample> MouseSamples, IReadOnlyList<GazeMetricSample> GazeSamples,
+	bool CompareWithReference = true, bool ExpectGaze = true, bool IncorrectResult = false);
 
-public sealed record MetricCalculation(
-    double? TaskCompletionTimeMs,
-    double? WeightedErrorRate,
-    bool TaskSuccess,
-    double? RevisitRate,
-    double? InteractionOverhead,
-    double? InactivityRatio,
-    double ActualMousePathLength,
-    double? ActualMousePathLengthNormalized,
-    double? RelativeMousePathLength,
-    double? QuadrantGazeDwellMeanMs,
-    int MeaningfulActionCount,
-    int WeightedErrorSum,
-    int DerivedCriticalErrorCount,
-    IReadOnlyList<string> StateSequence,
-    IReadOnlyList<CalculatedInterval> InactivityIntervals,
-    IReadOnlyList<CalculatedInterval> FocusIntervals,
-    IReadOnlyList<CalculatedInterval> GazeDwellIntervals,
-    int InvalidGazeSamples,
-    int OutsideMeasuredAreaGazeSamples,
-    MetricQualityFlag QualityFlags);
+public sealed record MetricCalculation(double? TaskCompletionTimeMs, double? WeightedErrorRate, bool TaskSuccess,
+	double? RevisitRate, double? InteractionOverhead, double? InactivityRatio, double ActualMousePathLength,
+	double? ActualMousePathLengthNormalized, double? RelativeMousePathLength, double? QuadrantGazeDwellMeanMs,
+	int MeaningfulActionCount, int WeightedErrorSum, int DerivedCriticalErrorCount, IReadOnlyList<string> StateSequence,
+	IReadOnlyList<CalculatedInterval> InactivityIntervals, IReadOnlyList<CalculatedInterval> FocusIntervals,
+	IReadOnlyList<CalculatedInterval> GazeDwellIntervals, int InvalidGazeSamples, int OutsideMeasuredAreaGazeSamples,
+	MetricQualityFlag QualityFlags);
 
 public interface IMetricCalculator
 {
-    MetricCalculation Calculate(MetricCalculationInput input);
-    double? TaskCompletionRate(IReadOnlyList<bool> successfulExecutions);
+	/// <summary>
+	/// Обчислює показники окремого проходження завдання.
+	/// </summary>
+	MetricCalculation Calculate(MetricCalculationInput input);
+
+	/// <summary>
+	/// Обчислює частку успішних проходжень у вибірці.
+	/// </summary>
+	double? TaskCompletionRate(IReadOnlyList<bool> successfulExecutions);
 }
 
-public sealed class MetricCalculator : IMetricCalculator
+public class MetricCalculator : IMetricCalculator
 {
-    public MetricCalculation Calculate(MetricCalculationInput input)
-    {
-        bool WithinTask(DateTimeOffset at) => at >= input.StartedAt && (!input.FinishedAt.HasValue || at <= input.FinishedAt.Value);
-        input = input with { Timeline = input.Timeline.Where(x => WithinTask(x.Timestamp)).ToArray(),
-            MouseSamples = input.MouseSamples.Where(x => WithinTask(x.Timestamp)).ToArray(),
-            GazeSamples = input.GazeSamples.Where(x => WithinTask(x.Timestamp)).ToArray() };
-        var flags = input.TechnicalFailure ? MetricQualityFlag.TechnicalFailure : MetricQualityFlag.None;
-        var duration = Duration(input.StartedAt, input.FinishedAt, ref flags);
-        var timeline = input.Timeline.OrderBy(x => x.Timestamp).ThenBy(x => x.SequenceNumber).ToArray();
-        var meaningful = timeline.Where(x => x.EventType == "meaningful-interaction").ToArray();
-        var weightedErrors = timeline.Where(x => x.EventType == "error" && x.ErrorSeverity.HasValue)
-            .Sum(x => Weight(x.ErrorSeverity!.Value, input.Protocol));
-        var derivedCriticalErrorCount = input.IncorrectResult && !input.TechnicalFailure
-            && !timeline.Any(x => x.EventType == "error" && x.ErrorSeverity == ErrorSeverity.Critical) ? 1 : 0;
-        weightedErrors += derivedCriticalErrorCount * input.Protocol.CriticalErrorWeight;
-        double? errorRate;
-        if (meaningful.Length == 0) { errorRate = null; flags |= MetricQualityFlag.ZeroMeaningfulActions; }
-        else errorRate = (double)weightedErrors / meaningful.Length;
+	public const string GazeEstimationPolicyVersion = "observed-unique-segments-v2";
 
-        var states = timeline.Where(x => x.EventType == "state-changed" && !string.IsNullOrWhiteSpace(x.LogicalStateId))
-            .Select(x => x.LogicalStateId!).ToArray();
-        double? revisit;
-        if (states.Length == 0) { revisit = null; flags |= MetricQualityFlag.NoLogicalStateVisits; }
-        else revisit = (double)(states.Length - states.Distinct(StringComparer.Ordinal).Count()) / states.Length;
+	#region Публічні методи
 
-        double? overhead;
-        if (input.Protocol.ReferenceMeaningfulActionCount is not > 0)
-        { overhead = null; flags |= MetricQualityFlag.MissingOrInvalidReferenceActionCount; }
-        else
-        {
-            overhead = (double)(meaningful.Length - input.Protocol.ReferenceMeaningfulActionCount.Value)
-                / input.Protocol.ReferenceMeaningfulActionCount.Value;
-            if (meaningful.Length < input.Protocol.ReferenceMeaningfulActionCount.Value)
-                flags |= MetricQualityFlag.ActualActionsBelowReference;
-        }
+	/// <summary>
+	/// Обчислює поведінкові показники проходження та позначає обмеження якості даних.
+	/// </summary>
+	/// <param name="input">Події, відліки та налаштування розрахунку.</param>
+	/// <returns>Показники проходження й інтервали, використані для їх розрахунку.</returns>
+	public MetricCalculation Calculate(MetricCalculationInput input)
+	{
+		input = FilterTaskSamples(input);
 
-        var focus = BuildFocusIntervals(input.StartedAt, input.FinishedAt, timeline);
-        if (focus.Count > 0) flags |= MetricQualityFlag.FocusLostDuringTask;
-        var technicalDelays = BuildNamedIntervals(input.StartedAt, input.FinishedAt, timeline,
-            "technical-delay-start", "technical-delay-end");
-        var activity = timeline.Where(x => x.EventType is "meaningful-interaction" or "input-activity" or "pointer" or "click" or "scroll").ToArray();
-        var inactivity = BuildInactivityIntervals(input, activity, focus, technicalDelays);
-        var idle = inactivity.Where(x => x.IncludedInMetric).Sum(x => x.DurationMs);
-        double? inactivityRatio = duration is > 0 ? idle / duration.Value : null;
+		var flags = MetricQualityFlag.None;
+		if (input.TechnicalFailure)
+		{
+			flags = MetricQualityFlag.TechnicalFailure;
+		}
 
-        var mouseBreaks = timeline.Where(x => x.EventType is "focus-lost" or "pointer-leave" or "document-stop" or "viewport-change").ToArray();
-        var mousePath = RawMousePath(input.MouseSamples, mouseBreaks, ref flags);
-        var normalizedMousePath = NormalizedMousePath(input.MouseSamples, mouseBreaks, ref flags);
-        double? relativeMouse;
-        if (input.Protocol.ReferenceMouseCoordinateSystem != MouseCoordinateSystem.NormalizedViewport
-            || input.Protocol.ReferenceMousePathLength is not > 0)
-        { relativeMouse = null; flags |= MetricQualityFlag.MissingOrInvalidReferenceMousePathLength; }
-        else if (input.MouseSamples.Count < 2 || normalizedMousePath is null)
-        { relativeMouse = null; flags |= MetricQualityFlag.InsufficientMouseData; }
-        else relativeMouse = (normalizedMousePath.Value - input.Protocol.ReferenceMousePathLength.Value)
-            / input.Protocol.ReferenceMousePathLength.Value;
+		var duration = Duration(input.StartedAt, input.FinishedAt, ref flags);
+		var eventsByTime = input.Timeline.OrderBy(x => x.Timestamp);
+		var orderedEvents = eventsByTime.ThenBy(x => x.SequenceNumber);
+		var timeline = orderedEvents.ToArray();
+		var meaningfulActionCount = CountMeaningfulActions(timeline);
+		var weightedErrors = SumErrorWeights(timeline, input.Protocol);
+		var derivedCriticalErrorCount = CountDerivedCriticalErrors(input, timeline);
+		weightedErrors += derivedCriticalErrorCount * input.Protocol.CriticalErrorWeight;
 
-        var invalidGaze = input.GazeSamples.Count(x => !x.IsValid);
-        var outsideGaze = input.GazeSamples.Count(x => x.IsValid && !x.IsInsideMeasuredArea);
-        if (invalidGaze > 0) flags |= MetricQualityFlag.InvalidGazeData;
-        var orderedGaze = input.GazeSamples.OrderBy(x => x.Timestamp).ToArray();
-        if (orderedGaze.Zip(orderedGaze.Skip(1)).Any(pair => pair.Second.Timestamp - pair.First.Timestamp > TimeSpan.FromMilliseconds(250)))
-            flags |= MetricQualityFlag.DiscontinuousGazeData;
-        var sampling = GazeSampling(orderedGaze);
-        if (sampling.MaximumGapMs > 250) flags |= MetricQualityFlag.LowFrequencyGazeEstimate;
-        var dwell = sampling.MaximumGapMs > 250
-            ? BuildCoarseGazeDwells(orderedGaze, focus, sampling.MaximumGapMs)
-            : BuildGazeDwells(input.GazeSamples, input.Protocol, focus);
-        double? dwellMean;
-        if (dwell.Count == 0) { dwellMean = null; flags |= MetricQualityFlag.InsufficientGazeData; }
-        else dwellMean = dwell.Average(x => x.DurationMs);
+		var errorRate = CalculateErrorRate(weightedErrors, meaningfulActionCount, ref flags);
+		var states = CollectStateSequence(timeline);
+		var revisit = CalculateRevisitRate(states, ref flags);
+		var overhead = CalculateInteractionOverhead(meaningfulActionCount, input.Protocol, ref flags);
 
-        if (!input.CompareWithReference) {
-            flags &= ~(MetricQualityFlag.MissingOrInvalidReferenceActionCount | MetricQualityFlag.MissingOrInvalidReferenceMousePathLength | MetricQualityFlag.ActualActionsBelowReference);
-            overhead = null; relativeMouse = null;
-        }
-        if (!input.ExpectGaze) flags &= ~(MetricQualityFlag.InsufficientGazeData | MetricQualityFlag.InvalidGazeData | MetricQualityFlag.DiscontinuousGazeData | MetricQualityFlag.LowFrequencyGazeEstimate);
-        return new MetricCalculation(duration, errorRate, input.TaskSuccess, revisit, overhead,
-            inactivityRatio, mousePath, normalizedMousePath, relativeMouse, dwellMean, meaningful.Length, weightedErrors,
-            derivedCriticalErrorCount,
-            states, inactivity, focus, dwell, invalidGaze, outsideGaze, flags);
-    }
+		var focus = BuildFocusIntervals(input.StartedAt, input.FinishedAt, timeline);
+		if (focus.Count > 0)
+		{
+			flags |= MetricQualityFlag.FocusLostDuringTask;
+		}
 
-    public double? TaskCompletionRate(IReadOnlyList<bool> successfulExecutions) =>
-        successfulExecutions.Count == 0 ? null : (double)successfulExecutions.Count(x => x) / successfulExecutions.Count;
+		var technicalDelays = BuildNamedIntervals(input.StartedAt, input.FinishedAt, timeline, "technical-delay-start",
+			"technical-delay-end");
+		var activity = CollectActivityEvents(timeline);
+		var inactivity = BuildInactivityIntervals(input, activity, focus, technicalDelays);
+		var idle = SumIncludedDuration(inactivity);
+		double? inactivityRatio = null;
+		if (duration is > 0)
+		{
+			inactivityRatio = idle / duration.Value;
+		}
 
-    private static double? Duration(DateTimeOffset start, DateTimeOffset? finish, ref MetricQualityFlag flags)
-    {
-        if (!finish.HasValue || finish.Value < start)
-        { flags |= MetricQualityFlag.InvalidDuration; return null; }
-        return (finish.Value - start).TotalMilliseconds;
-    }
+		var mouseBreaks = CollectMouseBreakEvents(timeline);
+		var mousePath = RawMousePath(input.MouseSamples, mouseBreaks, ref flags);
+		var normalizedMousePath = NormalizedMousePath(input.MouseSamples, mouseBreaks, ref flags);
+		var relativeMouse = CalculateRelativeMousePath(input, normalizedMousePath, ref flags);
 
-    private static int Weight(ErrorSeverity severity, MetricProtocol protocol) => severity switch
-    {
-        ErrorSeverity.Minor => protocol.MinorErrorWeight,
-        ErrorSeverity.Major => protocol.MajorErrorWeight,
-        ErrorSeverity.Critical => protocol.CriticalErrorWeight,
-        _ => throw new ArgumentOutOfRangeException(nameof(severity))
-    };
+		CountGazeSamples(input.GazeSamples, out var invalidGaze, out var outsideGaze);
+		if (invalidGaze > 0)
+		{
+			flags |= MetricQualityFlag.InvalidGazeData;
+		}
 
-    private static List<CalculatedInterval> BuildFocusIntervals(
-        DateTimeOffset start, DateTimeOffset? finish, IReadOnlyList<MetricTimelineEvent> timeline)
-    {
-        var result = new List<CalculatedInterval>();
-        DateTimeOffset? lost = null;
-        foreach (var item in timeline.Where(x => x.EventType is "focus-lost" or "focus-restored"))
-        {
-            if (item.Timestamp < start || (finish.HasValue && item.Timestamp > finish.Value)) continue;
-            if (item.EventType == "focus-lost") lost ??= item.Timestamp;
-            else if (lost.HasValue)
-            {
-                result.Add(new(lost.Value, item.Timestamp, (item.Timestamp - lost.Value).TotalMilliseconds));
-                lost = null;
-            }
-        }
-        if (lost.HasValue && finish is { } end)
-            result.Add(new(lost.Value, end, (end - lost.Value).TotalMilliseconds));
-        return result;
-    }
+		var orderedGaze = OrderGazeSamples(input.GazeSamples);
+		if (HasGazeGap(orderedGaze))
+		{
+			flags |= MetricQualityFlag.DiscontinuousGazeData;
+		}
 
-    private static List<CalculatedInterval> BuildInactivityIntervals(
-        MetricCalculationInput input,
-        IReadOnlyList<MetricTimelineEvent> meaningful,
-        IReadOnlyList<CalculatedInterval> focus,
-        IReadOnlyList<CalculatedInterval> technicalDelays)
-    {
-        if (input.FinishedAt is not { } finish || finish < input.StartedAt) return [];
-        var points = new[] { input.StartedAt }.Concat(meaningful.Select(x => x.Timestamp))
-            .Append(finish).Where(x => x >= input.StartedAt && x <= finish).Distinct().Order().ToArray();
-        var result = new List<CalculatedInterval>();
-        for (var index = 0; index < points.Length - 1; index++)
-        {
-            var from = points[index]; var to = points[index + 1];
-            if ((to - from).TotalMilliseconds <= input.Protocol.InactivityThresholdMs) continue;
-            var inactivityStart = from.AddMilliseconds(input.Protocol.InactivityThresholdMs);
-            var boundaries = new[] { inactivityStart, to }
-                .Concat(focus.SelectMany(x => new[] { x.StartedAt, x.FinishedAt }))
-                .Concat(technicalDelays.SelectMany(x => new[] { x.StartedAt, x.FinishedAt }))
-                .Where(x => x >= inactivityStart && x <= to).Distinct().Order().ToArray();
-            for (var part = 0; part < boundaries.Length - 1; part++)
-            {
-                var partFrom = boundaries[part]; var partTo = boundaries[part + 1];
-                if (partTo <= partFrom) continue;
-                var midpoint = partFrom + TimeSpan.FromTicks((partTo - partFrom).Ticks / 2);
-                var isTechnical = technicalDelays.Any(x => x.StartedAt <= midpoint && x.FinishedAt >= midpoint);
-                var isOut = !isTechnical && focus.Any(x => x.StartedAt <= midpoint && x.FinishedAt >= midpoint);
-                var type = isTechnical ? InactivityIntervalType.TechnicalDelay
-                    : isOut ? InactivityIntervalType.OutOfApp : InactivityIntervalType.InAppInactivity;
-                var included = type == InactivityIntervalType.InAppInactivity
-                    || (type == InactivityIntervalType.OutOfApp && input.Protocol.IncludeOutOfAppInInactivity);
-                result.Add(new(partFrom, partTo, (partTo - partFrom).TotalMilliseconds, type, included));
-            }
-        }
-        return result;
-    }
+		var sampling = GazeSampling(orderedGaze);
+		if (sampling.MaximumGapMs > 250)
+		{
+			flags |= MetricQualityFlag.LowFrequencyGazeEstimate;
+		}
 
-    private static List<CalculatedInterval> BuildNamedIntervals(DateTimeOffset start, DateTimeOffset? finish,
-        IReadOnlyList<MetricTimelineEvent> timeline, string startEvent, string endEvent)
-    {
-        var result = new List<CalculatedInterval>();
-        DateTimeOffset? opened = null;
-        foreach (var item in timeline.Where(x => x.EventType == startEvent || x.EventType == endEvent))
-        {
-            if (item.Timestamp < start || (finish.HasValue && item.Timestamp > finish.Value)) continue;
-            if (item.EventType == startEvent) opened ??= item.Timestamp;
-            else if (opened.HasValue)
-            {
-                result.Add(new(opened.Value, item.Timestamp, (item.Timestamp - opened.Value).TotalMilliseconds));
-                opened = null;
-            }
-        }
-        if (opened.HasValue && finish is { } end)
-            result.Add(new(opened.Value, end, (end - opened.Value).TotalMilliseconds));
-        return result;
-    }
+		var dwell = GazeDwells(orderedGaze, input.Protocol, focus);
+		var dwellMean = CalculateDwellMean(dwell, ref flags);
 
-    private static bool MouseSegmentBreak(MouseMetricSample left, MouseMetricSample right, IReadOnlyList<MetricTimelineEvent> timeline) =>
-        right.Timestamp - left.Timestamp > TimeSpan.FromSeconds(2)
-        || left.DocumentId != right.DocumentId || left.ViewportWidth != right.ViewportWidth
-        || left.ViewportHeight != right.ViewportHeight || left.DevicePixelRatio != right.DevicePixelRatio
-        || timeline.Any(x => x.Timestamp > left.Timestamp && x.Timestamp <= right.Timestamp
-            && x.EventType is "focus-lost" or "pointer-leave" or "document-stop" or "viewport-change");
+		if (!input.CompareWithReference)
+		{
+			var referenceFlags = MetricQualityFlag.MissingOrInvalidReferenceActionCount
+				| MetricQualityFlag.MissingOrInvalidReferenceMousePathLength
+				| MetricQualityFlag.ActualActionsBelowReference;
+			flags &= ~referenceFlags;
+			overhead = null;
+			relativeMouse = null;
+		}
 
-    private static double RawMousePath(IReadOnlyList<MouseMetricSample> samples, IReadOnlyList<MetricTimelineEvent> timeline, ref MetricQualityFlag flags)
-    {
-        var ordered = samples.OrderBy(x => x.Timestamp).ThenBy(x => x.SequenceNumber).ToArray();
-        double length = 0;
-        for (var index = 1; index < ordered.Length; index++)
-        {
-            var left = ordered[index - 1]; var right = ordered[index];
-            if (MouseSegmentBreak(left, right, timeline)) { flags |= MetricQualityFlag.DiscontinuousMouseData; continue; }
-            if (!new[] { left.X, left.Y, right.X, right.Y }.All(double.IsFinite))
-            { flags |= MetricQualityFlag.InvalidMouseCoordinates; continue; }
-            length += Math.Sqrt(Math.Pow(right.X - left.X, 2) + Math.Pow(right.Y - left.Y, 2));
-        }
-        return length;
-    }
+		if (!input.ExpectGaze)
+		{
+			var gazeFlags = MetricQualityFlag.InsufficientGazeData
+				| MetricQualityFlag.InvalidGazeData
+				| MetricQualityFlag.DiscontinuousGazeData
+				| MetricQualityFlag.LowFrequencyGazeEstimate;
+			flags &= ~gazeFlags;
+		}
 
-    private static double? NormalizedMousePath(IReadOnlyList<MouseMetricSample> samples, IReadOnlyList<MetricTimelineEvent> timeline, ref MetricQualityFlag flags)
-    {
-        if (samples.Count < 2) return null;
-        var ordered = samples.OrderBy(x => x.Timestamp).ThenBy(x => x.SequenceNumber).ToArray();
-        double length = 0;
-        var segments = 0;
-        for (var index = 1; index < ordered.Length; index++)
-        {
-            var left = ordered[index - 1]; var right = ordered[index];
-            if (MouseSegmentBreak(left, right, timeline)) { flags |= MetricQualityFlag.DiscontinuousMouseData; continue; }
-            if (left.NormalizedX is not { } lx || left.NormalizedY is not { } ly
-                || right.NormalizedX is not { } rx || right.NormalizedY is not { } ry
-                || left.ViewportWidth is not > 0 || left.ViewportHeight is not > 0
-                || right.ViewportWidth is not > 0 || right.ViewportHeight is not > 0
-                || !new[] { lx, ly, rx, ry }.All(double.IsFinite)
-                || lx is < 0 or > 1 || ly is < 0 or > 1 || rx is < 0 or > 1 || ry is < 0 or > 1)
-            {
-                flags |= MetricQualityFlag.MissingMouseViewportMetadata;
-                return null;
-            }
-            segments++;
-            length += Math.Sqrt(Math.Pow(rx - lx, 2) + Math.Pow(ry - ly, 2));
-        }
-        return segments > 0 ? length : null;
-    }
+		return new MetricCalculation(duration, errorRate, input.TaskSuccess, revisit, overhead, inactivityRatio,
+			mousePath, normalizedMousePath, relativeMouse, dwellMean, meaningfulActionCount, weightedErrors,
+			derivedCriticalErrorCount, states, inactivity, focus, dwell, invalidGaze, outsideGaze, flags);
+	}
 
-    // A coarse residence estimate is a different measurement from high-rate dwell.
-    // Require at least ten timestamps; never extend a sample beyond its next observed neighbour.
-    public static (double? MedianIntervalMs, double MaximumGapMs) GazeSampling(IReadOnlyList<GazeMetricSample> samples)
-    {
-        var ordered = samples.OrderBy(x => x.Timestamp).ToArray();
-        var gaps = ordered.Zip(ordered.Skip(1)).Select(pair => (pair.Second.Timestamp - pair.First.Timestamp).TotalMilliseconds)
-            .Where(x => x > 0).Order().ToArray();
-        if (gaps.Length == 0) return (null, 250);
-        var median = (gaps[(gaps.Length - 1) / 2] + gaps[gaps.Length / 2]) / 2;
-        return (median, gaps.Length >= 9 && median > 250 && median <= 1000
-            ? Math.Min(1500, median * 1.5) : 250);
-    }
+	/// <summary>
+	/// Повертає частку успішних проходжень або відсутнє значення для порожньої вибірки.
+	/// </summary>
+	public double? TaskCompletionRate(IReadOnlyList<bool> successfulExecutions)
+	{
+		if (successfulExecutions.Count == 0)
+		{
+			return null;
+		}
 
-    private static List<CalculatedInterval> BuildCoarseGazeDwells(IReadOnlyList<GazeMetricSample> samples,
-        IReadOnlyList<CalculatedInterval> focus, double maximumGapMs)
-    {
-        var result = new List<CalculatedInterval>();
-        static bool Usable(GazeMetricSample x) => x.IsValid && x.IsInsideMeasuredArea
-            && x.X is >= 0 and <= 1 && x.Y is >= 0 and <= 1;
-        foreach (var (left, right) in samples.Zip(samples.Skip(1)))
-        {
-            var duration = (right.Timestamp - left.Timestamp).TotalMilliseconds;
-            if (duration <= 0 || duration > maximumGapMs || !Usable(left) || !Usable(right)
-                || focus.Any(x => x.StartedAt <= right.Timestamp && x.FinishedAt >= left.Timestamp)) continue;
-            var quadrant = Quadrant(left.X!.Value, left.Y!.Value, null, 0);
-            if (quadrant != Quadrant(right.X!.Value, right.Y!.Value, null, 0)) continue;
-            if (result.LastOrDefault() is { } previous && previous.FinishedAt == left.Timestamp && previous.Quadrant == quadrant)
-                result[^1] = previous with { FinishedAt = right.Timestamp, DurationMs = previous.DurationMs + duration };
-            else result.Add(new(left.Timestamp, right.Timestamp, duration, Quadrant: quadrant));
-        }
-        return result;
-    }
+		var successCount = 0;
+		foreach (var success in successfulExecutions)
+		{
+			if (success)
+			{
+				successCount++;
+			}
+		}
 
-    private static List<CalculatedInterval> BuildGazeDwells(
-        IReadOnlyList<GazeMetricSample> samples, MetricProtocol protocol,
-        IReadOnlyList<CalculatedInterval> focusIntervals)
-    {
-        var result = new List<CalculatedInterval>();
-        string? current = null, candidate = null;
-        DateTimeOffset currentStart = default, candidateStart = default, lastValid = default;
-        foreach (var sample in samples.OrderBy(x => x.Timestamp).ThenBy(x => x.SequenceNumber))
-        {
-            if (current is not null && sample.Timestamp - lastValid > TimeSpan.FromMilliseconds(250)) {
-                if (lastValid > currentStart) result.Add(new(currentStart, lastValid, (lastValid - currentStart).TotalMilliseconds, Quadrant: current));
-                current = candidate = null;
-            }
-            var outOfApp = focusIntervals.Any(x => x.StartedAt <= sample.Timestamp && x.FinishedAt >= sample.Timestamp);
-            if (outOfApp || !sample.IsValid || !sample.IsInsideMeasuredArea || sample.X is null || sample.Y is null
-                || !double.IsFinite(sample.X.Value) || !double.IsFinite(sample.Y.Value)
-                || sample.X is < 0 or > 1 || sample.Y is < 0 or > 1)
-            {
-                if (current is not null && lastValid > currentStart)
-                    result.Add(new(currentStart, lastValid, (lastValid - currentStart).TotalMilliseconds, Quadrant: current));
-                current = candidate = null; continue;
-            }
-            var next = Quadrant(sample.X.Value, sample.Y.Value, current, protocol.GazeBoundaryHysteresis);
-            lastValid = sample.Timestamp;
-            if (current is null) { current = next; currentStart = sample.Timestamp; continue; }
-            if (next == current) { candidate = null; continue; }
-            if (candidate != next) { candidate = next; candidateStart = sample.Timestamp; continue; }
-            if ((sample.Timestamp - candidateStart).TotalMilliseconds < protocol.GazeMinimumStableDurationMs) continue;
-            if (candidateStart > currentStart)
-                result.Add(new(currentStart, candidateStart, (candidateStart - currentStart).TotalMilliseconds, Quadrant: current));
-            current = candidate; currentStart = candidateStart; candidate = null;
-        }
-        if (current is not null && lastValid > currentStart)
-            result.Add(new(currentStart, lastValid, (lastValid - currentStart).TotalMilliseconds, Quadrant: current));
-        return result;
-    }
+		return (double)successCount / successfulExecutions.Count;
+	}
 
-    private static string Quadrant(double x, double y, string? current, double hysteresis)
-    {
-        var right = current is "Q2" or "Q4" ? x >= 0.5 - hysteresis : x > 0.5 + hysteresis;
-        var bottom = current is "Q3" or "Q4" ? y >= 0.5 - hysteresis : y > 0.5 + hysteresis;
-        return (right, bottom) switch { (false, false) => "Q1", (true, false) => "Q2", (false, true) => "Q3", _ => "Q4" };
-    }
+	/// <summary>
+	/// Перевіряє придатність відліку погляду та належність його координат вимірюваній області.
+	/// </summary>
+	public static bool UsableGazeSample(GazeMetricSample sample)
+	{
+		return sample.IsValid
+			&& sample.IsInsideMeasuredArea
+			&& sample.X is >= 0 and <= 1
+			&& sample.Y is >= 0 and <= 1;
+	}
+
+	/// <summary>
+	/// Упорядковує відліки погляду та залишає один відлік на кожну часову позначку.
+	/// </summary>
+	/// <param name="samples">Початкові відліки погляду.</param>
+	/// <returns>Упорядковані відліки з урахуванням непридатних дублікатів.</returns>
+	public static GazeMetricSample[] OrderGazeSamples(IReadOnlyList<GazeMetricSample> samples)
+	{
+		var groups = new SortedDictionary<DateTimeOffset, List<GazeMetricSample>>();
+		foreach (var sample in samples)
+		{
+			if (!groups.TryGetValue(sample.Timestamp, out var group))
+			{
+				group = new List<GazeMetricSample>();
+				groups.Add(sample.Timestamp, group);
+			}
+
+			group.Add(sample);
+		}
+
+		var result = new List<GazeMetricSample>();
+		foreach (var group in groups.Values)
+		{
+			var orderedGroup = group.OrderBy(x => x.SequenceNumber);
+			var values = orderedGroup.ToArray();
+			var lastSample = values[^1];
+
+			// Один момент зйомки враховується один раз. Непридатний дублікат розриває інтервал.
+			foreach (var sample in values)
+			{
+				if (!UsableGazeSample(sample))
+				{
+					lastSample = lastSample with { IsValid = false };
+					break;
+				}
+			}
+
+			result.Add(lastSample);
+		}
+
+		return result.ToArray();
+	}
+
+	/// <summary>
+	/// Будує інтервали перебування погляду в квадрантах з урахуванням частоти відліків.
+	/// </summary>
+	public static List<CalculatedInterval> GazeDwells(IReadOnlyList<GazeMetricSample> samples, MetricProtocol protocol,
+		IReadOnlyList<CalculatedInterval> focusIntervals)
+	{
+		var ordered = OrderGazeSamples(samples);
+		var sampling = GazeSampling(ordered);
+		if (sampling.MaximumGapMs > 250)
+		{
+			return BuildCoarseGazeDwells(ordered, focusIntervals, sampling.MaximumGapMs);
+		}
+
+		return BuildGazeDwells(ordered, protocol, focusIntervals);
+	}
+
+	/// <summary>
+	/// Визначає медіанний інтервал відліків і допустимий розрив між сусідніми спостереженнями.
+	/// </summary>
+	/// <returns>Медіанний інтервал і максимальний розрив у мілісекундах.</returns>
+	public static (double? MedianIntervalMs, double MaximumGapMs) GazeSampling(IReadOnlyList<GazeMetricSample> samples)
+	{
+		var samplesByTime = samples.OrderBy(x => x.Timestamp);
+		var ordered = samplesByTime.ToArray();
+		var gaps = new List<double>();
+		for (var index = 1; index < ordered.Length; index++)
+		{
+			var gap = (ordered[index].Timestamp - ordered[index - 1].Timestamp).TotalMilliseconds;
+			if (gap > 0)
+			{
+				gaps.Add(gap);
+			}
+		}
+
+		if (gaps.Count == 0)
+		{
+			return (null, 250);
+		}
+
+		gaps.Sort();
+		var lowerMiddle = gaps[(gaps.Count - 1) / 2];
+		var upperMiddle = gaps[gaps.Count / 2];
+		var median = (lowerMiddle + upperMiddle) / 2;
+
+		// Дев'яностий перцентиль враховує сталу нижчу частоту, але не поодинокі пропуски.
+		var percentileIndex = (int)Math.Ceiling(gaps.Count * .9) - 1;
+		var p90 = gaps[percentileIndex];
+		var cadence = median;
+		if (p90 is > 250 and <= 1000)
+		{
+			cadence = p90;
+		}
+
+		// Для грубої оцінки потрібні щонайменше десять часових позначок.
+		// Інтервал не може перевищувати 1,5 секунди чи наступне спостереження.
+		double maximumGap = 250;
+		if (CanUseCoarseGazeEstimate(gaps.Count, cadence))
+		{
+			maximumGap = Math.Min(1500, cadence * 1.5);
+		}
+
+		return (median, maximumGap);
+	}
+
+	#endregion
+
+	#region Приватні методи
+
+	private static double? Duration(DateTimeOffset start, DateTimeOffset? finish, ref MetricQualityFlag flags)
+	{
+		if (!finish.HasValue || finish.Value < start)
+		{
+			flags |= MetricQualityFlag.InvalidDuration;
+			return null;
+		}
+
+		return (finish.Value - start).TotalMilliseconds;
+	}
+
+	private static int Weight(ErrorSeverity severity, MetricProtocol protocol) => severity switch
+	{
+		ErrorSeverity.Minor => protocol.MinorErrorWeight,
+		ErrorSeverity.Major => protocol.MajorErrorWeight,
+		ErrorSeverity.Critical => protocol.CriticalErrorWeight,
+		_ => throw new ArgumentOutOfRangeException(nameof(severity))
+	};
+
+	private static List<CalculatedInterval> BuildFocusIntervals(DateTimeOffset start, DateTimeOffset? finish,
+		IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		return BuildNamedIntervals(start, finish, timeline, "focus-lost", "focus-restored");
+	}
+
+	private static List<CalculatedInterval> BuildInactivityIntervals(MetricCalculationInput input,
+		IReadOnlyList<MetricTimelineEvent> meaningful, IReadOnlyList<CalculatedInterval> focus,
+		IReadOnlyList<CalculatedInterval> technicalDelays)
+	{
+		if (input.FinishedAt is not { } finish || finish < input.StartedAt)
+		{
+			return [];
+		}
+
+		var points = CollectActivityTimes(input.StartedAt, finish, meaningful);
+		var result = new List<CalculatedInterval>();
+		for (var index = 0; index < points.Count - 1; index++)
+		{
+			var from = points[index];
+			var to = points[index + 1];
+			if ((to - from).TotalMilliseconds <= input.Protocol.InactivityThresholdMs)
+			{
+				continue;
+			}
+
+			var inactivityStart = from.AddMilliseconds(input.Protocol.InactivityThresholdMs);
+			// Межі фокуса та технічних затримок ділять паузу на однорідні частини.
+			var boundaries = CollectIntervalBoundaries(inactivityStart, to, focus, technicalDelays);
+			for (var part = 0; part < boundaries.Count - 1; part++)
+			{
+				var partFrom = boundaries[part];
+				var partTo = boundaries[part + 1];
+				if (partTo <= partFrom)
+				{
+					continue;
+				}
+
+				var halfDurationTicks = (partTo - partFrom).Ticks / 2;
+				var halfDuration = TimeSpan.FromTicks(halfDurationTicks);
+				var midpoint = partFrom + halfDuration;
+				var type = DetermineInactivityType(midpoint, focus, technicalDelays);
+				var included = IncludeInactivityInterval(type, input.Protocol);
+				var duration = (partTo - partFrom).TotalMilliseconds;
+				var interval = new CalculatedInterval(partFrom, partTo, duration, type, included);
+				result.Add(interval);
+			}
+		}
+
+		return result;
+	}
+
+	private static List<CalculatedInterval> BuildNamedIntervals(DateTimeOffset start, DateTimeOffset? finish,
+		IReadOnlyList<MetricTimelineEvent> timeline, string startEvent, string endEvent)
+	{
+		var result = new List<CalculatedInterval>();
+		DateTimeOffset? opened = null;
+		foreach (var item in timeline)
+		{
+			if (item.EventType != startEvent && item.EventType != endEvent)
+			{
+				continue;
+			}
+
+			if (!WithinTask(item.Timestamp, start, finish))
+			{
+				continue;
+			}
+
+			if (item.EventType == startEvent)
+			{
+				opened ??= item.Timestamp;
+			}
+			else if (opened.HasValue)
+			{
+				AddInterval(result, opened.Value, item.Timestamp);
+				opened = null;
+			}
+		}
+
+		if (opened.HasValue && finish is { } end)
+		{
+			AddInterval(result, opened.Value, end);
+		}
+
+		return result;
+	}
+
+	private static bool MouseSegmentBreak(MouseMetricSample left, MouseMetricSample right,
+		IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		var gap = right.Timestamp - left.Timestamp;
+		if (gap > TimeSpan.FromSeconds(2) || MouseViewportChanged(left, right))
+		{
+			return true;
+		}
+
+		foreach (var item in timeline)
+		{
+			if (item.Timestamp > left.Timestamp && item.Timestamp <= right.Timestamp && IsMouseBreakEvent(item))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static double RawMousePath(IReadOnlyList<MouseMetricSample> samples,
+		IReadOnlyList<MetricTimelineEvent> timeline, ref MetricQualityFlag flags)
+	{
+		var ordered = OrderMouseSamples(samples);
+		double length = 0;
+		for (var index = 1; index < ordered.Length; index++)
+		{
+			var left = ordered[index - 1];
+			var right = ordered[index];
+			if (MouseSegmentBreak(left, right, timeline))
+			{
+				flags |= MetricQualityFlag.DiscontinuousMouseData;
+				continue;
+			}
+
+			if (!HasFiniteMouseCoordinates(left, right))
+			{
+				flags |= MetricQualityFlag.InvalidMouseCoordinates;
+				continue;
+			}
+
+			var segmentLength = Distance(left.X, left.Y, right.X, right.Y);
+			length += segmentLength;
+		}
+
+		return length;
+	}
+
+	private static double? NormalizedMousePath(IReadOnlyList<MouseMetricSample> samples,
+		IReadOnlyList<MetricTimelineEvent> timeline, ref MetricQualityFlag flags)
+	{
+		if (samples.Count < 2)
+		{
+			return null;
+		}
+
+		var ordered = OrderMouseSamples(samples);
+		double length = 0;
+		var segments = 0;
+		for (var index = 1; index < ordered.Length; index++)
+		{
+			var left = ordered[index - 1];
+			var right = ordered[index];
+			if (MouseSegmentBreak(left, right, timeline))
+			{
+				flags |= MetricQualityFlag.DiscontinuousMouseData;
+				continue;
+			}
+
+			if (!HasNormalizedMouseCoordinates(left) || !HasNormalizedMouseCoordinates(right))
+			{
+				flags |= MetricQualityFlag.MissingMouseViewportMetadata;
+				return null;
+			}
+
+			segments++;
+			var segmentLength = Distance(left.NormalizedX!.Value, left.NormalizedY!.Value, right.NormalizedX!.Value,
+				right.NormalizedY!.Value);
+			length += segmentLength;
+		}
+
+		if (segments == 0)
+		{
+			return null;
+		}
+
+		return length;
+	}
+
+	private static List<CalculatedInterval> BuildCoarseGazeDwells(IReadOnlyList<GazeMetricSample> samples,
+		IReadOnlyList<CalculatedInterval> focus, double maximumGapMs)
+	{
+		var result = new List<CalculatedInterval>();
+		for (var index = 1; index < samples.Count; index++)
+		{
+			var left = samples[index - 1];
+			var right = samples[index];
+			var duration = (right.Timestamp - left.Timestamp).TotalMilliseconds;
+			if (!CanJoinCoarseGazeSamples(left, right, duration, maximumGapMs, focus))
+			{
+				continue;
+			}
+
+			var quadrant = Quadrant(left.X!.Value, left.Y!.Value, null, 0);
+			var nextQuadrant = Quadrant(right.X!.Value, right.Y!.Value, null, 0);
+			if (quadrant != nextQuadrant)
+			{
+				continue;
+			}
+			CalculatedInterval? previous = null;
+			if (result.Count > 0)
+			{
+				previous = result[^1];
+			}
+
+			if (previous is not null && CanExtendGazeInterval(previous, left.Timestamp, quadrant))
+			{
+				var totalDuration = previous.DurationMs + duration;
+				var extendedInterval = previous with
+				{
+					FinishedAt = right.Timestamp,
+					DurationMs = totalDuration
+				};
+
+				var lastIndex = result.Count - 1;
+				result[lastIndex] = extendedInterval;
+			}
+			else
+			{
+				AddInterval(result, left.Timestamp, right.Timestamp, quadrant);
+			}
+		}
+
+		return result;
+	}
+
+	private static List<CalculatedInterval> BuildGazeDwells(IReadOnlyList<GazeMetricSample> samples,
+		MetricProtocol protocol, IReadOnlyList<CalculatedInterval> focusIntervals)
+	{
+		var result = new List<CalculatedInterval>();
+		string? current = null;
+		string? candidate = null;
+		DateTimeOffset currentStart = default;
+		DateTimeOffset candidateStart = default;
+		DateTimeOffset lastValid = default;
+		var samplesByTime = samples.OrderBy(x => x.Timestamp);
+		var orderedSamples = samplesByTime.ThenBy(x => x.SequenceNumber);
+		foreach (var sample in orderedSamples)
+		{
+			// Втрата й відновлення фокуса між відліками також розривають інтервал погляду.
+			if (IsGazeInterrupted(current, lastValid, sample.Timestamp, focusIntervals))
+			{
+				if (lastValid > currentStart)
+				{
+					AddInterval(result, currentStart, lastValid, current);
+				}
+
+				current = null;
+				candidate = null;
+			}
+
+			var outOfApp = ContainsTimestamp(focusIntervals, sample.Timestamp);
+			if (outOfApp || !UsableGazeSample(sample))
+			{
+				if (current is not null && lastValid > currentStart)
+				{
+					AddInterval(result, currentStart, lastValid, current);
+				}
+
+				current = null;
+				candidate = null;
+				continue;
+			}
+
+			var gazeX = sample.X!.Value;
+			var gazeY = sample.Y!.Value;
+			var next = Quadrant(gazeX, gazeY, current, protocol.GazeBoundaryHysteresis);
+			lastValid = sample.Timestamp;
+			if (current is null)
+			{
+				current = next;
+				currentStart = sample.Timestamp;
+				continue;
+			}
+
+			if (next == current)
+			{
+				candidate = null;
+				continue;
+			}
+
+			if (candidate != next)
+			{
+				candidate = next;
+				candidateStart = sample.Timestamp;
+				continue;
+			}
+			// Зміну квадранта приймаємо лише після достатньо тривалого перебування в ньому.
+			var candidateDuration = (sample.Timestamp - candidateStart).TotalMilliseconds;
+			if (candidateDuration < protocol.GazeMinimumStableDurationMs)
+			{
+				continue;
+			}
+
+			if (candidateStart > currentStart)
+			{
+				AddInterval(result, currentStart, candidateStart, current);
+			}
+
+			current = candidate;
+			currentStart = candidateStart;
+			candidate = null;
+		}
+
+		if (current is not null && lastValid > currentStart)
+		{
+			AddInterval(result, currentStart, lastValid, current);
+		}
+
+		return result;
+	}
+
+	private static string Quadrant(double x, double y, string? current, double hysteresis)
+	{
+		// Гістерезис запобігає частим переходам поблизу межі квадрантів.
+		var right = IsBeyondQuadrantBoundary(x, current is "Q2" or "Q4", hysteresis);
+		var bottom = IsBeyondQuadrantBoundary(y, current is "Q3" or "Q4", hysteresis);
+		return (right, bottom) switch
+		{
+			(false, false) => "Q1",
+			(true, false) => "Q2",
+			(false, true) => "Q3",
+			_ => "Q4"
+		};
+	}
+
+	private static MetricCalculationInput FilterTaskSamples(MetricCalculationInput input)
+	{
+		var timeline = new List<MetricTimelineEvent>();
+		foreach (var item in input.Timeline)
+		{
+			if (WithinTask(item.Timestamp, input.StartedAt, input.FinishedAt))
+			{
+				timeline.Add(item);
+			}
+		}
+
+		var mouseSamples = new List<MouseMetricSample>();
+		foreach (var sample in input.MouseSamples)
+		{
+			if (WithinTask(sample.Timestamp, input.StartedAt, input.FinishedAt))
+			{
+				mouseSamples.Add(sample);
+			}
+		}
+
+		var gazeSamples = new List<GazeMetricSample>();
+		foreach (var sample in input.GazeSamples)
+		{
+			if (WithinTask(sample.Timestamp, input.StartedAt, input.FinishedAt))
+			{
+				gazeSamples.Add(sample);
+			}
+		}
+
+		return input with
+		{
+			Timeline = timeline.ToArray(),
+			MouseSamples = mouseSamples.ToArray(),
+			GazeSamples = gazeSamples.ToArray()
+		};
+	}
+
+	private static bool WithinTask(DateTimeOffset timestamp, DateTimeOffset start, DateTimeOffset? finish)
+	{
+		return timestamp >= start && (!finish.HasValue || timestamp <= finish.Value);
+	}
+
+	private static int CountMeaningfulActions(IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		var count = 0;
+		foreach (var item in timeline)
+		{
+			if (item.EventType == "meaningful-interaction")
+			{
+				count++;
+			}
+		}
+
+		return count;
+	}
+
+	private static int SumErrorWeights(IReadOnlyList<MetricTimelineEvent> timeline, MetricProtocol protocol)
+	{
+		var sum = 0;
+		foreach (var item in timeline)
+		{
+			if (item.EventType == "error" && item.ErrorSeverity.HasValue)
+			{
+				var weight = Weight(item.ErrorSeverity.Value, protocol);
+				sum = checked(sum + weight);
+			}
+		}
+
+		return sum;
+	}
+
+	private static int CountDerivedCriticalErrors(MetricCalculationInput input,
+		IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		if (!input.IncorrectResult || input.TechnicalFailure)
+		{
+			return 0;
+		}
+
+		// Неправильний результат додає критичну помилку лише за відсутності вже записаної.
+		foreach (var item in timeline)
+		{
+			if (item.EventType == "error" && item.ErrorSeverity == ErrorSeverity.Critical)
+			{
+				return 0;
+			}
+		}
+
+		return 1;
+	}
+
+	private static double? CalculateErrorRate(int weightedErrors, int actionCount, ref MetricQualityFlag flags)
+	{
+		if (actionCount == 0)
+		{
+			flags |= MetricQualityFlag.ZeroMeaningfulActions;
+			return null;
+		}
+
+		return (double)weightedErrors / actionCount;
+	}
+
+	private static string[] CollectStateSequence(IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		var states = new List<string>();
+		foreach (var item in timeline)
+		{
+			if (item.EventType == "state-changed" && !string.IsNullOrWhiteSpace(item.LogicalStateId))
+			{
+				states.Add(item.LogicalStateId);
+			}
+		}
+
+		return states.ToArray();
+	}
+
+	private static double? CalculateRevisitRate(IReadOnlyList<string> states, ref MetricQualityFlag flags)
+	{
+		if (states.Count == 0)
+		{
+			flags |= MetricQualityFlag.NoLogicalStateVisits;
+			return null;
+		}
+
+		var uniqueStates = new HashSet<string>(states, StringComparer.Ordinal);
+		var revisitCount = states.Count - uniqueStates.Count;
+		return (double)revisitCount / states.Count;
+	}
+
+	private static double? CalculateInteractionOverhead(int actionCount, MetricProtocol protocol, ref MetricQualityFlag flags)
+	{
+		if (protocol.ReferenceMeaningfulActionCount is not > 0)
+		{
+			flags |= MetricQualityFlag.MissingOrInvalidReferenceActionCount;
+			return null;
+		}
+
+		var referenceCount = protocol.ReferenceMeaningfulActionCount.Value;
+		if (actionCount < referenceCount)
+		{
+			flags |= MetricQualityFlag.ActualActionsBelowReference;
+		}
+
+		var extraActions = actionCount - referenceCount;
+		return (double)extraActions / referenceCount;
+	}
+
+	private static List<MetricTimelineEvent> CollectActivityEvents(IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		var activity = new List<MetricTimelineEvent>();
+		foreach (var item in timeline)
+		{
+			if (item.EventType is "meaningful-interaction" or "input-activity" or "pointer" or "click" or "scroll")
+			{
+				activity.Add(item);
+			}
+		}
+
+		return activity;
+	}
+
+	private static double SumIncludedDuration(IReadOnlyList<CalculatedInterval> intervals)
+	{
+		double sum = 0;
+		foreach (var interval in intervals)
+		{
+			if (interval.IncludedInMetric)
+			{
+				sum += interval.DurationMs;
+			}
+		}
+
+		return sum;
+	}
+
+	private static List<MetricTimelineEvent> CollectMouseBreakEvents(IReadOnlyList<MetricTimelineEvent> timeline)
+	{
+		var breaks = new List<MetricTimelineEvent>();
+		foreach (var item in timeline)
+		{
+			if (IsMouseBreakEvent(item))
+			{
+				breaks.Add(item);
+			}
+		}
+
+		return breaks;
+	}
+
+	private static bool IsMouseBreakEvent(MetricTimelineEvent item)
+	{
+		return item.EventType is "focus-lost" or "pointer-leave" or "document-stop" or "viewport-change";
+	}
+
+	private static double? CalculateRelativeMousePath(MetricCalculationInput input, double? normalizedPath,
+		ref MetricQualityFlag flags)
+	{
+		if (!HasValidReferenceMousePath(input.Protocol))
+		{
+			flags |= MetricQualityFlag.MissingOrInvalidReferenceMousePathLength;
+			return null;
+		}
+
+		if (input.MouseSamples.Count < 2 || normalizedPath is null)
+		{
+			flags |= MetricQualityFlag.InsufficientMouseData;
+			return null;
+		}
+
+		var referencePath = input.Protocol.ReferenceMousePathLength!.Value;
+		var difference = normalizedPath.Value - referencePath;
+		return difference / referencePath;
+	}
+
+	private static bool HasValidReferenceMousePath(MetricProtocol protocol)
+	{
+		return protocol.ReferenceMouseCoordinateSystem == MouseCoordinateSystem.NormalizedViewport
+			&& protocol.ReferenceMousePathLength is > 0;
+	}
+
+	private static void CountGazeSamples(IReadOnlyList<GazeMetricSample> samples, out int invalidCount,
+		out int outsideCount)
+	{
+		invalidCount = 0;
+		outsideCount = 0;
+		foreach (var sample in samples)
+		{
+			if (!sample.IsValid)
+			{
+				invalidCount++;
+			}
+			else if (!sample.IsInsideMeasuredArea)
+			{
+				outsideCount++;
+			}
+		}
+	}
+
+	private static bool HasGazeGap(IReadOnlyList<GazeMetricSample> samples)
+	{
+		for (var index = 1; index < samples.Count; index++)
+		{
+			var gap = samples[index].Timestamp - samples[index - 1].Timestamp;
+			if (gap > TimeSpan.FromMilliseconds(250))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static double? CalculateDwellMean(IReadOnlyList<CalculatedInterval> dwell, ref MetricQualityFlag flags)
+	{
+		if (dwell.Count == 0)
+		{
+			flags |= MetricQualityFlag.InsufficientGazeData;
+			return null;
+		}
+
+		double sum = 0;
+		foreach (var interval in dwell)
+		{
+			sum += interval.DurationMs;
+		}
+
+		return sum / dwell.Count;
+	}
+
+	private static List<DateTimeOffset> CollectActivityTimes(DateTimeOffset start, DateTimeOffset finish,
+		IReadOnlyList<MetricTimelineEvent> activity)
+	{
+		var times = new SortedSet<DateTimeOffset> { start, finish };
+		foreach (var item in activity)
+		{
+			if (WithinTask(item.Timestamp, start, finish))
+			{
+				times.Add(item.Timestamp);
+			}
+		}
+
+		return new List<DateTimeOffset>(times);
+	}
+
+	private static List<DateTimeOffset> CollectIntervalBoundaries(DateTimeOffset start, DateTimeOffset finish,
+		IReadOnlyList<CalculatedInterval> focus, IReadOnlyList<CalculatedInterval> technicalDelays)
+	{
+		var boundaries = new SortedSet<DateTimeOffset>();
+		if (start <= finish)
+		{
+			boundaries.Add(start);
+			boundaries.Add(finish);
+		}
+
+		AddIntervalBoundaries(boundaries, start, finish, focus);
+		AddIntervalBoundaries(boundaries, start, finish, technicalDelays);
+		return new List<DateTimeOffset>(boundaries);
+	}
+
+	private static void AddIntervalBoundaries(SortedSet<DateTimeOffset> boundaries, DateTimeOffset start,
+		DateTimeOffset finish, IReadOnlyList<CalculatedInterval> intervals)
+	{
+		foreach (var interval in intervals)
+		{
+			if (WithinTask(interval.StartedAt, start, finish))
+			{
+				boundaries.Add(interval.StartedAt);
+			}
+
+			if (WithinTask(interval.FinishedAt, start, finish))
+			{
+				boundaries.Add(interval.FinishedAt);
+			}
+		}
+	}
+
+	private static InactivityIntervalType DetermineInactivityType(DateTimeOffset timestamp,
+		IReadOnlyList<CalculatedInterval> focus, IReadOnlyList<CalculatedInterval> technicalDelays)
+	{
+		// Технічна затримка має пріоритет, якщо її інтервал збігається з втратою фокуса.
+		if (ContainsTimestamp(technicalDelays, timestamp))
+		{
+			return InactivityIntervalType.TechnicalDelay;
+		}
+
+		if (ContainsTimestamp(focus, timestamp))
+		{
+			return InactivityIntervalType.OutOfApp;
+		}
+
+		return InactivityIntervalType.InAppInactivity;
+	}
+
+	private static bool IncludeInactivityInterval(InactivityIntervalType type, MetricProtocol protocol)
+	{
+		return type == InactivityIntervalType.InAppInactivity
+			|| (type == InactivityIntervalType.OutOfApp && protocol.IncludeOutOfAppInInactivity);
+	}
+
+	private static bool ContainsTimestamp(IReadOnlyList<CalculatedInterval> intervals, DateTimeOffset timestamp)
+	{
+		foreach (var interval in intervals)
+		{
+			if (interval.StartedAt <= timestamp && interval.FinishedAt >= timestamp)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static void AddInterval(List<CalculatedInterval> intervals, DateTimeOffset start, DateTimeOffset finish,
+		string? quadrant = null)
+	{
+		var duration = (finish - start).TotalMilliseconds;
+		var interval = new CalculatedInterval(start, finish, duration, Quadrant: quadrant);
+		intervals.Add(interval);
+	}
+
+	private static MouseMetricSample[] OrderMouseSamples(IReadOnlyList<MouseMetricSample> samples)
+	{
+		var samplesByTime = samples.OrderBy(x => x.Timestamp);
+		var orderedSamples = samplesByTime.ThenBy(x => x.SequenceNumber);
+		return orderedSamples.ToArray();
+	}
+
+	private static bool MouseViewportChanged(MouseMetricSample left, MouseMetricSample right)
+	{
+		return left.DocumentId != right.DocumentId
+			|| left.ViewportWidth != right.ViewportWidth
+			|| left.ViewportHeight != right.ViewportHeight
+			|| left.DevicePixelRatio != right.DevicePixelRatio;
+	}
+
+	private static bool HasFiniteMouseCoordinates(MouseMetricSample left, MouseMetricSample right)
+	{
+		return double.IsFinite(left.X)
+			&& double.IsFinite(left.Y)
+			&& double.IsFinite(right.X)
+			&& double.IsFinite(right.Y);
+	}
+
+	private static bool HasNormalizedMouseCoordinates(MouseMetricSample sample)
+	{
+		if (sample.NormalizedX is not { } x || sample.NormalizedY is not { } y)
+		{
+			return false;
+		}
+
+		var hasViewport = sample.ViewportWidth is > 0 && sample.ViewportHeight is > 0;
+		var hasFiniteCoordinates = double.IsFinite(x) && double.IsFinite(y);
+		var isInsideViewport = x is >= 0 and <= 1 && y is >= 0 and <= 1;
+		return hasViewport && hasFiniteCoordinates && isInsideViewport;
+	}
+
+	private static double Distance(double startX, double startY, double finishX, double finishY)
+	{
+		var deltaX = finishX - startX;
+		var deltaY = finishY - startY;
+		var squaredDistance = Math.Pow(deltaX, 2) + Math.Pow(deltaY, 2);
+		return Math.Sqrt(squaredDistance);
+	}
+
+	private static bool CanUseCoarseGazeEstimate(int gapCount, double cadence)
+	{
+		return gapCount >= 9 && cadence > 250 && cadence <= 1000;
+	}
+
+	private static bool CanJoinCoarseGazeSamples(GazeMetricSample left, GazeMetricSample right, double duration,
+		double maximumGapMs, IReadOnlyList<CalculatedInterval> focus)
+	{
+		if (duration <= 0 || duration > maximumGapMs)
+		{
+			return false;
+		}
+
+		if (!UsableGazeSample(left) || !UsableGazeSample(right))
+		{
+			return false;
+		}
+
+		foreach (var interval in focus)
+		{
+			if (interval.StartedAt <= right.Timestamp && interval.FinishedAt >= left.Timestamp)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static bool CanExtendGazeInterval(CalculatedInterval? interval, DateTimeOffset timestamp, string quadrant)
+	{
+		return interval is not null && interval.FinishedAt == timestamp && interval.Quadrant == quadrant;
+	}
+
+	private static bool IsGazeInterrupted(string? current, DateTimeOffset lastValid, DateTimeOffset timestamp,
+		IReadOnlyList<CalculatedInterval> focusIntervals)
+	{
+		if (current is null)
+		{
+			return false;
+		}
+
+		if (timestamp - lastValid > TimeSpan.FromMilliseconds(250))
+		{
+			return true;
+		}
+
+		foreach (var interval in focusIntervals)
+		{
+			if (interval.StartedAt < timestamp && interval.FinishedAt > lastValid)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static bool IsBeyondQuadrantBoundary(double coordinate, bool wasBeyondBoundary, double hysteresis)
+	{
+		if (wasBeyondBoundary)
+		{
+			return coordinate >= 0.5 - hysteresis;
+		}
+
+		return coordinate > 0.5 + hysteresis;
+	}
+
+	#endregion
 }

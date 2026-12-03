@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="e63b0527-e2e4-4bb8-ac6f-9f6e16f98687" name="Yuliia@YULIIAPC 2026-11-17 20:32:31" runUser="YULIIAPC\CodexSandboxOffline" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-17T20:32:31.0911246+02:00" queuing="2026-11-17T20:32:31.0911252+02:00" start="2026-11-17T20:32:29.1459727+02:00" finish="2026-11-17T20:32:36.5546762+02:00" />
+  <TestSettings name="default" id="dbc61072-9403-4432-a535-5b19c5cb2976">
+    <Deployment runDeploymentRoot="Yuliia_YULIIAPC_2026-11-17_20_32_31" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="5d8cf263-64a4-4ce9-880e-2e9c76db3e5c" testId="5ecda3d7-f23e-d44c-ff39-e9548f8d3f9a" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 7)" computerName="YULIIAPC" duration="00:00:01.5324733" startTime="2026-11-17T20:32:34.9567605+02:00" endTime="2026-11-17T20:32:36.4872279+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5d8cf263-64a4-4ce9-880e-2e9c76db3e5c" />
+    <UnitTestResult executionId="24309726-9df6-4a2c-828f-ecbbcce6ba0f" testId="88140186-4b43-8781-bd4e-9437d45d098f" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 8)" computerName="YULIIAPC" duration="00:00:04.8429500" startTime="2026-11-17T20:32:30.1067516+02:00" endTime="2026-11-17T20:32:34.9542642+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="24309726-9df6-4a2c-828f-ecbbcce6ba0f" />
+    <UnitTestResult executionId="2e6f6038-2090-4142-b1a4-98026d8dea50" testId="5e4043fe-1fee-ab32-72b9-028af18ba2f5" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingWorkerTests.Worker_waits_for_data_and_coalesces_changes_during_training" computerName="YULIIAPC" duration="00:00:00.0299456" startTime="2026-11-17T20:32:30.1083046+02:00" endTime="2026-11-17T20:32:30.1460822+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2e6f6038-2090-4142-b1a4-98026d8dea50" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 7)" storage="c:\users\yuliia\documents\cognitiveload\tmp\five-passages-tests\cognitiveload.integrationtests.dll" id="5ecda3d7-f23e-d44c-ff39-e9548f8d3f9a">
+      <Execution id="5d8cf263-64a4-4ce9-880e-2e9c76db3e5c" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\five-passages-tests\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingTests" name="Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingWorkerTests.Worker_waits_for_data_and_coalesces_changes_during_training" storage="c:\users\yuliia\documents\cognitiveload\tmp\five-passages-tests\cognitiveload.integrationtests.dll" id="5e4043fe-1fee-ab32-72b9-028af18ba2f5">
+      <Execution id="2e6f6038-2090-4142-b1a4-98026d8dea50" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\five-passages-tests\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingWorkerTests" name="Worker_waits_for_data_and_coalesces_changes_during_training" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 8)" storage="c:\users\yuliia\documents\cognitiveload\tmp\five-passages-tests\cognitiveload.integrationtests.dll" id="88140186-4b43-8781-bd4e-9437d45d098f">
+      <Execution id="24309726-9df6-4a2c-828f-ecbbcce6ba0f" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\five-passages-tests\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingTests" name="Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="5ecda3d7-f23e-d44c-ff39-e9548f8d3f9a" executionId="5d8cf263-64a4-4ce9-880e-2e9c76db3e5c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="88140186-4b43-8781-bd4e-9437d45d098f" executionId="24309726-9df6-4a2c-828f-ecbbcce6ba0f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5e4043fe-1fee-ab32-72b9-028af18ba2f5" executionId="2e6f6038-2090-4142-b1a4-98026d8dea50" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="3" executed="3" passed="3" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.15)&#xD;
+[xUnit.net 00:00:00.34]   Discovering: CognitiveLoad.IntegrationTests&#xD;
+[xUnit.net 00:00:00.40]   Discovered:  CognitiveLoad.IntegrationTests&#xD;
+[xUnit.net 00:00:00.43]   Starting:    CognitiveLoad.IntegrationTests&#xD;
+[xUnit.net 00:00:06.85]   Finished:    CognitiveLoad.IntegrationTests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

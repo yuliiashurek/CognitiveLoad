@@ -7,12 +7,12 @@ namespace CognitiveLoad.ArchitectureTests;
 
 public sealed class ProjectBoundaryTests
 {
-    [Fact]
-    public void Core_assemblies_are_loadable()
-    {
-        Assert.NotNull(typeof(DomainAssemblyMarker).Assembly);
-        Assert.NotNull(typeof(ServiceInfoResponse).Assembly);
-        Assert.NotNull(typeof(DependencyInjection).Assembly);
-        Assert.NotNull(typeof(CognitiveLoadDbContext).Assembly);
-    }
+	[Fact]
+	public void Core_assemblies_are_loadable()
+	{
+		Assert.NotNull(typeof(DomainAssemblyMarker).Assembly);
+		Assert.NotNull(typeof(ServiceInfoResponse).Assembly);
+		Assert.NotNull(typeof(DependencyInjection).Assembly);
+		Assert.NotNull(typeof(CognitiveLoadDbContext).Assembly);
+	}
 }

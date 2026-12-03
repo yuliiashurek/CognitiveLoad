@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --project tsconfig.json --noEmit",
-    "test": "tsx --test tests/calibration-collection.test.ts tests/outbox.test.ts tests/adapter.test.ts tests/hosted-lock.test.ts tests/gaze-policy.test.ts tests/gaze-adapter.test.ts tests/session-calibration.test.ts tests/participant-ui.test.ts tests/semantic-event.test.ts tests/survey-builder.test.ts && node --test tests/gaze-relay.test.mjs tests/external-gaze.test.mjs tests/root-isolation.test.mjs tests/indexeddb.test.mjs tests/participant-markup.test.mjs tests/reference-completion.test.mjs",
+    "test": "tsx --test tests/calibration-collection.test.ts tests/outbox.test.ts tests/adapter.test.ts tests/hosted-lock.test.ts tests/gaze-policy.test.ts tests/gaze-adapter.test.ts tests/gaze-geometry.test.ts tests/session-calibration.test.ts tests/participant-ui.test.ts tests/semantic-event.test.ts tests/survey-builder.test.ts && node --test tests/gaze-relay.test.mjs tests/external-gaze.test.mjs tests/root-isolation.test.mjs tests/indexeddb.test.mjs tests/participant-markup.test.mjs tests/reference-completion.test.mjs tests/reference-variant.test.mjs",
     "test:e2e": "node scripts/run-hosted-e2e.mjs"
   },
   "devDependencies": {

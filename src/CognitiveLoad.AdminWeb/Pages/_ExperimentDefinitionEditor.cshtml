@@ -1,0 +1,16 @@
+@model IndexModel
+<form id="definition-editor" class="definition-editor" data-experiment-id="@(Model.CurrentView == "edit" ? Model.SelectedExperiment?.Id : null)">
+	@Html.AntiForgeryToken()
+	<p data-editor-message role="status" aria-live="polite"></p>
+	<div data-definition-fields></div>
+	<div class="form-action"><a href="@(Model.SelectedExperiment is not null ? $"/?experimentId={Model.SelectedExperiment.Id}&focus=true" : "/")" class="btn btn-secondary">Скасувати</a><button type="submit" class="btn btn-primary" data-save-definition>@(Model.CurrentView == "edit" ? "Зберегти зміни" : "Створити й перейти до підготовки")</button></div>
+</form>
+<dialog id="definition-confirmation" class="admin-dialog definition-confirmation" aria-labelledby="definition-confirm-title">
+	<h2 id="definition-confirm-title">Перевірте зміни</h2><div data-change-summary></div>
+	<fieldset data-text-decision hidden><legend>Змінився лише текст чи саме завдання?</legend>
+		<label class="change-choice"><input type="radio" name="text-change-mode" value="wording"><span><strong>Лише уточнення тексту</strong><small>Завдання те саме. Зберегти еталони й проходження.</small></span></label>
+		<label class="change-choice"><input type="radio" name="text-change-mode" value="plan"><span><strong>Інше завдання або дії</strong><small>Видалити попередні проходження й відповідні еталони.</small></span></label>
+	</fieldset>
+	<label class="change-choice destructive-choice" data-destructive-accept hidden><input type="checkbox"><span>Погоджуюся на видалення перелічених даних. Відновити їх не можна.</span></label>
+	<div class="form-action"><button type="button" class="btn btn-secondary" data-cancel-changes>Скасувати</button><button type="button" class="btn btn-primary" data-apply-changes>Підтвердити й зберегти</button></div>
+</dialog>

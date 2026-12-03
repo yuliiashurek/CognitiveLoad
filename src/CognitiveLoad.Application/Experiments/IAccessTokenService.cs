@@ -2,7 +2,7 @@ namespace CognitiveLoad.Application.Experiments;
 
 public interface IAccessTokenService
 {
-    string Generate();
+	string Generate();
 
-    byte[] Hash(string rawToken);
+	byte[] Hash(string rawToken);
 }

@@ -8,20 +8,20 @@ namespace CognitiveLoad.Application;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApplication(this IServiceCollection services)
-    {
-        services.AddHostedInterfaces();
-        services.AddSingleton<ISessionFactory, SessionFactory>();
-        services.AddSingleton<IMetricCalculator, MetricCalculator>();
-        services.AddScoped<IExperimentService, ExperimentService>();
-        services.AddScoped<IParticipantSessionService, ParticipantSessionService>();
-        services.AddSingleton(TimeProvider.System);
-        return services;
-    }
+	public static IServiceCollection AddApplication(this IServiceCollection services)
+	{
+		services.AddHostedInterfaces();
+		services.AddSingleton<ISessionFactory, SessionFactory>();
+		services.AddSingleton<IMetricCalculator, MetricCalculator>();
+		services.AddScoped<IExperimentService, ExperimentService>();
+		services.AddScoped<IParticipantSessionService, ParticipantSessionService>();
+		services.AddSingleton(TimeProvider.System);
+		return services;
+	}
 
-    public static IServiceCollection AddHostedInterfaces(this IServiceCollection services)
-    {
-        services.AddSingleton<IHostedTemplateRegistry, HostedTemplateRegistry>();
-        return services;
-    }
+	public static IServiceCollection AddHostedInterfaces(this IServiceCollection services)
+	{
+		services.AddSingleton<IHostedTemplateRegistry, HostedTemplateRegistry>();
+		return services;
+	}
 }

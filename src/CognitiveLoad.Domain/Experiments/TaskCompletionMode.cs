@@ -2,6 +2,6 @@ namespace CognitiveLoad.Domain.Experiments;
 
 public enum TaskCompletionMode : short
 {
-    ManualConfirmation = 1,
-    ClientSignal = 2
+	ManualConfirmation = 1,
+	ClientSignal = 2
 }

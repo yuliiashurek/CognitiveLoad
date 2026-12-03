@@ -3,10 +3,10 @@
 <span title="@Model.IntegralIndexNote">@(Model.IntegralIndex?.ToString("0.00") ?? "-")</span>
 @if (Model.IntegralIndex.HasValue)
 {
-    <small title="@Model.IntegralIndexNote">попередній · @Model.IntegralIndexMetricCount показників</small>
+	<small title="@Model.IntegralIndexNote">попередній · @Model.IntegralIndexMetricCount показників</small>
 }
 else
 {
-    <small>@Model.IntegralIndexNote</small>
+	<small>@Model.IntegralIndexNote</small>
 }
 </span>

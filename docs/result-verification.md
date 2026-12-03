@@ -12,9 +12,39 @@ New recordings require reviewed result conditions. The automatic screen recogniz
 
 The picker intercepts its selection click before the application and telemetry. It does not submit forms or add participant actions. Labels remain local; fingerprints are saved instead of field contents (password/hidden/file inputs excluded). Fingerprints are not anonymization against guessing. Stable test IDs are preferred; semantic identity and row/group context are used where available. Unlabelled elements with a non-generated ID can also be selected. A selector is not a proof of a durable server transaction. Cross-origin frames, closed shadow roots and canvas require application-specific integration; unsupported evidence remains inconclusive.
 
-Each step's alternatives retain separate complete rules. The numerical reference selects the recorded route with the fewest logical actions for each step (earliest recording breaks ties), and takes mouse points from that same route. It does not sum all rehearsals/alternatives. This is a recorded baseline, not a claim of a mathematically optimal route. Time spent reviewing conditions is excluded from that route's pointer window.
+Each step's alternatives retain separate complete rules. Participant metrics select the
+confirmed path with the closest semantic action sequence separately for each step.
+Similarity uses ordered action names and stable target fingerprints where available;
+legacy recordings without target fingerprints use action names. Equal scores use path
+number, recording time and ID, never the shortest route. Only paths from the compatible
+reference confirmed before session start are eligible (an explicit retrospective
+reference remains supported). The same selected path supplies action count and mouse
+distance. Task-level relative metrics use sums across the selected per-step references,
+not an average of percentages. Mouse distances are measured separately per step, without
+connecting points across steps. Selection IDs, similarity and per-step values are stored
+with the metric inputs and shown in Metrics Review. Missing source mouse telemetry or an
+unfinished step leaves the affected relative comparison unavailable. Existing shortest
+route summaries describe the reference recording only; they no longer select the
+participant's numerical baseline. Context policy version 10 recalculates older results
+when requested. New browser events carry step/path scope; old recordings use checkpoint
+boundaries without inventing a missing trajectory.
 
 ## Interaction and error semantics
+
+### Table-cell comparisons
+
+Each selected cell in table mode has a comparison selector. Equality remains the default
+and old references without an operator retain exact equality. Researchers may choose
+`not-empty`, `empty`, `starts-with`, `ends-with`, or `length-equals`; text operands and
+the required length can be edited in that row. All selected cells in one row group must
+match the same observed table row, and separate groups require distinct rows.
+
+Comparisons trim and collapse whitespace, remain case-sensitive, and count Unicode code
+points rather than UTF-16 units. An empty prefix/suffix and a noninteger, negative or
+over-4096 length are rejected. Missing/virtualized rows remain inconclusive. Stored rules
+contain operand hashes and required character counts, never the raw cell text. Prefix
+and suffix evidence is computed locally only for the configured lengths. Reload the
+extension and the tested page after updating it to author and evaluate the new operators.
 
 - Raw clicks remain separate from logical actions. Background/text clicks and field focus are not logical actions.
 - Button/link/tab/menu/tree activation counts once; nested icons resolve to their control. Nonsemantic custom controls require an explicitly configured significant-action selector.
@@ -139,7 +169,7 @@ The completion editor uses one radio group: Result, Action, or Action and result
 
 Reviewed version-2 rules may include mode and actions. Action-only rules have empty assertions and at least one SHA-256 action key; combined rules require both. Legacy rules without these fields retain their result-only interpretation. Deploy the updated server with the extension. A verified activation key uses the exact accessible label, control type, labelled ancestor context and page path (session path tokens redacted). Identical available controls in the same context are ambiguous and cannot supply action proof. Unsupported controls, keyboard handlers that do not dispatch a trusted click, closed shadow DOM, and cross-origin frames are not asserted as observed actions. The action rule proves activation, never physical printing or completion of a browser-owned dialog.
 
-Human-readable action labels remain in the content script only. Protocol payloads contain hashes. Step action evidence resets with the step; paused interactions and synthetic clicks cannot provide a verified activation key.
+Human-readable action labels remain in the content script only. Protocol payloads contain hashes. Step action evidence resets with the step; paused interactions and programmatic clicks cannot provide a verified activation key.
 
 ### Reference panel layout (0.9.0)
 
@@ -157,6 +187,14 @@ A click within native td/th, ARIA cell/gridcell, or a custom column-index/data-c
 ### Table selection (0.10.0)
 
 Selected cells are grouped by their source row. Each group must match a distinct actual row, independently of row order. Only selected columns and normalized text hashes are compared. Unselected timestamps are ignored. Unique column names are preferred; explicit column indices are the fallback. Full grid snapshots stay local. Missing rows in paginated or virtualized grids produce inconclusive evidence, never success. Existing references must be reselected and confirmed to adopt table conditions.
+
+### Reference completion performance (0.13.2)
+
+Each verification capture reads shared table headers, labelled owners and ancestor visibility once, and reuses equality hashes within that capture. The next capture starts fresh, including when two captures overlap while hashing. Candidate lists and recommendations index observations once instead of scanning all observations for every candidate; duplicate identities remain ambiguous. The reference editor shows preparation feedback immediately and waits only the remaining part of the 600 ms settling interval after the last action. Screen stability checks and both fresh confirmation captures remain required.
+
+On a local Chromium fixture with 300 rows and 8 columns, capture time fell from about 3,748 ms to 194 ms; candidate preparation fell from 984 ms to 8 ms. Table metadata scans fell from 4,819 to 2 and document-wide owner scans from 2,412 to 1. These are local component measurements, not a guaranteed completion time for every site. `npm run test:result-dom` reports current timings and checks a scan-count budget plus fresh values, column headers, owners, visibility and loading state. `npm test` covers candidate ambiguity and the full reference confirmation flow.
+
+Build with `npm run build`. After saving any active recording, reload the unpacked extension and the target page to apply 0.13.2. Existing reviewed rules retain their identities and verification semantics; no server change is required.
 
 ### Confirmed participant errors (0.10.2)
 

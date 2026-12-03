@@ -54,7 +54,7 @@ Validation measurements are separate from fitting, but the same pass is used by 
 
 No immediate pipeline expansion is justified solely to ship an explicitly exploratory 2×2 prototype. For dependable 3×3, small AOIs or tolerance of natural head motion, these errors justify a separately designed and evaluated head-pose/eye-feature experiment. The two runs do not prove that such an expansion will help. No model-specific tuning was performed using individual validation targets.
 
-QC rejection/anomaly logic is covered by synthetic unit tests; no live rejection/retry was triggered in these two clean runs, so they do not establish detector sensitivity or false-positive rates. The original display freeze was a software issue, not evidence for loosening scientific criteria or changing gaze models.
+QC rejection/anomaly logic is covered by unit tests with fixtures; no live rejection/retry was triggered in these two clean runs, so they do not establish detector sensitivity or false-positive rates. The original display freeze was a software issue, not evidence for loosening scientific criteria or changing gaze models.
 
 ## Verification / scope
 

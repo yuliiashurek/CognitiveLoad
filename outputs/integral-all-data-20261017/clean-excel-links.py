@@ -11,15 +11,15 @@ for k,b in list(parts.items()):
   r=E.fromstring(b)
   if k=='xl/workbook.xml':
    for x in r.findall('{'+S+'}externalReferences'):r.remove(x)
-   cp=r.find('{'+S+'}calcPr');cp.set('calcMode','auto');cp.set('fullCalcOnLoad','1')
+   cp=r.find('{'+S+'}calcPr');cp.set('calcMode', 'auto');cp.set('fullCalcOnLoad', '1')
   if k.endswith('.rels'):
    for x in list(r):
-    if x.get('Type','').endswith(('/externalLink','/calcChain')):r.remove(x)
+    if x.get('Type', '').endswith(('/externalLink','/calcChain')):r.remove(x)
   if k=='[Content_Types].xml':
    for x in list(r):
-    if x.get('PartName','').lstrip('/') in removed:r.remove(x)
-  parts[k]=E.tostring(r,encoding='UTF-8',xml_declaration=True)
+    if x.get('PartName', '').lstrip('/') in removed:r.remove(x)
+  parts[k]=E.tostring(r, encoding='UTF-8', xml_declaration=True)
 for k in removed:parts.pop(k)
-with zipfile.ZipFile(p/'integral-excel-verified.xlsx','w',zipfile.ZIP_DEFLATED) as z:
- for k,b in parts.items():z.writestr(k,b)
+with zipfile.ZipFile(p/'integral-excel-verified.xlsx', 'w', zipfile.ZIP_DEFLATED) as z:
+ for k,b in parts.items():z.writestr(k, b)
 print('Removed obsolete external link and calculation chain; automatic calculation enabled.')

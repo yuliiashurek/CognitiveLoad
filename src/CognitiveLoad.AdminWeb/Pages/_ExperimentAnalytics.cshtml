@@ -1,29 +1,35 @@
 @using System.Text.Json
 @model IndexModel
-<div data-analytics>
-    <p>Налаштуйте осі та виберіть спосіб відображення результатів.</p>
-    <div class="analytics-axes">
-        <section class="analytics-axis" aria-label="Вісь X">
-            <div class="analytics-axis-heading"><strong>Вісь X</strong><span data-analytics-count="x" aria-live="polite"></span></div>
-            <input type="search" data-analytics-search="x" placeholder="Пошук показника…" aria-label="Пошук показника осі X">
-            <div class="analytics-options" data-analytics-x role="group" aria-label="Показники по осі X"></div>
-        </section>
-        <section class="analytics-axis" aria-label="Вісь Y">
-            <div class="analytics-axis-heading"><strong>Вісь Y</strong><span data-analytics-count="y" aria-live="polite"></span></div>
-            <input type="search" data-analytics-search="y" placeholder="Пошук показника…" aria-label="Пошук показника осі Y">
-            <div class="analytics-options" data-analytics-y role="group" aria-label="Показники по осі Y"></div>
-        </section>
-    </div>
-    <div class="analytics-toolbar">
-        <label>Тип діаграми<select data-analytics-kind><option value="scatter">Точкова</option><option value="bar">Стовпчики середніх за X</option><option value="line">Лінії середніх за X</option></select></label>
-        <label>Групування<select data-analytics-group><option value="InterfaceCondition">За інтерфейсом</option><option value="">Без групування</option><option value="ParticipantAge">За віком</option><option value="ParticipantActivity">За сферою діяльності</option></select></label>
-        <div class="analytics-buttons"><button type="button" class="btn btn-primary" data-analytics-build>Побудувати діаграму</button><button type="button" class="btn btn-secondary" data-analytics-reset>Скинути</button></div>
-    </div>
-    <div class="analytics-toggles">
-        <label><input type="checkbox" data-analytics-separate checked>Окремий графік для кожного показника</label>
-        <label><input type="checkbox" data-analytics-normalize>Стандартизувати Y для порівняння шкал</label>
-    </div>
-    <p data-analytics-summary role="status"></p>
-    <div data-analytics-charts class="analytics-charts"></div>
-    <script type="application/json" data-analytics-data>@Html.Raw(JsonSerializer.Serialize(Model.SelectedDataset?.Rows.Where(x => !x.IsVerification && !x.TechnicalFailure && x.TaskResult == "Success").ToArray() ?? []))</script>
+<div data-analytics class="experiment-analytics">
+	<p>Налаштуйте осі та виберіть спосіб відображення результатів.</p>
+	<div class="analytics-controls">
+<div class="analytics-axes">
+		<section class="analytics-axis" aria-label="Вісь X">
+			<div class="analytics-axis-heading"><strong>Вісь X</strong><span data-analytics-count="x" aria-live="polite"></span></div>
+			<input type="search" data-analytics-search="x" placeholder="Пошук показника…" aria-label="Пошук показника осі X">
+			<div class="analytics-options" data-analytics-x role="group" aria-label="Показники по осі X"></div>
+		</section>
+		<section class="analytics-axis" aria-label="Вісь Y">
+			<div class="analytics-axis-heading"><strong>Вісь Y</strong><span data-analytics-count="y" aria-live="polite"></span></div>
+			<input type="search" data-analytics-search="y" placeholder="Пошук показника…" aria-label="Пошук показника осі Y">
+			<div class="analytics-options" data-analytics-y role="group" aria-label="Показники по осі Y"></div>
+		</section>
+	</div>
+	<div class="analytics-settings">
+<div class="analytics-toolbar">
+		<label>Дані<select data-analytics-level><option value="tasks">Проходження завдань</option><option value="steps">Кроки завдань</option></select></label>
+		<label>Тип діаграми<select data-analytics-kind><option value="scatter">Точкова</option><option value="bar">Стовпчики середніх за X</option><option value="line">Лінії середніх за X</option></select></label>
+		<label>Групування<select data-analytics-group><option value="InterfaceCondition">За інтерфейсом</option><option value="">Без групування</option><option value="ExecutionLabel">За проходженням</option><option value="StepLabel">За кроком завдання</option><option value="ParticipantAge">За віком</option><option value="ParticipantActivity">За сферою діяльності</option></select></label>
+		
+	</div>
+	<div class="analytics-toggles">
+		<label><input type="checkbox" data-analytics-separate checked>Окремий графік для кожного показника</label>
+		<label><input type="checkbox" data-analytics-interfaces>Окремий графік для кожного інтерфейсу</label>
+		<label><input type="checkbox" data-analytics-normalize>Стандартизувати Y для порівняння шкал</label>
+	</div>
+	<div class="analytics-buttons"><button type="button" class="btn btn-primary" data-analytics-build>Побудувати діаграму</button></div>
+</div></div>
+<p data-analytics-summary role="status" class="analytics-summary"></p>
+	<div data-analytics-charts class="analytics-charts"></div>
+	<script type="application/json" data-analytics-data>@Html.Raw(JsonSerializer.Serialize(Model.SelectedDataset?.Rows.Where(x => !x.IsVerification && !x.TechnicalFailure && x.TaskResult == "Success").ToArray() ?? []))</script>
 </div>

@@ -665,6 +665,10 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<double?>("ActiveDurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("active_duration_ms");
+
                     b.Property<double>("DurationMs")
                         .HasColumnType("double precision")
                         .HasColumnName("duration_ms");
@@ -1224,6 +1228,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                     b.Property<short>("Status")
                         .HasColumnType("smallint")
                         .HasColumnName("status");
+
+                    b.Property<bool>("TrainingEligible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.HasKey("Id")
                         .HasName("pk_sessions");
@@ -2108,6 +2117,107 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Metrics.WorkloadModelVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AdministratorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FeatureVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("MetricCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ModelJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PreviousVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SeenExecutionIdsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SeenParticipantIdsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TrainingExecutionIdsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ValidationJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PreviousVersionId");
+
+                    b.HasIndex("AdministratorId", "MetricCount")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Active'");
+
+                    b.HasIndex("AdministratorId", "MetricCount", "CreatedAt");
+
+                    b.ToTable("workload_model_versions", (string)null);
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Metrics.WorkloadPrediction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FeatureHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("MetricCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ModelVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("Score")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("SessionTaskExecutionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModelVersionId");
+
+                    b.HasIndex("SessionTaskExecutionId", "MetricCount", "FeatureHash")
+                        .IsUnique();
+
+                    b.ToTable("workload_predictions", (string)null);
+                });
+
             modelBuilder.Entity("CognitiveLoad.Infrastructure.Persistence.ExperimentAssignmentCounter", b =>
                 {
                     b.Property<Guid>("ExperimentId")
@@ -2364,6 +2474,24 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ExperimentGroupAssignment", b =>
+                {
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ExperimentId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("ExperimentGroupAssignment");
+                });
+
             modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.Invitation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2419,6 +2547,55 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Invitation_Status", "\"Status\" IN ('Pending','Accepted','Cancelled','Expired')");
                         });
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AdministratorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdministratorId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("ParticipantGroup");
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantGroupMember", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("GroupId", "ParticipantId");
+
+                    b.HasIndex("ParticipantId");
+
+                    b.ToTable("ParticipantGroupMember");
                 });
 
             modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantProfile", b =>
@@ -2965,6 +3142,35 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Metrics.WorkloadModelVersion", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Metrics.WorkloadModelVersion", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Metrics.WorkloadPrediction", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Metrics.WorkloadModelVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ModelVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Domain.Sessions.SessionTaskExecution", null)
+                        .WithMany()
+                        .HasForeignKey("SessionTaskExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CognitiveLoad.Infrastructure.Persistence.ExperimentAssignmentCounter", b =>
                 {
                     b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
@@ -3014,6 +3220,21 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ExperimentGroupAssignment", b =>
+                {
+                    b.HasOne("CognitiveLoad.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.ParticipantGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.Invitation", b =>
                 {
                     b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
@@ -3031,6 +3252,30 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("RecipientId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantGroup", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantGroupMember", b =>
+                {
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.ParticipantGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CognitiveLoad.Infrastructure.Security.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CognitiveLoad.Infrastructure.Security.ParticipantProfile", b =>

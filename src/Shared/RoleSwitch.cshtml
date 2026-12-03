@@ -3,15 +3,15 @@
 @{ var admin = Environment.ApplicationName.Contains("AdminWeb"); }
 @if (User.Identity?.IsAuthenticated == true) {
 <details class="role-switch">
-    <summary aria-label="Змінити роль"><span class="role-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><span class="role-caption"><small>Поточна роль</small><strong>@(admin ? "Адміністратор" : "Учасник")</strong></span><svg class="role-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></summary>
-    <nav aria-label="Ролі акаунта">
-        @if (admin) {
-            @if (User.IsInRole("Participant")) { <a href="/Account?screen=mode&amp;role=Participant">Перейти в роль учасника</a> }
-            else { <a href="@((Configuration["Accounts:ParticipantUrl"] ?? Configuration["ParticipantWeb:BaseUrl"] ?? "https://localhost:7016") + "/Account?screen=profile&setup=participant")">Додати роль учасника</a> }
-        } else {
-            @if (User.IsInRole("Administrator")) { <a href="/Account?screen=mode&amp;role=Administrator">Перейти в роль адміністратора</a> }
-            else { <a href="/Account?screen=add&amp;role=Administrator">Додати роль адміністратора</a> }
-        }
-    </nav>
+	<summary aria-label="Змінити роль"><span class="role-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><span class="role-caption"><small>Поточна роль</small><strong>@(admin ? "Адміністратор" : "Учасник")</strong></span><svg class="role-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></summary>
+	<nav aria-label="Ролі акаунта">
+		@if (admin) {
+			@if (User.IsInRole("Participant")) { <a href="/Account?screen=mode&amp;role=Participant">Перейти в роль учасника</a> }
+			else { <a href="@((Configuration["Accounts:ParticipantUrl"] ?? Configuration["ParticipantWeb:BaseUrl"] ?? "https://localhost:7016") + "/Account?screen=profile&setup=participant")">Додати роль учасника</a> }
+		} else {
+			@if (User.IsInRole("Administrator")) { <a href="/Account?screen=mode&amp;role=Administrator">Перейти в роль адміністратора</a> }
+			else { <a href="/Account?screen=add&amp;role=Administrator">Додати роль адміністратора</a> }
+		}
+	</nav>
 </details>
 }

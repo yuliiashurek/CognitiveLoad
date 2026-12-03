@@ -1,10 +1,9 @@
-"use strict";
 (() => {
-  // ../../../browser-tracking-core/src/dom-feature-model.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\dom-feature-model.ts
   var DOM_FEATURE_SCHEMA_VERSION = 1;
   var DOM_FEATURE_EXTRACTOR_VERSION = "rendered-dom-features/1.0.0-spike";
 
-  // ../../../browser-tracking-core/src/telemetry-model.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\telemetry-model.ts
   function createClientTimestamp() {
     const monotonicOffsetMs = performance.now();
     return {
@@ -29,7 +28,10 @@
     };
   }
   function pagePayload(page) {
-    return { origin: page.origin, pageKey: page.pageKey };
+    return {
+      origin: page.origin,
+      pageKey: page.pageKey
+    };
   }
   function finite(value) {
     return Number.isFinite(value) ? value : 0;
@@ -41,7 +43,7 @@
     return value === null ? null : boundedString(value, maxLength);
   }
 
-  // ../../../browser-tracking-core/src/dom-features.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\dom-features.ts
   var excludedVisualTags = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"]);
   var interactiveRoles = /* @__PURE__ */ new Set([
     "button",
@@ -95,7 +97,9 @@
   };
   function extractDomFeatureSnapshot(documentInstanceId, page, trigger, featureRoot) {
     const root = featureRoot ?? document.body;
-    if (!root || !root.isConnected) return null;
+    if (!root || !root.isConnected) {
+      return null;
+    }
     const startedAt = performance.now();
     const elements = [];
     const depths = /* @__PURE__ */ new Map();
@@ -103,7 +107,12 @@
     let maxDomDepth = 0;
     let depthSum = 0;
     const stack = [
-      { element: root, depth: 0, ancestorVisible: true, ancestorInert: false }
+      {
+        element: root,
+        depth: 0,
+        ancestorVisible: true,
+        ancestorInert: false
+      }
     ];
     while (stack.length > 0) {
       const { element, depth, ancestorVisible, ancestorInert } = stack.pop();
@@ -122,7 +131,11 @@
         styleVisible = style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse" && Number.parseFloat(style.opacity || "1") !== 0;
         visible = styleVisible && hasVisibleGeometry(element, style.position === "fixed");
       }
-      states.set(element, { visible, inert, display });
+      states.set(element, {
+        visible,
+        inert,
+        display
+      });
       const childrenMayBeVisible = ancestorVisible && !excludedVisualTags.has(element.tagName) && styleVisible;
       const children = Array.from(element.children);
       for (let index = children.length - 1; index >= 0; index--) {
@@ -147,7 +160,9 @@
       maxDomDepth,
       meanDomDepth: elements.length === 0 ? 0 : depthSum / elements.length,
       buttonsCount: countTag(visibleElements, "BUTTON"),
-      linksCount: visibleElements.filter((element) => (element.tagName === "A" || element.tagName === "AREA") && element.hasAttribute("href")).length,
+      linksCount: visibleElements.filter(
+        (element) => (element.tagName === "A" || element.tagName === "AREA") && element.hasAttribute("href")
+      ).length,
       inputsCount: visibleElements.filter((element) => element.tagName === "INPUT" && inputType(element) !== "hidden").length,
       selectsCount: countTag(visibleElements, "SELECT"),
       textareasCount: countTag(visibleElements, "TEXTAREA"),
@@ -157,9 +172,15 @@
       headingsCount: visibleElements.filter((element) => /^H[1-6]$/.test(element.tagName)).length,
       listsCount: visibleElements.filter((element) => ["UL", "OL", "DL"].includes(element.tagName)).length,
       tablesCount: countTag(visibleElements, "TABLE"),
-      dialogsCount: visibleElements.filter((element) => element.tagName === "DIALOG" || ["dialog", "alertdialog"].includes(normalizedRole(element))).length,
-      navigationLandmarksCount: visibleElements.filter((element) => element.tagName === "NAV" || normalizedRole(element) === "navigation").length,
-      semanticLandmarksCount: visibleElements.filter((element) => nativeLandmarkTags.has(element.tagName) || landmarkRoles.has(normalizedRole(element))).length,
+      dialogsCount: visibleElements.filter(
+        (element) => element.tagName === "DIALOG" || ["dialog", "alertdialog"].includes(normalizedRole(element))
+      ).length,
+      navigationLandmarksCount: visibleElements.filter(
+        (element) => element.tagName === "NAV" || normalizedRole(element) === "navigation"
+      ).length,
+      semanticLandmarksCount: visibleElements.filter(
+        (element) => nativeLandmarkTags.has(element.tagName) || landmarkRoles.has(normalizedRole(element))
+      ).length,
       visibleTextBlocksCount: countVisibleTextBlocks(root, states),
       viewportWidth,
       viewportHeight,
@@ -193,21 +214,37 @@
   }
   function hasVisibleGeometry(element, fixed) {
     for (const rect of Array.from(element.getClientRects())) {
-      if (!hasFiniteNonZeroRect(rect)) continue;
-      if (!fixed || fixedRectIntersectsViewport(rect, window.innerWidth, window.innerHeight)) return true;
+      if (!hasFiniteNonZeroRect(rect)) {
+        continue;
+      }
+      if (!fixed || fixedRectIntersectsViewport(rect, window.innerWidth, window.innerHeight)) {
+        return true;
+      }
     }
     return false;
   }
   function isInteractive(element, state) {
-    if (!state.visible || state.inert || element.matches(":disabled") || normalizedAttribute(element, "aria-disabled") === "true") return false;
+    if (!state.visible || state.inert || element.matches(":disabled") || normalizedAttribute(element, "aria-disabled") === "true") {
+      return false;
+    }
     const tag = element.tagName;
-    if (tag === "BUTTON" || tag === "SELECT" || tag === "TEXTAREA" || tag === "SUMMARY") return true;
-    if ((tag === "A" || tag === "AREA") && element.hasAttribute("href")) return true;
-    if (tag === "INPUT" && inputType(element) !== "hidden") return true;
-    if (interactiveRoles.has(normalizedRole(element))) return true;
+    if (tag === "BUTTON" || tag === "SELECT" || tag === "TEXTAREA" || tag === "SUMMARY") {
+      return true;
+    }
+    if ((tag === "A" || tag === "AREA") && element.hasAttribute("href")) {
+      return true;
+    }
+    if (tag === "INPUT" && inputType(element) !== "hidden") {
+      return true;
+    }
+    if (interactiveRoles.has(normalizedRole(element))) {
+      return true;
+    }
     if (element.hasAttribute("tabindex")) {
       const tabIndex = Number.parseInt(element.getAttribute("tabindex") ?? "", 10);
-      if (Number.isFinite(tabIndex) && tabIndex >= 0) return true;
+      if (Number.isFinite(tabIndex) && tabIndex >= 0) {
+        return true;
+      }
     }
     return element.hasAttribute("contenteditable") && element.isContentEditable && !element.parentElement?.isContentEditable;
   }
@@ -216,12 +253,16 @@
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode()) !== null) {
-      if (!(node instanceof Text) || !/\S/u.test(node.data)) continue;
+      if (!(node instanceof Text) || !/\S/u.test(node.data)) {
+        continue;
+      }
       let container2 = node.parentElement;
       while (container2 && container2 !== root && !blockDisplays.has(states.get(container2)?.display ?? "")) {
         container2 = container2.parentElement;
       }
-      if (!container2 || states.get(container2)?.visible !== true || !textNodeHasVisibleGeometry(node)) continue;
+      if (!container2 || states.get(container2)?.visible !== true || !textNodeHasVisibleGeometry(node)) {
+        continue;
+      }
       containers.add(container2);
     }
     return containers.size;
@@ -276,7 +317,7 @@
     return Number.isFinite(value) ? Math.max(0, value) : 0;
   }
 
-  // ../../../browser-tracking-core/src/identity.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\identity.ts
   var DocumentIdentity = class {
     documentInstanceId;
     constructor(createId = () => crypto.randomUUID()) {
@@ -288,7 +329,9 @@
     nextElementNumber = 1;
     get(element) {
       const existing = this.identifiers.get(element);
-      if (existing) return existing;
+      if (existing) {
+        return existing;
+      }
       const created = `element-${this.nextElementNumber++}`;
       this.identifiers.set(element, created);
       return created;
@@ -307,7 +350,7 @@
     return depth;
   }
 
-  // ../../../browser-tracking-core/src/privacy.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\privacy.ts
   function normalizePathname(pathname) {
     const normalized = pathname.normalize("NFC").replace(/\/{2,}/g, "/");
     return normalized.length > 1 ? normalized.replace(/\/+$/, "") : normalized;
@@ -315,10 +358,7 @@
   async function createPrivacySafePageContext(url) {
     const parsed = new URL(url);
     const normalizedPathname = normalizePathname(parsed.pathname || "/");
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(normalizedPathname)
-    );
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalizedPathname));
     const truncated = new Uint8Array(digest).slice(0, 16);
     return {
       origin: parsed.origin,
@@ -333,7 +373,7 @@
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
-  // ../../../browser-tracking-core/src/sampling.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\sampling.ts
   var POINTER_SAMPLE_INTERVAL_MS = 33;
   var NAVIGATION_CHECK_INTERVAL_MS = 500;
   var IntervalSampler = class {
@@ -353,7 +393,7 @@
     }
   };
 
-  // ../../../browser-tracking-core/src/snapshot-scheduler.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\snapshot-scheduler.ts
   var SNAPSHOT_DEBOUNCE_MS = 750;
   var SNAPSHOT_MAXIMUM_WAIT_MS = 3e3;
   var triggerPriority = {
@@ -379,33 +419,45 @@
     schedule(trigger, forced) {
       this.pendingTrigger = selectHigherPriorityTrigger(this.pendingTrigger, trigger);
       this.pendingForced ||= forced;
-      if (this.debounceTimer !== void 0) window.clearTimeout(this.debounceTimer);
+      if (this.debounceTimer !== void 0) {
+        window.clearTimeout(this.debounceTimer);
+      }
       this.debounceTimer = window.setTimeout(() => void this.flush(), this.debounceMilliseconds);
       this.maximumWaitTimer ??= window.setTimeout(() => void this.flush(), this.maximumWaitMilliseconds);
     }
     clear() {
-      if (this.debounceTimer !== void 0) window.clearTimeout(this.debounceTimer);
-      if (this.maximumWaitTimer !== void 0) window.clearTimeout(this.maximumWaitTimer);
+      if (this.debounceTimer !== void 0) {
+        window.clearTimeout(this.debounceTimer);
+      }
+      if (this.maximumWaitTimer !== void 0) {
+        window.clearTimeout(this.maximumWaitTimer);
+      }
       this.debounceTimer = void 0;
       this.maximumWaitTimer = void 0;
       this.pendingTrigger = void 0;
       this.pendingForced = false;
     }
     async flush() {
-      if (!this.pendingTrigger) return;
+      if (!this.pendingTrigger) {
+        return;
+      }
       const trigger = this.pendingTrigger;
       const forced = this.pendingForced;
       this.pendingTrigger = void 0;
       this.pendingForced = false;
-      if (this.debounceTimer !== void 0) window.clearTimeout(this.debounceTimer);
-      if (this.maximumWaitTimer !== void 0) window.clearTimeout(this.maximumWaitTimer);
+      if (this.debounceTimer !== void 0) {
+        window.clearTimeout(this.debounceTimer);
+      }
+      if (this.maximumWaitTimer !== void 0) {
+        window.clearTimeout(this.maximumWaitTimer);
+      }
       this.debounceTimer = void 0;
       this.maximumWaitTimer = void 0;
       await this.capture(trigger, forced);
     }
   };
 
-  // ../../../browser-tracking-core/src/browser-tracker.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\browser-tracker.ts
   var observedAttributes = [
     "class",
     "style",
@@ -459,7 +511,9 @@
       return new _BrowserTracker(callbacks, currentPage, options);
     }
     start(initialSnapshotTrigger = "document-ready") {
-      if (this.active) return;
+      if (this.active) {
+        return;
+      }
       this.initialSnapshotTrigger = initialSnapshotTrigger === "execution-start" ? "execution-start" : "document-ready";
       this.active = true;
       this.installObservers();
@@ -472,7 +526,9 @@
       });
     }
     stop() {
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.active = false;
       document.removeEventListener("DOMContentLoaded", this.onDocumentReady);
       this.interactionRoot.removeEventListener("input", this.onInputActivity, { capture: true });
@@ -488,7 +544,9 @@
       window.removeEventListener("blur", this.onFocusLost);
       window.removeEventListener("focus", this.onFocusRestored);
       document.removeEventListener("visibilitychange", this.onVisibilityChanged);
-      if (this.navigationTimer !== void 0) window.clearInterval(this.navigationTimer);
+      if (this.navigationTimer !== void 0) {
+        window.clearInterval(this.navigationTimer);
+      }
       this.navigationTimer = void 0;
       this.mutationObserver?.disconnect();
       this.mutationObserver = void 0;
@@ -526,7 +584,9 @@
     }
     startMutationObservation() {
       const observationRoot = this.featureRoot ?? document.documentElement;
-      if (!this.active || !this.mutationObserver || !observationRoot) return;
+      if (!this.active || !this.mutationObserver || !observationRoot) {
+        return;
+      }
       this.mutationObserver.observe(observationRoot, {
         subtree: true,
         childList: true,
@@ -536,7 +596,9 @@
       });
     }
     onDocumentReady = () => {
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.startMutationObservation();
       this.publish("document-ready", {
         ...pagePayload(this.currentPage),
@@ -546,18 +608,29 @@
       this.scheduleSnapshot(this.initialSnapshotTrigger, true);
     };
     onInputActivity = (event) => {
-      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
-      if (this.activitySampler.shouldSample(performance.now()))
-        this.publish("input-activity", { ...pagePayload(this.currentPage), kind: "input" });
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) {
+        return;
+      }
+      if (this.activitySampler.shouldSample(performance.now())) {
+        this.publish("input-activity", {
+          ...pagePayload(this.currentPage),
+          kind: "input"
+        });
+      }
     };
     onPointerLeave = (event) => {
-      if (event.target === this.interactionRoot || event.target === document.documentElement)
+      if (event.target === this.interactionRoot || event.target === document.documentElement) {
         this.publish("pointer-leave", pagePayload(this.currentPage));
+      }
     };
     onClick = (event) => {
-      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) {
+        return;
+      }
       const target = event.composedPath().find((item) => item instanceof Element);
-      if (!target) return;
+      if (!target) {
+        return;
+      }
       const rect = target.getBoundingClientRect();
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -580,7 +653,12 @@
           role: target.getAttribute("role"),
           type: getElementType(target),
           domDepth: getDomDepth(target),
-          rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+          rect: {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
+          }
         })
       });
     };
@@ -602,8 +680,12 @@
       this.previousScrollY = scrollY;
     };
     onPointerMove = (event) => {
-      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
-      if (!this.pointerSampler.shouldSample(performance.now())) return;
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) {
+        return;
+      }
+      if (!this.pointerSampler.shouldSample(performance.now())) {
+        return;
+      }
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
       this.publish("pointer", {
@@ -633,11 +715,15 @@
       void this.checkNavigation();
     };
     async checkNavigation() {
-      if (!this.active || this.lastObservedHref === window.location.href) return;
+      if (!this.active || this.lastObservedHref === window.location.href) {
+        return;
+      }
       this.lastObservedHref = window.location.href;
       const previousPageKey = this.currentPage.pageKey;
       this.currentPage = await createPrivacySafePageContext(this.lastObservedHref);
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.publish("page-navigation", {
         ...pagePayload(this.currentPage),
         viewportWidth: window.innerWidth,
@@ -646,15 +732,23 @@
       this.scheduleSnapshot("spa-navigation", this.currentPage.pageKey !== previousPageKey);
     }
     onPageHide = () => {
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.publish("document-stop", pagePayload(this.currentPage));
       this.stop();
     };
     onFocusLost = () => {
-      this.publish("focus-lost", { ...pagePayload(this.currentPage), focusState: "out-of-app" });
+      this.publish("focus-lost", {
+        ...pagePayload(this.currentPage),
+        focusState: "out-of-app"
+      });
     };
     onFocusRestored = () => {
-      this.publish("focus-restored", { ...pagePayload(this.currentPage), focusState: "in-app" });
+      this.publish("focus-restored", {
+        ...pagePayload(this.currentPage),
+        focusState: "in-app"
+      });
     };
     onVisibilityChanged = () => {
       this.publish("visibility-changed", {
@@ -663,16 +757,15 @@
       });
     };
     scheduleSnapshot(trigger, forced) {
-      if (this.active) this.snapshotScheduler.schedule(trigger, forced);
+      if (this.active) {
+        this.snapshotScheduler.schedule(trigger, forced);
+      }
     }
     async captureSnapshot(trigger, forced) {
-      if (!this.active) return;
-      const snapshot = extractDomFeatureSnapshot(
-        this.documentInstanceId,
-        this.currentPage,
-        trigger,
-        this.featureRoot
-      );
+      if (!this.active) {
+        return;
+      }
+      const snapshot = extractDomFeatureSnapshot(this.documentInstanceId, this.currentPage, trigger, this.featureRoot);
       if (!snapshot) {
         this.scheduleSnapshot(trigger, forced);
         return;
@@ -683,12 +776,16 @@
         coverage: snapshot.coverage,
         features: snapshot.features
       });
-      if (!forced && fingerprint === this.previousSnapshotFingerprint) return;
+      if (!forced && fingerprint === this.previousSnapshotFingerprint) {
+        return;
+      }
       this.previousSnapshotFingerprint = fingerprint;
       this.invokeCallback(this.callbacks.onDomFeatureSnapshot(snapshot));
     }
     publish(eventType, payload) {
-      if (!this.active && eventType !== "document-stop") return;
+      if (!this.active && eventType !== "document-stop") {
+        return;
+      }
       this.invokeCallback(this.callbacks.onBrowserEvent({
         documentInstanceId: this.documentInstanceId,
         eventType,
@@ -697,11 +794,13 @@
       }));
     }
     invokeCallback(result) {
-      if (result instanceof Promise) void result.catch(() => void 0);
+      if (result instanceof Promise) {
+        void result.catch(() => void 0);
+      }
     }
   };
 
-  // src/survey-builder.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\survey-builder.ts
   var expectedSurveyState = {
     title: "\u041E\u0446\u0456\u043D\u043A\u0430 \u0441\u0435\u0440\u0432\u0456\u0441\u0443",
     priority: "High",
@@ -709,8 +808,18 @@
     anonymous: true,
     status: "Active",
     questions: [
-      { text: "\u041D\u0430\u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u0432\u0438 \u0437\u0430\u0434\u043E\u0432\u043E\u043B\u0435\u043D\u0456 \u0441\u0435\u0440\u0432\u0456\u0441\u043E\u043C?", type: "Rating", min: 1, max: 5, required: true },
-      { text: "\u0429\u043E \u0432\u0430\u0440\u0442\u043E \u043F\u043E\u043A\u0440\u0430\u0449\u0438\u0442\u0438?", type: "Text", required: false }
+      {
+        text: "\u041D\u0430\u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u0432\u0438 \u0437\u0430\u0434\u043E\u0432\u043E\u043B\u0435\u043D\u0456 \u0441\u0435\u0440\u0432\u0456\u0441\u043E\u043C?",
+        type: "Rating",
+        min: 1,
+        max: 5,
+        required: true
+      },
+      {
+        text: "\u0429\u043E \u0432\u0430\u0440\u0442\u043E \u043F\u043E\u043A\u0440\u0430\u0449\u0438\u0442\u0438?",
+        type: "Text",
+        required: false
+      }
     ]
   };
   function classifyRecoveredFinalState(failedSaveActionIndex, successfulSaveActionIndex) {
@@ -722,14 +831,22 @@
     let failedSaveActionIndex = null;
     const incorrectSince = /* @__PURE__ */ new Map();
     const emit = (eventType, detail = {}) => {
-      if (eventType === "meaningful-interaction") significantActionIndex++;
+      if (eventType === "meaningful-interaction") {
+        significantActionIndex++;
+      }
       window.dispatchEvent(new CustomEvent("cognitive-load:metric-event", {
-        detail: { eventType, logicalStateId: root.dataset.logicalStateId, ...detail }
+        detail: {
+          eventType,
+          logicalStateId: root.dataset.logicalStateId,
+          ...detail
+        }
       }));
     };
     const field = (name) => {
       const element = root.querySelector(`[data-survey-field="${name}"]`);
-      if (!element) throw new Error(`Missing survey field ${name}`);
+      if (!element) {
+        throw new Error(`Missing survey field ${name}`);
+      }
       return element;
     };
     const questions = root.querySelector("[data-questions]");
@@ -750,11 +867,17 @@
           min: Number(row.querySelector("[data-rating-min]").value),
           max: Number(row.querySelector("[data-rating-max]").value),
           required
-        } : { text, type, required };
+        } : {
+          text,
+          type,
+          required
+        };
       })
     });
     const setState = (state) => {
-      if (root.dataset.logicalStateId === state) return;
+      if (root.dataset.logicalStateId === state) {
+        return;
+      }
       root.dataset.logicalStateId = state;
       root.querySelectorAll("[data-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.panel !== state;
@@ -762,7 +885,9 @@
       emit("state-changed", { logicalStateId: state });
     };
     const correction = (key, correct) => {
-      if (!correct && !incorrectSince.has(key)) incorrectSince.set(key, significantActionIndex);
+      if (!correct && !incorrectSince.has(key)) {
+        incorrectSince.set(key, significantActionIndex);
+      }
       if (correct && incorrectSince.has(key)) {
         const gap = significantActionIndex - incorrectSince.get(key);
         incorrectSince.delete(key);
@@ -774,8 +899,13 @@
       }
     };
     root.querySelectorAll("[data-section]").forEach((button) => button.addEventListener("click", () => {
-      if (root.dataset.logicalStateId === button.dataset.section) return;
-      emit("meaningful-interaction", { actionType: "navigate-section", valueCategory: button.dataset.section });
+      if (root.dataset.logicalStateId === button.dataset.section) {
+        return;
+      }
+      emit("meaningful-interaction", {
+        actionType: "navigate-section",
+        valueCategory: button.dataset.section
+      });
       setState(button.dataset.section);
     }));
     const actionNames = {
@@ -806,14 +936,27 @@
             <button type="button" data-remove-question class="button button-secondary">\u0412\u0438\u0434\u0430\u043B\u0438\u0442\u0438</button>`;
       questions.append(row);
       rows.push(row);
-      emit("meaningful-interaction", { actionType: "add-question", valueCategory: "question" });
+      emit("meaningful-interaction", {
+        actionType: "add-question",
+        valueCategory: "question"
+      });
       setState(root.dataset.variant === "B" ? "QuestionsList" : "QuestionEditor");
-      const bind = (selector, actionType) => row.querySelector(selector).addEventListener("change", () => {
-        if (actionType === "set-question-type")
-          row.querySelector("[data-rating-options]").hidden = row.querySelector("[data-question-type]").value !== "Rating";
-        emit("meaningful-interaction", { actionType, valueCategory: "changed" });
+      const bind = (selector, actionType) => row.querySelector(
+        selector
+      ).addEventListener("change", () => {
+        if (actionType === "set-question-type") {
+          row.querySelector("[data-rating-options]").hidden = row.querySelector(
+            "[data-question-type]"
+          ).value !== "Rating";
+        }
+        emit("meaningful-interaction", {
+          actionType,
+          valueCategory: "changed"
+        });
         const expected = expectedSurveyState.questions[rows.indexOf(row)];
-        if (!expected) return;
+        if (!expected) {
+          return;
+        }
         const input = row.querySelector(selector);
         const actual = input instanceof HTMLInputElement && input.type === "checkbox" ? input.checked : input instanceof HTMLInputElement && input.type === "number" ? Number(input.value) : input.value.trim();
         const key = actionType === "set-question-text" ? "text" : actionType === "set-question-type" ? "type" : actionType === "set-question-required" ? "required" : actionType === "set-rating-min" ? "min" : "max";
@@ -827,15 +970,23 @@
       row.querySelector("[data-remove-question]").addEventListener("click", () => {
         rows.splice(rows.indexOf(row), 1);
         row.remove();
-        emit("meaningful-interaction", { actionType: "remove-question", valueCategory: "question" });
+        emit("meaningful-interaction", {
+          actionType: "remove-question",
+          valueCategory: "question"
+        });
         setState("QuestionsList");
       });
     });
     root.querySelector("[data-survey-save]").addEventListener("click", () => {
       const state = read();
       const success = JSON.stringify(state) === JSON.stringify(expectedSurveyState);
-      emit("meaningful-interaction", { actionType: "save", valueCategory: "survey" });
-      if (!success && failedSaveActionIndex === null) failedSaveActionIndex = significantActionIndex;
+      emit("meaningful-interaction", {
+        actionType: "save",
+        valueCategory: "survey"
+      });
+      if (!success && failedSaveActionIndex === null) {
+        failedSaveActionIndex = significantActionIndex;
+      }
       if (success && failedSaveActionIndex !== null) {
         const severity = classifyRecoveredFinalState(failedSaveActionIndex, significantActionIndex);
         emit("error", {
@@ -846,14 +997,19 @@
         failedSaveActionIndex = null;
       }
       root.querySelector("[data-survey-message]").textContent = success ? "\u0410\u043D\u043A\u0435\u0442\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E. \u0417\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E." : "\u0410\u043D\u043A\u0435\u0442\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E, \u0430\u043B\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043D\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0454 \u0443\u043C\u043E\u0432\u0430\u043C \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F.";
-      emit("task-completed", { taskSuccess: success, finalState: state });
+      emit("task-completed", {
+        taskSuccess: success,
+        finalState: state
+      });
     });
     return read;
   }
 
-  // src/reference-runner.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\reference-runner.ts
   var container = document.querySelector("#reference-runner");
-  if (container) void startReference(container);
+  if (container) {
+    void startReference(container);
+  }
   async function startReference(container2) {
     const root = container2.querySelector("#interface-root");
     const readState = initializeSurveyBuilder(root);
@@ -871,8 +1027,12 @@
     let referenceId = null;
     window.addEventListener("cognitive-load:metric-event", (raw) => {
       const event = raw.detail;
-      if (event.eventType === "meaningful-interaction" && typeof event.actionType === "string") actions.push(event.actionType);
-      if (event.eventType === "state-changed" && typeof event.logicalStateId === "string") navigation.push(event.logicalStateId);
+      if (event.eventType === "meaningful-interaction" && typeof event.actionType === "string") {
+        actions.push(event.actionType);
+      }
+      if (event.eventType === "state-changed" && typeof event.logicalStateId === "string") {
+        navigation.push(event.logicalStateId);
+      }
       if (event.eventType === "task-completed") {
         savedState = readState();
         const valid = JSON.stringify(savedState) === JSON.stringify(expectedSurveyState);
@@ -882,10 +1042,14 @@
     });
     const tracker = await BrowserTracker.create({
       onBrowserEvent: (event) => {
-        if (["focus-lost", "pointer-leave", "viewport-change", "document-stop"].includes(event.eventType)) breakBefore = true;
-        if (event.eventType !== "pointer") return;
+        if (["focus-lost", "pointer-leave", "viewport-change", "document-stop"].includes(event.eventType)) {
+          breakBefore = true;
+        }
+        if (event.eventType !== "pointer") {
+          return;
+        }
         const { clientX: x, clientY: y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio } = event.payload;
-        if ([x, y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio].every((value) => typeof value === "number" && Number.isFinite(value)) && trajectory.length < 2e4)
+        if ([x, y, normalizedX, normalizedY, viewportWidth, viewportHeight, devicePixelRatio].every((value) => typeof value === "number" && Number.isFinite(value)) && trajectory.length < 2e4) {
           trajectory.push({
             x,
             y,
@@ -897,21 +1061,30 @@
             offsetMs: performance.now() - started,
             breakBefore
           });
+        }
         breakBefore = false;
       },
       onDomFeatureSnapshot: () => {
       }
-    }, { interactionRoot: root, featureRoot: root });
+    }, {
+      interactionRoot: root,
+      featureRoot: root
+    });
     tracker.start("execution-start");
     const api = container2.dataset.apiBaseUrl;
     const csrf = async () => {
       const response = await fetch("/account-api/csrf", { credentials: "same-origin" });
       const body = await response.json();
-      return { "X-CSRF-TOKEN": body.token, "Content-Type": "application/json" };
+      return {
+        "X-CSRF-TOKEN": body.token,
+        "Content-Type": "application/json"
+      };
     };
     const task = container2.dataset.taskId;
     record.addEventListener("click", async () => {
-      if (!savedState) return;
+      if (!savedState) {
+        return;
+      }
       record.disabled = true;
       tracker.stop();
       const body = {
@@ -946,7 +1119,9 @@
           headers: await csrf(),
           body: JSON.stringify(body)
         });
-        if (!response.ok) throw new Error(`\u0417\u0430\u043F\u0438\u0441 \u043D\u0435 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E HTTP ${response.status}`);
+        if (!response.ok) {
+          throw new Error(`\u0417\u0430\u043F\u0438\u0441 \u043D\u0435 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E HTTP ${response.status}`);
+        }
         const view = await response.json();
         referenceId = view.referenceExecutionId;
         confirm.disabled = false;
@@ -957,12 +1132,20 @@
       }
     });
     confirm.addEventListener("click", async () => {
-      if (!referenceId) return;
+      if (!referenceId) {
+        return;
+      }
       confirm.disabled = true;
-      const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, { method: "POST", headers: await csrf() });
+      const response = await fetch(`${api}/api/admin/tasks/${task}/reference/${referenceId}/confirm`, {
+        method: "POST",
+        headers: await csrf()
+      });
       status.textContent = response.ok ? "\u0415\u0442\u0430\u043B\u043E\u043D \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u041C\u043E\u0436\u043D\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0438\u0442\u0438 \u0434\u043E \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u043A\u0440\u043E\u043A\u0443." : `\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0438 \u0435\u0442\u0430\u043B\u043E\u043D HTTP ${response.status}`;
-      if (response.ok) next.hidden = false;
-      else confirm.disabled = false;
+      if (response.ok) {
+        next.hidden = false;
+      } else {
+        confirm.disabled = false;
+      }
     });
   }
 })();

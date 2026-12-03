@@ -4,13 +4,19 @@ namespace CognitiveLoad.Domain.Sessions;
 
 public sealed record TaskPresentation
 {
-    public TaskPresentation(Guid experimentTaskId, int presentationOrder)
-    {
-        ExperimentTaskId = Guard.Identifier(experimentTaskId, nameof(ExperimentTaskId));
-        PresentationOrder = Guard.Positive(presentationOrder, nameof(PresentationOrder));
-    }
+	public TaskPresentation(Guid experimentTaskId, int presentationOrder)
+	{
+		ExperimentTaskId = Guard.Identifier(experimentTaskId, nameof(ExperimentTaskId));
+		PresentationOrder = Guard.Positive(presentationOrder, nameof(PresentationOrder));
+	}
 
-    public Guid ExperimentTaskId { get; }
+	public Guid ExperimentTaskId
+	{
+		get;
+	}
 
-    public int PresentationOrder { get; }
+	public int PresentationOrder
+	{
+		get;
+	}
 }

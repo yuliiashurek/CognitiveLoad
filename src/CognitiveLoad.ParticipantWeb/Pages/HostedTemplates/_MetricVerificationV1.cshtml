@@ -1,23 +1,23 @@
 <article id="interface-root" class="metric-interface" data-logical-state-id="RequestList" data-requires-success="true" aria-label="Контрольний інтерфейс обробки заявки">
-    <header><p class="eyebrow">Контрольний інтерфейс</p><h1>Обробка заявки</h1><p>Виконайте завдання за інструкцією над вимірюваною областю.</p></header>
-    <section id="request-list" class="metric-state">
-        <h2>Список заявок</h2>
-        <div class="request-grid">
-            @foreach (var request in new[] { "A-101", "A-102", "A-103", "A-104", "A-105" })
-            { <button type="button" class="request-button" data-request="@request">@request</button> }
-        </div>
-        <p id="request-message" class="validation-message" role="status"></p>
-    </section>
-    <section id="request-edit" class="metric-state" hidden>
-        <h2>Редагування заявки A-104</h2>
-        <label>Номер заявки<input value="A-104" readonly></label>
-        <label>Пріоритет<select id="request-priority"><option value="">Оберіть…</option><option>Low</option><option>Medium</option><option>High</option></select></label>
-        <label>Категорія<select id="request-category"><option value="">Оберіть…</option><option>General</option><option>Financial</option><option>Technical</option></select></label>
-        <label class="checkbox-label"><input id="request-review" type="checkbox"> Потребує перевірки</label>
-        <label>Коментар<input id="request-comment" autocomplete="off"></label>
-        <div class="metric-spacer" aria-hidden="true"><p>Перегляньте параметри заявки та прокрутіть форму до кнопки збереження.</p></div>
-        <p id="save-message" class="validation-message" role="alert"></p>
-        <div class="metric-actions"><button id="request-back" type="button">Назад</button><button id="request-save" type="button" class="metric-primary">Зберегти</button></div>
-    </section>
-    <section id="request-completed" class="metric-state success-panel" hidden><h2>Заявку успішно збережено</h2><p>Контрольне завдання виконано правильно. Тепер завершіть завдання у верхній панелі.</p></section>
+	<header><h1>Обробка заявки</h1><p>Виконайте завдання за інструкцією над вимірюваною областю.</p></header>
+	<section id="request-list" class="metric-state">
+		<h2>Список заявок</h2>
+		<div class="request-grid">
+			@foreach (var request in new[] { "A-101", "A-102", "A-103", "A-104", "A-105" })
+			{ <button type="button" class="request-button" data-request="@request">@request</button> }
+		</div>
+		<p id="request-message" class="validation-message" role="status"></p>
+	</section>
+	<section id="request-edit" class="metric-state" hidden>
+		<h2>Редагування заявки A-104</h2>
+		<label>Номер заявки<input value="A-104" readonly></label>
+		<label>Пріоритет<select id="request-priority"><option value="">Оберіть…</option><option>Low</option><option>Medium</option><option>High</option></select></label>
+		<label>Категорія<select id="request-category"><option value="">Оберіть…</option><option>General</option><option>Financial</option><option>Technical</option></select></label>
+		<label class="checkbox-label"><input id="request-review" type="checkbox"> Потребує перевірки</label>
+		<label>Коментар<input id="request-comment" autocomplete="off"></label>
+		<div class="metric-spacer" aria-hidden="true"><p>Перегляньте параметри заявки та прокрутіть форму до кнопки збереження.</p></div>
+		<p id="save-message" class="validation-message" role="alert"></p>
+		<div class="metric-actions"><button id="request-back" type="button">Назад</button><button id="request-save" type="button" class="metric-primary">Зберегти</button></div>
+	</section>
+	<section id="request-completed" class="metric-state success-panel" hidden><h2>Заявку успішно збережено</h2><p>Контрольне завдання виконано правильно. Тепер завершіть завдання у верхній панелі.</p></section>
 </article>

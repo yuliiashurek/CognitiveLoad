@@ -1,4 +1,30 @@
-#external-camera-preview{max-width:100%;border-radius:12px;transform:scaleX(-1)}
-#external-calibration-overlay:not([hidden]){position:fixed;inset:0;z-index:2147483647;background:#f8f5f2;color:#221f1c;display:block}
-#external-calibration-prompt{text-align:center;margin:24px}
-#external-calibration-dot{position:absolute;width:22px;height:22px;border-radius:50%;background:#b8511c;transform:translate(-50%,-50%);box-shadow:0 0 0 8px #b8511c33}
+#external-camera-preview
+{
+	max-width:100%;
+	border-radius:12px;
+	transform:scaleX(-1)
+}
+#external-calibration-overlay:not([hidden])
+{
+	position:fixed;
+	inset:0;
+	z-index:2147483647;
+	background:#f8f5f2;
+	color:#221f1c;
+	display:block
+}
+#external-calibration-prompt
+{
+	text-align:center;
+	margin:24px
+}
+#external-calibration-dot
+{
+	position:absolute;
+	width:22px;
+	height:22px;
+	border-radius:50%;
+	background:#b8511c;
+	transform:translate(-50%,-50%);
+	box-shadow:0 0 0 8px #b8511c33
+}

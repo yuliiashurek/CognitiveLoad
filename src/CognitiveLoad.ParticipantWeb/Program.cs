@@ -18,30 +18,30 @@ builder.Services.AddScoped<HostedRunnerAuthorizationService>();
 builder.Services.AddHealthChecks();
 builder.Services.AddHttpClient("CognitiveLoadApi", client =>
 {
-    client.BaseAddress = new Uri((
-        builder.Configuration["Api:InternalBaseUrl"]
-        ?? throw new InvalidOperationException("Api:InternalBaseUrl is not configured."))
-        .TrimEnd('/') + "/");
+	client.BaseAddress = new Uri((
+		builder.Configuration["Api:InternalBaseUrl"]
+		?? throw new InvalidOperationException("Api:InternalBaseUrl is not configured."))
+		.TrimEnd('/') + "/");
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }).AddHttpMessageHandler<AccountApiHandler>();
 
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error");
-    app.UseHsts();
+	app.UseExceptionHandler("/Error");
+	app.UseHsts();
 }
 
 app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
-    context.Response.Headers.ContentSecurityPolicy =
-        $"default-src 'self'; connect-src 'self'; img-src 'self' data:; "
-        + "style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
-    context.Response.Headers["Permissions-Policy"] = "camera=(self)";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers.CacheControl = "no-store";
-    await next();
+	context.Response.Headers.ContentSecurityPolicy =
+		$"default-src 'self'; connect-src 'self'; img-src 'self' data:; "
+		+ "style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+	context.Response.Headers["Permissions-Policy"] = "camera=(self)";
+	context.Response.Headers["Referrer-Policy"] = "no-referrer";
+	context.Response.Headers.CacheControl = "no-store";
+	await next();
 });
 app.UseRouting();
 app.UseAuthentication();
@@ -53,20 +53,17 @@ app.MapRazorPages().WithStaticAssets();
 app.MapHostedAccessEndpoints();
 if (app.Environment.IsDevelopment())
 {
-    var modelRoot = Path.GetFullPath(Path.Combine(
-        app.Environment.ContentRootPath,
-        "..",
-        "CognitiveLoad.TrackingAgent",
-        "models"));
-    var allowedModels = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "face_detection_yunet_2023mar.onnx",
-        "mobileone_s0_gaze.onnx"
-    };
-    app.MapGet("/browser-gaze-models/{fileName}", (string fileName) =>
-        allowedModels.Contains(fileName) && File.Exists(Path.Combine(modelRoot, fileName))
-            ? Results.File(Path.Combine(modelRoot, fileName), "application/octet-stream", enableRangeProcessing: true)
-            : Results.NotFound());
+	var modelRoot = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "CognitiveLoad.TrackingAgent",
+		"models"));
+	var allowedModels = new HashSet<string>(StringComparer.Ordinal)
+	{
+		"face_detection_yunet_2023mar.onnx",
+		"mobileone_s0_gaze.onnx"
+	};
+	app.MapGet("/browser-gaze-models/{fileName}", (string fileName) =>
+		allowedModels.Contains(fileName) && File.Exists(Path.Combine(modelRoot, fileName))
+			? Results.File(Path.Combine(modelRoot, fileName), "application/octet-stream", enableRangeProcessing: true)
+			: Results.NotFound());
 }
 app.MapHealthChecks("/health");
 

@@ -5,8 +5,8 @@ namespace CognitiveLoad.ParticipantWeb.Pages;
 
 public class IndexModel : PageModel
 {
-    public void OnGet()
-    {
+	public void OnGet()
+	{
 
-    }
+	}
 }

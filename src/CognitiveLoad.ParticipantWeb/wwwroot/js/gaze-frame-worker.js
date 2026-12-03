@@ -1,4 +1,3 @@
-"use strict";
 (() => {
   var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
     get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
@@ -7,7 +6,7 @@
     throw Error('Dynamic require of "' + x + '" is not supported');
   });
 
-  // ../../../browser-gaze-core/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\node_modules\onnxruntime-web\dist\ort.bundle.min.mjs
   var import_meta = {};
   var Fn = Object.defineProperty;
   var If = Object.getOwnPropertyDescriptor;
@@ -10728,7 +10727,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   Object.defineProperty(_e.versions, "web", { value: ds, enumerable: true });
 
-  // ../../../browser-gaze-core/src/model.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\model.ts
   var GAZE_MODEL = {
     id: "mobilegaze-mobileone-s0-gaze360-weights-release",
     sha256: "8b4fdc4e3da44733c9a82e7776b411e4a39f94e8e285aee0fc85a548a55f7d9f",
@@ -10743,7 +10742,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     inputSize: 640
   };
 
-  // ../../../browser-gaze-core/src/preprocessing.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\preprocessing.ts
   var MEAN = [0.485, 0.456, 0.406];
   var STD = [0.229, 0.224, 0.225];
   function expandedSquare(face, imageWidth, imageHeight) {
@@ -10754,7 +10753,12 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     const top = Math.max(0, centerY - Math.trunc(side / 2));
     const right = Math.min(imageWidth, centerX - Math.trunc(side / 2) + side);
     const bottom = Math.min(imageHeight, centerY - Math.trunc(side / 2) + side);
-    return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    return {
+      x: left,
+      y: top,
+      width: Math.max(0, right - left),
+      height: Math.max(0, bottom - top)
+    };
   }
   function rgbaToImageNetNchw(rgba, width, height) {
     const plane = width * height;
@@ -10768,7 +10772,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return output;
   }
   function decodeAngle(logits) {
-    if (logits.length !== 90) throw new Error(`Expected 90 gaze logits, found ${logits.length}.`);
+    if (logits.length !== 90) {
+      throw new Error(`Expected 90 gaze logits, found ${logits.length}.`);
+    }
     const max = Math.max(...logits);
     let sum = 0;
     let weighted = 0;
@@ -10780,7 +10786,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return (weighted / sum * 4 - 180) * Math.PI / 180;
   }
 
-  // ../../../browser-gaze-core/src/frame-engine.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\frame-engine.ts
   var FrameGazeEngine = class {
     constructor(options) {
       this.options = options;
@@ -10792,7 +10798,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     faceSession;
     gazeSession;
     async initialize() {
-      if (this.options.wasmPaths) _e.wasm.wasmPaths = this.options.wasmPaths;
+      if (this.options.wasmPaths) {
+        _e.wasm.wasmPaths = this.options.wasmPaths;
+      }
       _e.wasm.numThreads = 1;
       [this.faceSession, this.gazeSession] = await Promise.all([
         Pf.create(this.options.faceModelUrl, { executionProviders: ["wasm"] }),
@@ -10801,7 +10809,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
     async infer(frame, width, height) {
       const started = performance.now();
-      if (!width || !height) return invalid(started, "video-not-ready");
+      if (!width || !height) {
+        return invalid(started, "video-not-ready");
+      }
       this.frameCanvas.width = width;
       this.frameCanvas.height = height;
       this.frameContext.save();
@@ -10812,9 +10822,13 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       const faceStarted = performance.now();
       const face = await this.detectFace(width, height);
       const faceLatency = performance.now() - faceStarted;
-      if (!face) return invalid(started, "face-not-detected", faceLatency);
+      if (!face) {
+        return invalid(started, "face-not-detected", faceLatency);
+      }
       const crop = expandedSquare(face, width, height);
-      if (!crop.width || !crop.height) return invalid(started, "empty-face-crop", faceLatency, face.confidence);
+      if (!crop.width || !crop.height) {
+        return invalid(started, "empty-face-crop", faceLatency, face.confidence);
+      }
       const size = GAZE_MODEL.inputSize;
       this.modelCanvas.width = size;
       this.modelCanvas.height = size;
@@ -10852,16 +10866,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       const output = await this.faceSession.run({ [this.faceSession.inputNames[0]]: new je("float32", chw, [1, 3, size, size]) });
       const candidates = [];
       for (const stride of [8, 16, 32]) {
-        const cls = findOutput(output, `cls_${stride}`), obj = findOutput(output, `obj_${stride}`), bbox = findOutput(output, `bbox_${stride}`);
-        if (!cls || !obj || !bbox) continue;
+        const cls = findOutput(output, `cls_${stride}`), obj = findOutput(output, `obj_${stride}`), bbox = findOutput(
+          output,
+          `bbox_${stride}`
+        );
+        if (!cls || !obj || !bbox) {
+          continue;
+        }
         const rows = size / stride, count = rows * rows;
         for (let i = 0; i < count; i++) {
           const score = Math.sqrt(Math.max(0, Number(cls.data[i])) * Math.max(0, Number(obj.data[i])));
-          if (score < (this.options.minimumFaceConfidence ?? 0.6)) continue;
+          if (score < (this.options.minimumFaceConfidence ?? 0.6)) {
+            continue;
+          }
           const col = i % rows, row = Math.floor(i / rows), b = i * 4;
           const w = Math.exp(Number(bbox.data[b + 2])) * stride, h = Math.exp(Number(bbox.data[b + 3])) * stride;
           const cx = (col + Number(bbox.data[b])) * stride, cy2 = (row + Number(bbox.data[b + 1])) * stride;
-          candidates.push({ x: (cx - w / 2) * width / size, y: (cy2 - h / 2) * height / size, width: w * width / size, height: h * height / size, confidence: score });
+          candidates.push({
+            x: (cx - w / 2) * width / size,
+            y: (cy2 - h / 2) * height / size,
+            width: w * width / size,
+            height: h * height / size,
+            confidence: score
+          });
         }
       }
       return nonMaximumSuppression(candidates, 0.3)[0] ?? null;
@@ -10869,7 +10896,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   };
   function requiredContext(canvas) {
     const value = canvas.getContext("2d", { willReadFrequently: true });
-    if (!value) throw new Error("canvas-2d-unavailable");
+    if (!value) {
+      throw new Error("canvas-2d-unavailable");
+    }
     return value;
   }
   function findOutput(values, suffix) {
@@ -10877,32 +10906,50 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return key ? values[key] : void 0;
   }
   function invalid(started, reason, faceDetectionLatencyMs = 0, faceConfidence = null) {
-    return { valid: false, yawRadians: null, pitchRadians: null, faceConfidence, inferenceLatencyMs: Math.max(0, performance.now() - started - faceDetectionLatencyMs), faceDetectionLatencyMs, invalidReason: reason };
+    return {
+      valid: false,
+      yawRadians: null,
+      pitchRadians: null,
+      faceConfidence,
+      inferenceLatencyMs: Math.max(0, performance.now() - started - faceDetectionLatencyMs),
+      faceDetectionLatencyMs,
+      invalidReason: reason
+    };
   }
   function nonMaximumSuppression(values, threshold) {
     const sorted = [...values].sort((a, b) => b.confidence - a.confidence), kept = [];
-    for (const value of sorted) if (kept.every((other) => iou(value, other) <= threshold)) kept.push(value);
+    for (const value of sorted)
+      if (kept.every((other) => iou(value, other) <= threshold)) {
+        kept.push(value);
+      }
     return kept;
   }
   function iou(a, b) {
-    const left = Math.max(a.x, b.x), top = Math.max(a.y, b.y), right = Math.min(a.x + a.width, b.x + b.width), bottom = Math.min(a.y + a.height, b.y + b.height);
+    const left = Math.max(a.x, b.x), top = Math.max(a.y, b.y), right = Math.min(a.x + a.width, b.x + b.width), bottom = Math.min(
+      a.y + a.height,
+      b.y + b.height
+    );
     const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
     return intersection / (a.width * a.height + b.width * b.height - intersection);
   }
 
-  // ../../../browser-gaze-core/src/frame-pump.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\frame-pump.ts
   async function pumpFrames(reader, active2, intervalMs, observe) {
     let previous = -Infinity;
     try {
       for (; ; ) {
         const { value: frame, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          break;
+        }
         try {
           if (!active2()) {
             previous = -Infinity;
             continue;
           }
-          if (frame.timestamp - previous < intervalMs * 1e3) continue;
+          if (frame.timestamp - previous < intervalMs * 1e3) {
+            continue;
+          }
           previous = frame.timestamp;
           await observe(frame);
         } finally {
@@ -10914,7 +10961,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
   }
 
-  // ../../../browser-gaze-core/src/frame-worker.ts
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\observation.ts
+  async function captureObservation(infer) {
+    const capturedAtUnixMs = Date.now();
+    const capturedAtEpochMs = performance.timeOrigin + performance.now();
+    const started = performance.now();
+    try {
+      return { ...await infer(), capturedAtUnixMs, capturedAtEpochMs };
+    } catch {
+      return {
+        capturedAtUnixMs,
+        capturedAtEpochMs,
+        valid: false,
+        yawRadians: null,
+        pitchRadians: null,
+        faceConfidence: null,
+        inferenceLatencyMs: Math.max(0, performance.now() - started),
+        faceDetectionLatencyMs: 0,
+        invalidReason: "inference-failed"
+      };
+    }
+  }
+
+  // workspace-files:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\frame-worker.ts
   var active = false;
   var generation = 0;
   var worker = globalThis;
@@ -10925,25 +10994,38 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       active = data.type === "start";
       return;
     }
-    if (data.type !== "initialize") return;
-    void run(data.options, data.frames).catch((error) => worker.postMessage({ type: "fatal", message: String(error) }));
+    if (data.type !== "initialize") {
+      return;
+    }
+    void run(data.options, data.frames).catch((error) => worker.postMessage({
+      type: "fatal",
+      message: String(error)
+    }));
   };
   async function run(options, frames) {
     const engine = new FrameGazeEngine(options);
     await engine.initialize();
     worker.postMessage({ type: "ready" });
-    await pumpFrames(frames.getReader(), () => active, 1e3 / Math.max(1, Math.min(15, options.samplesPerSecond ?? 8)), async (frame) => {
-      const token = generation;
-      const capturedAtUnixMs = Date.now();
-      const capturedAtEpochMs = performance.timeOrigin + performance.now();
-      const observation = await engine.infer(frame, frame.displayWidth, frame.displayHeight);
-      if (active && token === generation) worker.postMessage({
-        type: "observation",
-        generation: token,
-        observation: { ...observation, capturedAtUnixMs, capturedAtEpochMs }
-      });
+    await pumpFrames(
+      frames.getReader(),
+      () => active,
+      1e3 / Math.max(1, Math.min(15, options.samplesPerSecond ?? 8)),
+      async (frame) => {
+        const token = generation;
+        const observation = await captureObservation(() => engine.infer(frame, frame.displayWidth, frame.displayHeight));
+        if (active && token === generation) {
+          worker.postMessage({
+            type: "observation",
+            generation: token,
+            observation
+          });
+        }
+      }
+    );
+    worker.postMessage({
+      type: "fatal",
+      message: "camera-stream-ended"
     });
-    worker.postMessage({ type: "fatal", message: "camera-stream-ended" });
   }
 })();
 /*! Bundled license information:

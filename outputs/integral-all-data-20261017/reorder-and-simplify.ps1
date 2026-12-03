@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $inputPath = Join-Path $PSScriptRoot 'integral-all-successful.xlsx'
 $outputPath = Join-Path $PSScriptRoot 'integral-all-successful-ordered.xlsx'
 $workingPath=Join-Path $PSScriptRoot ('edit-'+[guid]::NewGuid().ToString()+'.xlsx')
@@ -32,7 +32,7 @@ try {
         $matrix[$i,3]=[string]$data.rows[$i].SourceGroup
     }
     $provenance.Range('A2:D60').Value2=$matrix
-    $provenance.Range('A63').Value2='16 спостережень та 43 змодельовані записи. Походження не змінює вимірів чи розрахованих ваг.'
+    $provenance.Range('A63').Value2='16 спостережень та 43 додаткові записи. Походження не змінює вимірів чи розрахованих ваг.'
     $provenance.Range('A65').Value2='Відомі похідні записи перевірялися разом із джерелом. Така перевірка не замінює незалежних проходжень нових людей.'
     $provenance.Range('A67').Value2='Неуспіх дорівнював нулю в усій вибірці. Його стовпці та нульовий доданок вилучено без зміни прогнозів.'
     for ($r=2;$r -le 60;$r++) {

@@ -1,4 +1,3 @@
-"use strict";
 (() => {
   var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
     get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
@@ -7,7 +6,7 @@
     throw Error('Dynamic require of "' + x + '" is not supported');
   });
 
-  // src/hosted-api.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-api.ts
   var FetchHostedTransport = class {
     constructor(apiBaseUrl) {
       this.apiBaseUrl = apiBaseUrl;
@@ -21,7 +20,11 @@
     registerStream(credential, executionId, producerStreamId, producerType = "Browser", producerVersion = "participant-web-hosted-v1/1.0.0") {
       return this.sessionRequest(credential, `/interfaces/${executionId}/telemetry-streams`, {
         method: "POST",
-        body: JSON.stringify({ producerStreamId, producerType, producerVersion })
+        body: JSON.stringify({
+          producerStreamId,
+          producerType,
+          producerVersion
+        })
       });
     }
     rotateStream(credential, producerStreamId) {
@@ -40,7 +43,10 @@
       await this.sessionRequest(credential, `/interfaces/${executionId}/telemetry-stop`, { method: "POST" });
     }
     async registerEpoch(connection, epoch) {
-      await this.producerRequest(connection, "/epochs", { items: void 0, body: epoch });
+      await this.producerRequest(connection, "/epochs", {
+        items: void 0,
+        body: epoch
+      });
     }
     sendBrowserBatch(connection, items) {
       return this.producerRequest(connection, "/browser-batches", { items });
@@ -74,13 +80,19 @@
     sessionRequest(credential, suffix, init) {
       return this.request(`${this.apiBaseUrl}/api/public/sessions/${credential.sessionId}${suffix}`, {
         ...init,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential.token}` }
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${credential.token}`
+        }
       });
     }
     producerRequest(connection, suffix, content) {
       return this.request(`${this.apiBaseUrl}/api/telemetry/streams/${connection.producerStreamId}${suffix}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${connection.rawToken}` },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${connection.rawToken}`
+        },
         body: JSON.stringify(content.body ?? { items: content.items })
       });
     }
@@ -100,11 +112,11 @@
     }
   };
 
-  // ../../../browser-tracking-core/src/dom-feature-model.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\dom-feature-model.ts
   var DOM_FEATURE_SCHEMA_VERSION = 1;
   var DOM_FEATURE_EXTRACTOR_VERSION = "rendered-dom-features/1.0.0-spike";
 
-  // ../../../browser-tracking-core/src/telemetry-model.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\telemetry-model.ts
   function createClientTimestamp() {
     const monotonicOffsetMs = performance.now();
     return {
@@ -129,7 +141,10 @@
     };
   }
   function pagePayload(page) {
-    return { origin: page.origin, pageKey: page.pageKey };
+    return {
+      origin: page.origin,
+      pageKey: page.pageKey
+    };
   }
   function finite(value) {
     return Number.isFinite(value) ? value : 0;
@@ -141,7 +156,7 @@
     return value === null ? null : boundedString(value, maxLength);
   }
 
-  // ../../../browser-tracking-core/src/dom-features.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\dom-features.ts
   var excludedVisualTags = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"]);
   var interactiveRoles = /* @__PURE__ */ new Set([
     "button",
@@ -195,7 +210,9 @@
   };
   function extractDomFeatureSnapshot(documentInstanceId, page, trigger, featureRoot) {
     const root = featureRoot ?? document.body;
-    if (!root || !root.isConnected) return null;
+    if (!root || !root.isConnected) {
+      return null;
+    }
     const startedAt = performance.now();
     const elements = [];
     const depths = /* @__PURE__ */ new Map();
@@ -203,7 +220,12 @@
     let maxDomDepth = 0;
     let depthSum = 0;
     const stack = [
-      { element: root, depth: 0, ancestorVisible: true, ancestorInert: false }
+      {
+        element: root,
+        depth: 0,
+        ancestorVisible: true,
+        ancestorInert: false
+      }
     ];
     while (stack.length > 0) {
       const { element, depth, ancestorVisible, ancestorInert } = stack.pop();
@@ -222,7 +244,11 @@
         styleVisible = style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse" && Number.parseFloat(style.opacity || "1") !== 0;
         visible = styleVisible && hasVisibleGeometry(element, style.position === "fixed");
       }
-      states.set(element, { visible, inert, display });
+      states.set(element, {
+        visible,
+        inert,
+        display
+      });
       const childrenMayBeVisible = ancestorVisible && !excludedVisualTags.has(element.tagName) && styleVisible;
       const children = Array.from(element.children);
       for (let index = children.length - 1; index >= 0; index--) {
@@ -247,7 +273,9 @@
       maxDomDepth,
       meanDomDepth: elements.length === 0 ? 0 : depthSum / elements.length,
       buttonsCount: countTag(visibleElements, "BUTTON"),
-      linksCount: visibleElements.filter((element) => (element.tagName === "A" || element.tagName === "AREA") && element.hasAttribute("href")).length,
+      linksCount: visibleElements.filter(
+        (element) => (element.tagName === "A" || element.tagName === "AREA") && element.hasAttribute("href")
+      ).length,
       inputsCount: visibleElements.filter((element) => element.tagName === "INPUT" && inputType(element) !== "hidden").length,
       selectsCount: countTag(visibleElements, "SELECT"),
       textareasCount: countTag(visibleElements, "TEXTAREA"),
@@ -257,9 +285,15 @@
       headingsCount: visibleElements.filter((element) => /^H[1-6]$/.test(element.tagName)).length,
       listsCount: visibleElements.filter((element) => ["UL", "OL", "DL"].includes(element.tagName)).length,
       tablesCount: countTag(visibleElements, "TABLE"),
-      dialogsCount: visibleElements.filter((element) => element.tagName === "DIALOG" || ["dialog", "alertdialog"].includes(normalizedRole(element))).length,
-      navigationLandmarksCount: visibleElements.filter((element) => element.tagName === "NAV" || normalizedRole(element) === "navigation").length,
-      semanticLandmarksCount: visibleElements.filter((element) => nativeLandmarkTags.has(element.tagName) || landmarkRoles.has(normalizedRole(element))).length,
+      dialogsCount: visibleElements.filter(
+        (element) => element.tagName === "DIALOG" || ["dialog", "alertdialog"].includes(normalizedRole(element))
+      ).length,
+      navigationLandmarksCount: visibleElements.filter(
+        (element) => element.tagName === "NAV" || normalizedRole(element) === "navigation"
+      ).length,
+      semanticLandmarksCount: visibleElements.filter(
+        (element) => nativeLandmarkTags.has(element.tagName) || landmarkRoles.has(normalizedRole(element))
+      ).length,
       visibleTextBlocksCount: countVisibleTextBlocks(root, states),
       viewportWidth,
       viewportHeight,
@@ -293,21 +327,37 @@
   }
   function hasVisibleGeometry(element, fixed) {
     for (const rect of Array.from(element.getClientRects())) {
-      if (!hasFiniteNonZeroRect(rect)) continue;
-      if (!fixed || fixedRectIntersectsViewport(rect, window.innerWidth, window.innerHeight)) return true;
+      if (!hasFiniteNonZeroRect(rect)) {
+        continue;
+      }
+      if (!fixed || fixedRectIntersectsViewport(rect, window.innerWidth, window.innerHeight)) {
+        return true;
+      }
     }
     return false;
   }
   function isInteractive(element, state) {
-    if (!state.visible || state.inert || element.matches(":disabled") || normalizedAttribute(element, "aria-disabled") === "true") return false;
+    if (!state.visible || state.inert || element.matches(":disabled") || normalizedAttribute(element, "aria-disabled") === "true") {
+      return false;
+    }
     const tag = element.tagName;
-    if (tag === "BUTTON" || tag === "SELECT" || tag === "TEXTAREA" || tag === "SUMMARY") return true;
-    if ((tag === "A" || tag === "AREA") && element.hasAttribute("href")) return true;
-    if (tag === "INPUT" && inputType(element) !== "hidden") return true;
-    if (interactiveRoles.has(normalizedRole(element))) return true;
+    if (tag === "BUTTON" || tag === "SELECT" || tag === "TEXTAREA" || tag === "SUMMARY") {
+      return true;
+    }
+    if ((tag === "A" || tag === "AREA") && element.hasAttribute("href")) {
+      return true;
+    }
+    if (tag === "INPUT" && inputType(element) !== "hidden") {
+      return true;
+    }
+    if (interactiveRoles.has(normalizedRole(element))) {
+      return true;
+    }
     if (element.hasAttribute("tabindex")) {
       const tabIndex = Number.parseInt(element.getAttribute("tabindex") ?? "", 10);
-      if (Number.isFinite(tabIndex) && tabIndex >= 0) return true;
+      if (Number.isFinite(tabIndex) && tabIndex >= 0) {
+        return true;
+      }
     }
     return element.hasAttribute("contenteditable") && element.isContentEditable && !element.parentElement?.isContentEditable;
   }
@@ -316,12 +366,16 @@
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode()) !== null) {
-      if (!(node instanceof Text) || !/\S/u.test(node.data)) continue;
+      if (!(node instanceof Text) || !/\S/u.test(node.data)) {
+        continue;
+      }
       let container = node.parentElement;
       while (container && container !== root && !blockDisplays.has(states.get(container)?.display ?? "")) {
         container = container.parentElement;
       }
-      if (!container || states.get(container)?.visible !== true || !textNodeHasVisibleGeometry(node)) continue;
+      if (!container || states.get(container)?.visible !== true || !textNodeHasVisibleGeometry(node)) {
+        continue;
+      }
       containers.add(container);
     }
     return containers.size;
@@ -376,7 +430,7 @@
     return Number.isFinite(value) ? Math.max(0, value) : 0;
   }
 
-  // ../../../browser-tracking-core/src/identity.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\identity.ts
   var DocumentIdentity = class {
     documentInstanceId;
     constructor(createId = () => crypto.randomUUID()) {
@@ -388,7 +442,9 @@
     nextElementNumber = 1;
     get(element) {
       const existing = this.identifiers.get(element);
-      if (existing) return existing;
+      if (existing) {
+        return existing;
+      }
       const created = `element-${this.nextElementNumber++}`;
       this.identifiers.set(element, created);
       return created;
@@ -407,7 +463,7 @@
     return depth;
   }
 
-  // ../../../browser-tracking-core/src/privacy.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\privacy.ts
   function normalizePathname(pathname) {
     const normalized = pathname.normalize("NFC").replace(/\/{2,}/g, "/");
     return normalized.length > 1 ? normalized.replace(/\/+$/, "") : normalized;
@@ -415,10 +471,7 @@
   async function createPrivacySafePageContext(url) {
     const parsed = new URL(url);
     const normalizedPathname = normalizePathname(parsed.pathname || "/");
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(normalizedPathname)
-    );
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalizedPathname));
     const truncated = new Uint8Array(digest).slice(0, 16);
     return {
       origin: parsed.origin,
@@ -433,7 +486,7 @@
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
-  // ../../../browser-tracking-core/src/sampling.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\sampling.ts
   var POINTER_SAMPLE_INTERVAL_MS = 33;
   var NAVIGATION_CHECK_INTERVAL_MS = 500;
   var IntervalSampler = class {
@@ -453,7 +506,7 @@
     }
   };
 
-  // ../../../browser-tracking-core/src/snapshot-scheduler.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\snapshot-scheduler.ts
   var SNAPSHOT_DEBOUNCE_MS = 750;
   var SNAPSHOT_MAXIMUM_WAIT_MS = 3e3;
   var triggerPriority = {
@@ -479,33 +532,45 @@
     schedule(trigger, forced) {
       this.pendingTrigger = selectHigherPriorityTrigger(this.pendingTrigger, trigger);
       this.pendingForced ||= forced;
-      if (this.debounceTimer !== void 0) window.clearTimeout(this.debounceTimer);
+      if (this.debounceTimer !== void 0) {
+        window.clearTimeout(this.debounceTimer);
+      }
       this.debounceTimer = window.setTimeout(() => void this.flush(), this.debounceMilliseconds);
       this.maximumWaitTimer ??= window.setTimeout(() => void this.flush(), this.maximumWaitMilliseconds);
     }
     clear() {
-      if (this.debounceTimer !== void 0) window.clearTimeout(this.debounceTimer);
-      if (this.maximumWaitTimer !== void 0) window.clearTimeout(this.maximumWaitTimer);
+      if (this.debounceTimer !== void 0) {
+        window.clearTimeout(this.debounceTimer);
+      }
+      if (this.maximumWaitTimer !== void 0) {
+        window.clearTimeout(this.maximumWaitTimer);
+      }
       this.debounceTimer = void 0;
       this.maximumWaitTimer = void 0;
       this.pendingTrigger = void 0;
       this.pendingForced = false;
     }
     async flush() {
-      if (!this.pendingTrigger) return;
+      if (!this.pendingTrigger) {
+        return;
+      }
       const trigger = this.pendingTrigger;
       const forced = this.pendingForced;
       this.pendingTrigger = void 0;
       this.pendingForced = false;
-      if (this.debounceTimer !== void 0) window.clearTimeout(this.debounceTimer);
-      if (this.maximumWaitTimer !== void 0) window.clearTimeout(this.maximumWaitTimer);
+      if (this.debounceTimer !== void 0) {
+        window.clearTimeout(this.debounceTimer);
+      }
+      if (this.maximumWaitTimer !== void 0) {
+        window.clearTimeout(this.maximumWaitTimer);
+      }
       this.debounceTimer = void 0;
       this.maximumWaitTimer = void 0;
       await this.capture(trigger, forced);
     }
   };
 
-  // ../../../browser-tracking-core/src/browser-tracker.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\browser-tracker.ts
   var observedAttributes = [
     "class",
     "style",
@@ -559,7 +624,9 @@
       return new _BrowserTracker(callbacks, currentPage, options);
     }
     start(initialSnapshotTrigger = "document-ready") {
-      if (this.active) return;
+      if (this.active) {
+        return;
+      }
       this.initialSnapshotTrigger = initialSnapshotTrigger === "execution-start" ? "execution-start" : "document-ready";
       this.active = true;
       this.installObservers();
@@ -572,7 +639,9 @@
       });
     }
     stop() {
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.active = false;
       document.removeEventListener("DOMContentLoaded", this.onDocumentReady);
       this.interactionRoot.removeEventListener("input", this.onInputActivity, { capture: true });
@@ -588,7 +657,9 @@
       window.removeEventListener("blur", this.onFocusLost);
       window.removeEventListener("focus", this.onFocusRestored);
       document.removeEventListener("visibilitychange", this.onVisibilityChanged);
-      if (this.navigationTimer !== void 0) window.clearInterval(this.navigationTimer);
+      if (this.navigationTimer !== void 0) {
+        window.clearInterval(this.navigationTimer);
+      }
       this.navigationTimer = void 0;
       this.mutationObserver?.disconnect();
       this.mutationObserver = void 0;
@@ -626,7 +697,9 @@
     }
     startMutationObservation() {
       const observationRoot = this.featureRoot ?? document.documentElement;
-      if (!this.active || !this.mutationObserver || !observationRoot) return;
+      if (!this.active || !this.mutationObserver || !observationRoot) {
+        return;
+      }
       this.mutationObserver.observe(observationRoot, {
         subtree: true,
         childList: true,
@@ -636,7 +709,9 @@
       });
     }
     onDocumentReady = () => {
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.startMutationObservation();
       this.publish("document-ready", {
         ...pagePayload(this.currentPage),
@@ -646,18 +721,29 @@
       this.scheduleSnapshot(this.initialSnapshotTrigger, true);
     };
     onInputActivity = (event) => {
-      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
-      if (this.activitySampler.shouldSample(performance.now()))
-        this.publish("input-activity", { ...pagePayload(this.currentPage), kind: "input" });
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) {
+        return;
+      }
+      if (this.activitySampler.shouldSample(performance.now())) {
+        this.publish("input-activity", {
+          ...pagePayload(this.currentPage),
+          kind: "input"
+        });
+      }
     };
     onPointerLeave = (event) => {
-      if (event.target === this.interactionRoot || event.target === document.documentElement)
+      if (event.target === this.interactionRoot || event.target === document.documentElement) {
         this.publish("pointer-leave", pagePayload(this.currentPage));
+      }
     };
     onClick = (event) => {
-      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) {
+        return;
+      }
       const target = event.composedPath().find((item) => item instanceof Element);
-      if (!target) return;
+      if (!target) {
+        return;
+      }
       const rect = target.getBoundingClientRect();
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -680,7 +766,12 @@
           role: target.getAttribute("role"),
           type: getElementType(target),
           domDepth: getDomDepth(target),
-          rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+          rect: {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
+          }
         })
       });
     };
@@ -702,8 +793,12 @@
       this.previousScrollY = scrollY;
     };
     onPointerMove = (event) => {
-      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) return;
-      if (!this.pointerSampler.shouldSample(performance.now())) return;
+      if (event.composedPath().some((item) => item instanceof Element && item.hasAttribute("data-cognitive-load-overlay"))) {
+        return;
+      }
+      if (!this.pointerSampler.shouldSample(performance.now())) {
+        return;
+      }
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
       this.publish("pointer", {
@@ -733,11 +828,15 @@
       void this.checkNavigation();
     };
     async checkNavigation() {
-      if (!this.active || this.lastObservedHref === window.location.href) return;
+      if (!this.active || this.lastObservedHref === window.location.href) {
+        return;
+      }
       this.lastObservedHref = window.location.href;
       const previousPageKey = this.currentPage.pageKey;
       this.currentPage = await createPrivacySafePageContext(this.lastObservedHref);
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.publish("page-navigation", {
         ...pagePayload(this.currentPage),
         viewportWidth: window.innerWidth,
@@ -746,15 +845,23 @@
       this.scheduleSnapshot("spa-navigation", this.currentPage.pageKey !== previousPageKey);
     }
     onPageHide = () => {
-      if (!this.active) return;
+      if (!this.active) {
+        return;
+      }
       this.publish("document-stop", pagePayload(this.currentPage));
       this.stop();
     };
     onFocusLost = () => {
-      this.publish("focus-lost", { ...pagePayload(this.currentPage), focusState: "out-of-app" });
+      this.publish("focus-lost", {
+        ...pagePayload(this.currentPage),
+        focusState: "out-of-app"
+      });
     };
     onFocusRestored = () => {
-      this.publish("focus-restored", { ...pagePayload(this.currentPage), focusState: "in-app" });
+      this.publish("focus-restored", {
+        ...pagePayload(this.currentPage),
+        focusState: "in-app"
+      });
     };
     onVisibilityChanged = () => {
       this.publish("visibility-changed", {
@@ -763,16 +870,15 @@
       });
     };
     scheduleSnapshot(trigger, forced) {
-      if (this.active) this.snapshotScheduler.schedule(trigger, forced);
+      if (this.active) {
+        this.snapshotScheduler.schedule(trigger, forced);
+      }
     }
     async captureSnapshot(trigger, forced) {
-      if (!this.active) return;
-      const snapshot = extractDomFeatureSnapshot(
-        this.documentInstanceId,
-        this.currentPage,
-        trigger,
-        this.featureRoot
-      );
+      if (!this.active) {
+        return;
+      }
+      const snapshot = extractDomFeatureSnapshot(this.documentInstanceId, this.currentPage, trigger, this.featureRoot);
       if (!snapshot) {
         this.scheduleSnapshot(trigger, forced);
         return;
@@ -783,12 +889,16 @@
         coverage: snapshot.coverage,
         features: snapshot.features
       });
-      if (!forced && fingerprint === this.previousSnapshotFingerprint) return;
+      if (!forced && fingerprint === this.previousSnapshotFingerprint) {
+        return;
+      }
       this.previousSnapshotFingerprint = fingerprint;
       this.invokeCallback(this.callbacks.onDomFeatureSnapshot(snapshot));
     }
     publish(eventType, payload) {
-      if (!this.active && eventType !== "document-stop") return;
+      if (!this.active && eventType !== "document-stop") {
+        return;
+      }
       this.invokeCallback(this.callbacks.onBrowserEvent({
         documentInstanceId: this.documentInstanceId,
         eventType,
@@ -797,11 +907,13 @@
       }));
     }
     invokeCallback(result) {
-      if (result instanceof Promise) void result.catch(() => void 0);
+      if (result instanceof Promise) {
+        void result.catch(() => void 0);
+      }
     }
   };
 
-  // ../../../browser-tracking-core/src/fingerprint.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-tracking-core\src\fingerprint.ts
   async function createDomFeatureFingerprint(snapshot) {
     const canonical = canonicalJson({
       pageKey: snapshot.pageKey,
@@ -813,15 +925,19 @@
     return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
   }
   function canonicalJson(value) {
-    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+    if (Array.isArray(value)) {
+      return `[${value.map(canonicalJson).join(",")}]`;
+    }
     if (value !== null && typeof value === "object") {
       const record = value;
-      return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+      return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(
+        ","
+      )}}`;
     }
     return JSON.stringify(value);
   }
 
-  // src/hosted-model.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-model.ts
   var SESSION_CREDENTIAL_KEY = "cognitive-load.session-credential";
   var MAX_QUEUE_EVENTS = 2e3;
   var MAX_QUEUE_BYTES = 2 * 1024 * 1024;
@@ -829,12 +945,12 @@
   var MAX_QUEUE_SNAPSHOTS = 500;
   var MAX_SNAPSHOT_QUEUE_BYTES = 4 * 1024 * 1024;
 
-  // src/hosted-outbox.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-outbox.ts
   function retryDelay(failures, random = Math.random()) {
     return Math.min(3e4, 1e3 * 2 ** Math.min(failures, 5)) * (0.75 + random * 0.5);
   }
 
-  // src/hosted-adapter.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-adapter.ts
   var SerializedExecutor = class {
     tail = Promise.resolve();
     run(operation) {
@@ -868,10 +984,12 @@
     }
     async start() {
       this.state = await this.outbox.initialize(this.credential.sessionId, this.execution.executionId);
-      if (this.state.sealed)
+      if (this.state.sealed) {
         throw new Error("This Hosted telemetry stream is already sealed.");
-      if (this.state.stopping)
+      }
+      if (this.state.stopping) {
         throw new Error("This Hosted run was interrupted while stopping and cannot resume automatically.");
+      }
       this.notify("preparing");
       const streams = await this.transport.listStreams(this.credential);
       const open = streams.find((stream) => stream.sessionInterfaceExecutionId === this.execution.executionId && stream.producerType === "Browser" && !["Sealed", "Revoked"].includes(stream.status));
@@ -889,10 +1007,11 @@
           this.state.producerStreamId
         );
       }
-      if (this.execution.status === 1)
+      if (this.execution.status === 1) {
         await this.transport.startExecution(this.credential, this.execution.executionId);
-      else if (this.execution.status !== 2)
+      } else if (this.execution.status !== 2) {
         throw new Error("Interface execution is not available for Hosted capture.");
+      }
       const tracker = await this.trackerFactory({
         onBrowserEvent: (captured) => this.capture(captured),
         onDomFeatureSnapshot: (snapshot) => this.captureSnapshot(snapshot)
@@ -904,12 +1023,24 @@
     }
     capture(captured) {
       return this.executor.run(async () => {
-        if (!this.state || this.state.stopping || this.state.sealed) return;
+        if (!this.state || this.state.stopping || this.state.sealed) {
+          return;
+        }
         this.lastDocumentInstanceId = captured.documentInstanceId;
-        if (typeof captured.payload.origin === "string" && typeof captured.payload.pageKey === "string")
-          this.lastPageContext = { origin: captured.payload.origin, pageKey: captured.payload.pageKey };
+        if (typeof captured.payload.origin === "string" && typeof captured.payload.pageKey === "string") {
+          this.lastPageContext = {
+            origin: captured.payload.origin,
+            pageKey: captured.payload.pageKey
+          };
+        }
         const logicalStateId = typeof this.interactionRoot.getAttribute === "function" ? this.interactionRoot.getAttribute("data-logical-state-id") : null;
-        const scoped = logicalStateId ? { ...captured, payload: { ...captured.payload, logicalStateId } } : captured;
+        const scoped = logicalStateId ? {
+          ...captured,
+          payload: {
+            ...captured.payload,
+            logicalStateId
+          }
+        } : captured;
         this.state = await this.outbox.enqueue(scoped);
         this.callbacks.onBrowserEvent?.(scoped, this.state.nextSequenceNumber - 1);
         this.notify("capturing");
@@ -917,7 +1048,9 @@
       });
     }
     captureSemantic(eventType, payload = {}) {
-      if (!this.lastDocumentInstanceId || !this.lastPageContext) return Promise.resolve();
+      if (!this.lastDocumentInstanceId || !this.lastPageContext) {
+        return Promise.resolve();
+      }
       return this.capture({
         eventType,
         documentInstanceId: this.lastDocumentInstanceId,
@@ -926,38 +1059,36 @@
           timeOriginMs: performance.timeOrigin,
           monotonicOffsetMs: performance.now()
         },
-        payload: { ...this.lastPageContext, ...payload }
+        payload: {
+          ...this.lastPageContext,
+          ...payload
+        }
       });
     }
     captureSnapshot(captured) {
       return this.executor.run(async () => {
-        if (!this.state || this.state.stopping || this.state.sealed) return;
+        if (!this.state || this.state.stopping || this.state.sealed) {
+          return;
+        }
         const fingerprint = await createDomFeatureFingerprint(captured);
         this.state = await this.outbox.enqueueSnapshot(captured, fingerprint);
-        this.callbacks.onDomFeatureSnapshot(
-          captured,
-          this.state.nextSnapshotSequenceNumber - 1
-        );
+        this.callbacks.onDomFeatureSnapshot(captured, this.state.nextSnapshotSequenceNumber - 1);
         this.notify("capturing");
         void this.pump();
       });
     }
     async replayLastBatch() {
-      if (!this.connection || !this.state || this.state.lastBatch.length === 0)
+      if (!this.connection || !this.state || this.state.lastBatch.length === 0) {
         throw new Error("No committed batch is available for replay.");
-      const acknowledgement = await this.transport.sendBrowserBatch(
-        this.connection,
-        this.state.lastBatch
-      );
+      }
+      const acknowledgement = await this.transport.sendBrowserBatch(this.connection, this.state.lastBatch);
       return acknowledgement.duplicateCount;
     }
     async replayLastSnapshotBatch() {
-      if (!this.connection || !this.state || this.state.lastSnapshotBatch.length === 0)
+      if (!this.connection || !this.state || this.state.lastSnapshotBatch.length === 0) {
         throw new Error("No committed DOM snapshot batch is available for replay.");
-      const acknowledgement = await this.transport.sendDomFeatureBatch(
-        this.connection,
-        this.state.lastSnapshotBatch
-      );
+      }
+      const acknowledgement = await this.transport.sendDomFeatureBatch(this.connection, this.state.lastSnapshotBatch);
       return acknowledgement.duplicateCount;
     }
     async stopFlushSealAndComplete() {
@@ -965,8 +1096,9 @@
       await this.completeExecution();
     }
     async stopFlushSeal() {
-      if (!this.connection || !this.tracker || !this.state)
+      if (!this.connection || !this.tracker || !this.state) {
         throw new Error("Hosted capture has not started.");
+      }
       await this.transport.requestStop(this.credential, this.execution.executionId);
       this.tracker.stop();
       this.tracker = void 0;
@@ -998,41 +1130,49 @@
           consecutiveFailures = 0;
         } catch {
           consecutiveFailures++;
-          if (consecutiveFailures >= 5)
+          if (consecutiveFailures >= 5) {
             throw new Error("Hosted telemetry flush failed after five attempts.");
+          }
           const wait2 = Math.max(0, this.state.retryAt - Date.now());
           await new Promise((resolve) => globalThis.setTimeout(resolve, Math.min(wait2, 1e3)));
         }
       }
     }
     pump(force = false) {
-      if (this.pumpPromise) return this.pumpPromise;
+      if (this.pumpPromise) {
+        return this.pumpPromise;
+      }
       this.pumpPromise = this.pumpCore(force).finally(() => {
         this.pumpPromise = void 0;
       });
       return this.pumpPromise;
     }
     async pumpCore(force) {
-      if (!this.connection || !this.state || this.state.sealed || this.state.queuedCount === 0 && this.state.queuedSnapshotCount === 0) return;
-      if (!force && Date.now() < this.state.retryAt) return;
+      if (!this.connection || !this.state || this.state.sealed || this.state.queuedCount === 0 && this.state.queuedSnapshotCount === 0) {
+        return;
+      }
+      if (!force && Date.now() < this.state.retryAt) {
+        return;
+      }
       const batch = await this.outbox.getBatch(BATCH_SIZE);
       const snapshotBatch = await this.outbox.getSnapshotBatch(BATCH_SIZE);
-      if (batch.length === 0 && snapshotBatch.length === 0) return;
+      if (batch.length === 0 && snapshotBatch.length === 0) {
+        return;
+      }
       try {
         for (const epochId of /* @__PURE__ */ new Set([
           ...batch.map((item) => item.clockEpochId),
           ...snapshotBatch.map((item) => item.clockEpochId)
         ])) {
           const epoch = await this.outbox.getEpoch(epochId);
-          if (epoch) await this.transport.registerEpoch(this.connection, epoch);
+          if (epoch) {
+            await this.transport.registerEpoch(this.connection, epoch);
+          }
         }
         if (batch.length > 0) {
           const acknowledgement = await this.transport.sendBrowserBatch(this.connection, batch);
           this.callbacks.onBatch?.("browser", acknowledgement.acceptedCount, acknowledgement.duplicateCount);
-          this.state = await this.outbox.acknowledge(
-            batch,
-            acknowledgement.highestAcceptedSequence
-          );
+          this.state = await this.outbox.acknowledge(batch, acknowledgement.highestAcceptedSequence);
         }
         if (snapshotBatch.length > 0) {
           const acknowledgement = await this.transport.sendDomFeatureBatch(this.connection, snapshotBatch);
@@ -1043,14 +1183,20 @@
           );
         }
         this.notify(this.state.stopping ? "stopping" : "capturing");
-        if (this.state.queuedCount > 0 || this.state.queuedSnapshotCount > 0) void this.pump();
+        if (this.state.queuedCount > 0 || this.state.queuedSnapshotCount > 0) {
+          void this.pump();
+        }
       } catch (error) {
         const failures = this.state.failures + 1;
         const delay = retryDelay(failures);
         this.state = await this.outbox.recordFailure(failures, Date.now() + delay);
         this.notify("error", error instanceof Error ? error.message : "Telemetry transport failed.");
-        if (force) throw error;
-        if (this.retryTimer !== void 0) globalThis.clearTimeout(this.retryTimer);
+        if (force) {
+          throw error;
+        }
+        if (this.retryTimer !== void 0) {
+          globalThis.clearTimeout(this.retryTimer);
+        }
         this.retryTimer = globalThis.setTimeout(() => void this.pump(), delay);
       }
     }
@@ -1070,17 +1216,24 @@
       });
     }
     clearTimers() {
-      if (this.pumpTimer !== void 0) globalThis.clearInterval(this.pumpTimer);
-      if (this.retryTimer !== void 0) globalThis.clearTimeout(this.retryTimer);
+      if (this.pumpTimer !== void 0) {
+        globalThis.clearInterval(this.pumpTimer);
+      }
+      if (this.retryTimer !== void 0) {
+        globalThis.clearTimeout(this.retryTimer);
+      }
       this.pumpTimer = void 0;
       this.retryTimer = void 0;
     }
   };
   async function createBrowserTracker(callbacks, interactionRoot, featureRoot) {
-    return BrowserTracker.create(callbacks, { interactionRoot, featureRoot });
+    return BrowserTracker.create(callbacks, {
+      interactionRoot,
+      featureRoot
+    });
   }
 
-  // src/hosted-indexeddb.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-indexeddb.ts
   var DATABASE_NAME = "cognitive-load-hosted-telemetry";
   var DATABASE_VERSION = 2;
   var STREAMS = "streams";
@@ -1095,13 +1248,17 @@
     }
     databasePromise;
     async initialize(sessionId, executionId) {
-      if (executionId !== this.executionId) throw new Error("Hosted outbox execution mismatch.");
+      if (executionId !== this.executionId) {
+        throw new Error("Hosted outbox execution mismatch.");
+      }
       const database = await this.database();
       return transactionResult(database, [STREAMS], "readwrite", async (transaction) => {
         const store = transaction.objectStore(STREAMS);
         const existing = await request(store.get(executionId));
         if (existing) {
-          if (existing.sessionId !== sessionId) throw new Error("Hosted outbox Session mismatch.");
+          if (existing.sessionId !== sessionId) {
+            throw new Error("Hosted outbox Session mismatch.");
+          }
           const normalized = normalizeMetadata(existing);
           store.put(normalized);
           return normalized;
@@ -1113,9 +1270,13 @@
     }
     async adoptStream(producerStreamId) {
       return this.updateMetadata((metadata) => {
-        if (metadata.producerStreamId !== producerStreamId && metadata.queuedCount > 0)
+        if (metadata.producerStreamId !== producerStreamId && metadata.queuedCount > 0) {
           throw new Error("A different open Browser stream exists for this execution.");
-        return { ...metadata, producerStreamId };
+        }
+        return {
+          ...metadata,
+          producerStreamId
+        };
       });
     }
     async reconcile(serverHighest, serverSnapshotHighest) {
@@ -1181,7 +1342,9 @@
       const database = await this.database();
       return transactionResult(database, [STREAMS, SNAPSHOTS, EPOCHS], "readwrite", async (transaction) => {
         const metadata = normalizeMetadata(await requiredMetadata(transaction, this.executionId));
-        if (metadata.stopping || metadata.sealed) return metadata;
+        if (metadata.stopping || metadata.sealed) {
+          return metadata;
+        }
         const item = {
           id: crypto.randomUUID(),
           sequenceNumber: metadata.nextSnapshotSequenceNumber,
@@ -1277,7 +1440,9 @@
       const database = await this.database();
       return transactionResult(database, [STREAMS, EVENTS, EPOCHS, SNAPSHOTS], "readwrite", async (transaction) => {
         const metadata = normalizeMetadata(await requiredMetadata(transaction, this.executionId));
-        if (metadata.stopping || metadata.sealed) return metadata;
+        if (metadata.stopping || metadata.sealed) {
+          return metadata;
+        }
         const item = {
           id: crypto.randomUUID(),
           sequenceNumber: metadata.nextSequenceNumber,
@@ -1293,7 +1458,11 @@
         const storageBytes = encoder.encode(JSON.stringify(item)).byteLength;
         const nextSequenceNumber = metadata.nextSequenceNumber + 1;
         if (metadata.queuedCount >= MAX_QUEUE_EVENTS || metadata.queuedBytes + storageBytes > MAX_QUEUE_BYTES) {
-          const dropped = { ...metadata, nextSequenceNumber, dropped: metadata.dropped + 1 };
+          const dropped = {
+            ...metadata,
+            nextSequenceNumber,
+            dropped: metadata.dropped + 1
+          };
           transaction.objectStore(STREAMS).put(dropped);
           return dropped;
         }
@@ -1335,10 +1504,10 @@
     async getEpoch(epochId) {
       const database = await this.database();
       const transaction = database.transaction(EPOCHS, "readonly");
-      const stored = await request(
-        transaction.objectStore(EPOCHS).get(epochId)
-      );
-      if (!stored || stored.executionId !== this.executionId) return void 0;
+      const stored = await request(transaction.objectStore(EPOCHS).get(epochId));
+      if (!stored || stored.executionId !== this.executionId) {
+        return void 0;
+      }
       const { executionId: _, ...epoch } = stored;
       return epoch;
     }
@@ -1371,7 +1540,10 @@
       });
     }
     setStopping() {
-      return this.updateMetadata((metadata) => ({ ...metadata, stopping: true }));
+      return this.updateMetadata((metadata) => ({
+        ...metadata,
+        stopping: true
+      }));
     }
     async setSealed() {
       const database = await this.database();
@@ -1380,15 +1552,18 @@
         const events = await request(
           transaction.objectStore(EVENTS).index("by-execution").getAll(this.executionId)
         );
-        for (const item of events) transaction.objectStore(EVENTS).delete(item.id);
+        for (const item of events)
+          transaction.objectStore(EVENTS).delete(item.id);
         const epochs = await request(
           transaction.objectStore(EPOCHS).index("by-execution").getAll(this.executionId)
         );
-        for (const epoch of epochs) transaction.objectStore(EPOCHS).delete(epoch.id);
+        for (const epoch of epochs)
+          transaction.objectStore(EPOCHS).delete(epoch.id);
         const snapshots = await request(
           transaction.objectStore(SNAPSHOTS).index("by-execution").getAll(this.executionId)
         );
-        for (const snapshot of snapshots) transaction.objectStore(SNAPSHOTS).delete(snapshot.id);
+        for (const snapshot of snapshots)
+          transaction.objectStore(SNAPSHOTS).delete(snapshot.id);
         const updated = {
           ...normalizeMetadata(metadata),
           sealed: true,
@@ -1402,7 +1577,11 @@
       });
     }
     recordFailure(failures, retryAt) {
-      return this.updateMetadata((metadata) => ({ ...metadata, failures, retryAt }));
+      return this.updateMetadata((metadata) => ({
+        ...metadata,
+        failures,
+        retryAt
+      }));
     }
     async metadata() {
       const database = await this.database();
@@ -1486,7 +1665,9 @@
   async function requiredMetadata(transaction, executionId) {
     const store = transaction.objectStore(STREAMS);
     const metadata = await request(store.get(executionId));
-    if (!metadata) throw new Error("Hosted outbox has not been initialized.");
+    if (!metadata) {
+      throw new Error("Hosted outbox has not been initialized.");
+    }
     return metadata;
   }
   function request(operation) {
@@ -1513,40 +1694,40 @@
     }
   }
 
-  // src/hosted-lock.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-lock.ts
   async function acquireHostedRunnerLease(executionId, locks = navigator.locks) {
-    if (!locks) throw new Error("This browser does not support the Web Locks API required for safe Hosted capture.");
+    if (!locks) {
+      throw new Error("This browser does not support the Web Locks API required for safe Hosted capture.");
+    }
     let resolveAcquisition;
     const acquisition = new Promise((resolve) => {
       resolveAcquisition = resolve;
     });
-    void locks.request(
-      `cognitive-load-hosted:${executionId}`,
-      { ifAvailable: true },
-      async (lock) => {
-        if (!lock) {
-          resolveAcquisition(null);
-          return;
-        }
-        let release;
-        const held = new Promise((resolve) => {
-          release = resolve;
-        });
-        let released = false;
-        resolveAcquisition({
-          release: () => {
-            if (released) return;
-            released = true;
-            release();
-          }
-        });
-        await held;
+    void locks.request(`cognitive-load-hosted:${executionId}`, { ifAvailable: true }, async (lock) => {
+      if (!lock) {
+        resolveAcquisition(null);
+        return;
       }
-    );
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      let released = false;
+      resolveAcquisition({
+        release: () => {
+          if (released) {
+            return;
+          }
+          released = true;
+          release();
+        }
+      });
+      await held;
+    });
     return acquisition;
   }
 
-  // ../../../browser-gaze-core/src/model.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\model.ts
   var GAZE_MODEL = {
     id: "mobilegaze-mobileone-s0-gaze360-weights-release",
     sha256: "8b4fdc4e3da44733c9a82e7776b411e4a39f94e8e285aee0fc85a548a55f7d9f",
@@ -1561,7 +1742,7 @@
     inputSize: 640
   };
 
-  // ../../../browser-gaze-core/src/preprocessing.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\preprocessing.ts
   var MEAN = [0.485, 0.456, 0.406];
   var STD = [0.229, 0.224, 0.225];
   function expandedSquare(face, imageWidth, imageHeight) {
@@ -1572,7 +1753,12 @@
     const top = Math.max(0, centerY - Math.trunc(side / 2));
     const right = Math.min(imageWidth, centerX - Math.trunc(side / 2) + side);
     const bottom = Math.min(imageHeight, centerY - Math.trunc(side / 2) + side);
-    return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    return {
+      x: left,
+      y: top,
+      width: Math.max(0, right - left),
+      height: Math.max(0, bottom - top)
+    };
   }
   function rgbaToImageNetNchw(rgba, width, height) {
     const plane = width * height;
@@ -1586,7 +1772,9 @@
     return output;
   }
   function decodeAngle(logits) {
-    if (logits.length !== 90) throw new Error(`Expected 90 gaze logits, found ${logits.length}.`);
+    if (logits.length !== 90) {
+      throw new Error(`Expected 90 gaze logits, found ${logits.length}.`);
+    }
     const max = Math.max(...logits);
     let sum = 0;
     let weighted = 0;
@@ -1598,12 +1786,14 @@
     return (weighted / sum * 4 - 180) * Math.PI / 180;
   }
 
-  // ../../../browser-gaze-core/src/calibration.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\calibration.ts
   var AFFINE_ORDER = ["1", "yaw", "pitch"];
   var POLYNOMIAL_ORDER = ["1", "yaw", "pitch", "yaw*yaw", "yaw*pitch", "pitch*pitch"];
   function fitCalibration(observations, polynomial = false) {
     const order = polynomial ? POLYNOMIAL_ORDER : AFFINE_ORDER;
-    if (observations.length < order.length) throw new Error("Not enough calibration observations.");
+    if (observations.length < order.length) {
+      throw new Error("Not enough calibration observations.");
+    }
     const rows = observations.map((value) => features(value.yawRadians, value.pitchRadians, polynomial));
     return {
       modelType: polynomial ? "polynomial2-v1" : "affine-v1",
@@ -1624,7 +1814,11 @@
     };
   }
   function evaluatePoint(samples) {
-    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
+    const valid = samples.filter(
+      (value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(
+        value.yawRadians
+      ) && Number.isFinite(value.pitchRadians)
+    );
     const yaw = valid.map((value) => value.yawRadians);
     const pitch = valid.map((value) => value.pitchRadians);
     const yawStandardDeviation = standardDeviation(yaw);
@@ -1634,23 +1828,59 @@
     const meanConfidence = confidences.length ? confidences.reduce((a, b) => a + b, 0) / confidences.length : 0;
     const medianConfidence = median(confidences);
     const reasons = [];
-    if (valid.length < 12) reasons.push("insufficient-valid-samples");
-    if (validFraction < 0.7) reasons.push("tracking-loss");
-    if (meanConfidence < 0.65) reasons.push("low-confidence");
-    if (yawStandardDeviation > 0.35 || pitchStandardDeviation > 0.3) reasons.push("unstable-signal");
-    return { accepted: reasons.length === 0, validCount: valid.length, validFraction, meanConfidence, medianConfidence, yawStandardDeviation, pitchStandardDeviation, reasons };
+    if (valid.length < 12) {
+      reasons.push("insufficient-valid-samples");
+    }
+    if (validFraction < 0.7) {
+      reasons.push("tracking-loss");
+    }
+    if (meanConfidence < 0.65) {
+      reasons.push("low-confidence");
+    }
+    if (yawStandardDeviation > 0.35 || pitchStandardDeviation > 0.3) {
+      reasons.push("unstable-signal");
+    }
+    return {
+      accepted: reasons.length === 0,
+      validCount: valid.length,
+      validFraction,
+      meanConfidence,
+      medianConfidence,
+      yawStandardDeviation,
+      pitchStandardDeviation,
+      reasons
+    };
   }
   function aggregatePoint(targetX, targetY, samples) {
-    const valid = samples.filter((value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(value.yawRadians) && Number.isFinite(value.pitchRadians));
-    return { targetX, targetY, yawRadians: median(valid.map((value) => value.yawRadians)), pitchRadians: median(valid.map((value) => value.pitchRadians)) };
+    const valid = samples.filter(
+      (value) => value.valid && value.yawRadians !== null && value.pitchRadians !== null && Number.isFinite(
+        value.yawRadians
+      ) && Number.isFinite(value.pitchRadians)
+    );
+    return {
+      targetX,
+      targetY,
+      yawRadians: median(valid.map((value) => value.yawRadians)),
+      pitchRadians: median(valid.map((value) => value.pitchRadians))
+    };
   }
   function validationError(model, observations) {
     const errors = observations.map((value) => {
       const point = predict(model, value.yawRadians, value.pitchRadians);
       return Math.hypot(point.x - value.targetX, point.y - value.targetY);
     }).sort((a, b) => a - b);
-    if (!errors.length || errors.some((x) => !Number.isFinite(x))) return { mean: Infinity, median: Infinity, p95: Infinity };
-    return { mean: errors.reduce((a, b) => a + b, 0) / Math.max(1, errors.length), median: median(errors), p95: errors[Math.min(errors.length - 1, Math.floor(errors.length * 0.95))] ?? Infinity };
+    if (!errors.length || errors.some((x) => !Number.isFinite(x))) {
+      return {
+        mean: Infinity,
+        median: Infinity,
+        p95: Infinity
+      };
+    }
+    return {
+      mean: errors.reduce((a, b) => a + b, 0) / Math.max(1, errors.length),
+      median: median(errors),
+      p95: errors[Math.min(errors.length - 1, Math.floor(errors.length * 0.95))] ?? Infinity
+    };
   }
   function features(yaw, pitch, polynomial) {
     return polynomial ? [1, yaw, pitch, yaw * yaw, yaw * pitch, pitch * pitch] : [1, yaw, pitch];
@@ -1663,35 +1893,51 @@
   }
   function median(values) {
     const sorted = [...values].sort((a, b) => a - b);
-    if (!sorted.length) return 0;
+    if (!sorted.length) {
+      return 0;
+    }
     const i = Math.floor(sorted.length / 2);
     return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
   }
   function standardDeviation(values) {
-    if (values.length < 2) return values.length ? 0 : Infinity;
+    if (values.length < 2) {
+      return values.length ? 0 : Infinity;
+    }
     const mean = values.reduce((a, b) => a + b, 0) / values.length;
     return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1));
   }
   function leastSquares(rows, target) {
     const n = rows[0].length, matrix = Array.from({ length: n }, () => Array(n).fill(0)), right = Array(n).fill(0);
-    for (let r = 0; r < rows.length; r++) for (let a = 0; a < n; a++) {
-      right[a] += rows[r][a] * target[r];
-      for (let b = 0; b < n; b++) matrix[a][b] += rows[r][a] * rows[r][b];
-    }
-    for (let i = 0; i < n; i++) matrix[i][i] += 1e-8;
+    for (let r = 0; r < rows.length; r++)
+      for (let a = 0; a < n; a++) {
+        right[a] += rows[r][a] * target[r];
+        for (let b = 0; b < n; b++)
+          matrix[a][b] += rows[r][a] * rows[r][b];
+      }
+    for (let i = 0; i < n; i++)
+      matrix[i][i] += 1e-8;
     for (let p = 0; p < n; p++) {
       let selected = p;
-      for (let r = p + 1; r < n; r++) if (Math.abs(matrix[r][p]) > Math.abs(matrix[selected][p])) selected = r;
+      for (let r = p + 1; r < n; r++)
+        if (Math.abs(matrix[r][p]) > Math.abs(matrix[selected][p])) {
+          selected = r;
+        }
       [matrix[p], matrix[selected]] = [matrix[selected], matrix[p]];
       [right[p], right[selected]] = [right[selected], right[p]];
       const d = matrix[p][p];
-      if (Math.abs(d) < 1e-12) throw new Error("Calibration observations are rank deficient.");
-      for (let c = p; c < n; c++) matrix[p][c] /= d;
+      if (Math.abs(d) < 1e-12) {
+        throw new Error("Calibration observations are rank deficient.");
+      }
+      for (let c = p; c < n; c++)
+        matrix[p][c] /= d;
       right[p] /= d;
       for (let r = 0; r < n; r++) {
-        if (r === p) continue;
+        if (r === p) {
+          continue;
+        }
         const f = matrix[r][p];
-        for (let c = p; c < n; c++) matrix[r][c] -= f * matrix[p][c];
+        for (let c = p; c < n; c++)
+          matrix[r][c] -= f * matrix[p][c];
         right[r] -= f * right[p];
       }
     }
@@ -1702,7 +1948,9 @@
   }
   function selectCalibration(observations) {
     const affine = fitCalibration(observations);
-    if (observations.length < 9) return affine;
+    if (observations.length < 9) {
+      return affine;
+    }
     const score = (polynomial) => {
       try {
         const errors = observations.map((point, index) => validationError(
@@ -1718,7 +1966,7 @@
     return curvedError < linearError * 0.8 && linearError - curvedError > 0.01 ? fitCalibration(observations, true) : affine;
   }
 
-  // ../../../browser-gaze-core/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\node_modules\onnxruntime-web\dist\ort.bundle.min.mjs
   var import_meta = {};
   var Fn = Object.defineProperty;
   var If = Object.getOwnPropertyDescriptor;
@@ -12439,7 +12687,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   Object.defineProperty(_e.versions, "web", { value: ds, enumerable: true });
 
-  // ../../../browser-gaze-core/src/runtime.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\observation.ts
+  async function captureObservation(infer) {
+    const capturedAtUnixMs = Date.now();
+    const capturedAtEpochMs = performance.timeOrigin + performance.now();
+    const started = performance.now();
+    try {
+      return { ...await infer(), capturedAtUnixMs, capturedAtEpochMs };
+    } catch {
+      return {
+        capturedAtUnixMs,
+        capturedAtEpochMs,
+        valid: false,
+        yawRadians: null,
+        pitchRadians: null,
+        faceConfidence: null,
+        inferenceLatencyMs: Math.max(0, performance.now() - started),
+        faceDetectionLatencyMs: 0,
+        invalidReason: "inference-failed"
+      };
+    }
+  }
+
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\runtime.ts
   var BrowserGazeRuntime = class {
     constructor(video, options) {
       this.video = video;
@@ -12454,8 +12724,14 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     timer;
     running = false;
     inferenceRunning = false;
+    generation = 0;
     stream;
-    statsValue = { attempts: 0, valid: 0, skipped: 0, startedAt: 0 };
+    statsValue = {
+      attempts: 0,
+      valid: 0,
+      skipped: 0,
+      startedAt: 0
+    };
     get stats() {
       return this.statsValue;
     }
@@ -12463,13 +12739,24 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       return !!this.stream?.active && this.stream.getVideoTracks().some((track) => track.readyState === "live");
     }
     async initialize() {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("camera-unavailable");
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("camera-unavailable");
+      }
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        },
+        audio: false
+      });
       this.video.srcObject = this.stream;
       this.video.muted = true;
       this.video.playsInline = true;
       await this.video.play();
-      if (this.options.wasmPaths) _e.wasm.wasmPaths = this.options.wasmPaths;
+      if (this.options.wasmPaths) {
+        _e.wasm.wasmPaths = this.options.wasmPaths;
+      }
       _e.wasm.numThreads = 1;
       [this.faceSession, this.gazeSession] = await Promise.all([
         Pf.create(this.options.faceModelUrl, { executionProviders: ["wasm"] }),
@@ -12477,50 +12764,80 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       ]);
     }
     start(onObservation, mode = "calibration") {
-      if (!this.faceSession || !this.gazeSession) throw new Error("gaze-runtime-not-initialized");
-      if (this.running) return;
+      if (!this.faceSession || !this.gazeSession) {
+        throw new Error("gaze-runtime-not-initialized");
+      }
+      if (this.running) {
+        return;
+      }
       this.running = true;
-      this.statsValue = { attempts: 0, valid: 0, skipped: 0, startedAt: performance.now() };
+      const generation = ++this.generation;
+      this.statsValue = {
+        attempts: 0,
+        valid: 0,
+        skipped: 0,
+        startedAt: performance.now()
+      };
       const interval = 1e3 / Math.max(1, Math.min(15, this.options.samplesPerSecond ?? 8));
       const tick = async () => {
-        if (!this.running) return;
+        if (!this.running || generation !== this.generation) {
+          return;
+        }
         const startedAt = performance.now();
-        if (this.inferenceRunning) this.statsValue.skipped++;
-        else {
+        if (this.inferenceRunning) {
+          this.statsValue.skipped++;
+        } else {
           this.inferenceRunning = true;
           try {
-            const value = await this.infer();
+            const value = await captureObservation(() => this.infer());
+            if (!this.running || generation !== this.generation) {
+              return;
+            }
             this.statsValue.attempts++;
-            if (value.valid) this.statsValue.valid++;
-            await onObservation(value);
+            if (value.valid) {
+              this.statsValue.valid++;
+            }
+            await Promise.resolve().then(() => onObservation(value)).catch(() => void 0);
           } finally {
             this.inferenceRunning = false;
           }
         }
-        if (this.running) this.timer = globalThis.setTimeout(tick, gazeSamplingDelay(interval, performance.now() - startedAt, mode));
+        if (this.running && generation === this.generation) {
+          this.timer = globalThis.setTimeout(tick, gazeSamplingDelay(interval, performance.now() - startedAt, mode));
+        }
       };
       void tick();
     }
     async sampleOnce() {
-      if (!this.faceSession || !this.gazeSession) throw new Error("gaze-runtime-not-initialized");
-      return this.infer();
+      if (!this.faceSession || !this.gazeSession) {
+        throw new Error("gaze-runtime-not-initialized");
+      }
+      return captureObservation(() => this.infer());
     }
     pause() {
       this.running = false;
-      if (this.timer !== void 0) globalThis.clearTimeout(this.timer);
+      this.generation++;
+      if (this.timer !== void 0) {
+        globalThis.clearTimeout(this.timer);
+      }
       this.timer = void 0;
     }
     stop() {
       this.pause();
-      for (const track of this.stream?.getTracks() ?? []) track.stop();
+      for (const track of this.stream?.getTracks() ?? [])
+        track.stop();
       this.video.srcObject = null;
       this.stream = void 0;
     }
     async infer() {
       const started = performance.now();
-      if (!this.cameraActive) return invalid(started, "camera-unavailable");
+      if (!this.cameraActive) {
+        return invalid(started, "camera-unavailable");
+      }
       const width = this.video.videoWidth, height = this.video.videoHeight;
-      if (!width || !height) return invalid(started, "video-not-ready");
+      if (!width || !height) {
+        return invalid(started, "video-not-ready");
+      }
       this.frameCanvas.width = width;
       this.frameCanvas.height = height;
       this.frameContext.save();
@@ -12531,9 +12848,13 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       const faceStarted = performance.now();
       const face = await this.detectFace(width, height);
       const faceLatency = performance.now() - faceStarted;
-      if (!face) return invalid(started, "face-not-detected", faceLatency);
+      if (!face) {
+        return invalid(started, "face-not-detected", faceLatency);
+      }
       const crop = expandedSquare(face, width, height);
-      if (!crop.width || !crop.height) return invalid(started, "empty-face-crop", faceLatency, face.confidence);
+      if (!crop.width || !crop.height) {
+        return invalid(started, "empty-face-crop", faceLatency, face.confidence);
+      }
       const size = GAZE_MODEL.inputSize;
       this.modelCanvas.width = size;
       this.modelCanvas.height = size;
@@ -12571,16 +12892,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       const output = await this.faceSession.run({ [this.faceSession.inputNames[0]]: new je("float32", chw, [1, 3, size, size]) });
       const candidates = [];
       for (const stride of [8, 16, 32]) {
-        const cls = findOutput(output, `cls_${stride}`), obj = findOutput(output, `obj_${stride}`), bbox = findOutput(output, `bbox_${stride}`);
-        if (!cls || !obj || !bbox) continue;
+        const cls = findOutput(output, `cls_${stride}`), obj = findOutput(output, `obj_${stride}`), bbox = findOutput(
+          output,
+          `bbox_${stride}`
+        );
+        if (!cls || !obj || !bbox) {
+          continue;
+        }
         const rows = size / stride, count = rows * rows;
         for (let i = 0; i < count; i++) {
           const score = Math.sqrt(Math.max(0, Number(cls.data[i])) * Math.max(0, Number(obj.data[i])));
-          if (score < (this.options.minimumFaceConfidence ?? 0.6)) continue;
+          if (score < (this.options.minimumFaceConfidence ?? 0.6)) {
+            continue;
+          }
           const col = i % rows, row = Math.floor(i / rows), b = i * 4;
           const w = Math.exp(Number(bbox.data[b + 2])) * stride, h = Math.exp(Number(bbox.data[b + 3])) * stride;
           const cx = (col + Number(bbox.data[b])) * stride, cy2 = (row + Number(bbox.data[b + 1])) * stride;
-          candidates.push({ x: (cx - w / 2) * width / size, y: (cy2 - h / 2) * height / size, width: w * width / size, height: h * height / size, confidence: score });
+          candidates.push({
+            x: (cx - w / 2) * width / size,
+            y: (cy2 - h / 2) * height / size,
+            width: w * width / size,
+            height: h * height / size,
+            confidence: score
+          });
         }
       }
       return nonMaximumSuppression(candidates, 0.3)[0] ?? null;
@@ -12588,7 +12922,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   };
   function requiredContext(canvas) {
     const value = canvas.getContext("2d", { willReadFrequently: true });
-    if (!value) throw new Error("canvas-2d-unavailable");
+    if (!value) {
+      throw new Error("canvas-2d-unavailable");
+    }
     return value;
   }
   function findOutput(values, suffix) {
@@ -12596,15 +12932,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return key ? values[key] : void 0;
   }
   function invalid(started, reason, faceDetectionLatencyMs = 0, faceConfidence = null) {
-    return { valid: false, yawRadians: null, pitchRadians: null, faceConfidence, inferenceLatencyMs: Math.max(0, performance.now() - started - faceDetectionLatencyMs), faceDetectionLatencyMs, invalidReason: reason };
+    return {
+      valid: false,
+      yawRadians: null,
+      pitchRadians: null,
+      faceConfidence,
+      inferenceLatencyMs: Math.max(0, performance.now() - started - faceDetectionLatencyMs),
+      faceDetectionLatencyMs,
+      invalidReason: reason
+    };
   }
   function nonMaximumSuppression(values, threshold) {
     const sorted = [...values].sort((a, b) => b.confidence - a.confidence), kept = [];
-    for (const value of sorted) if (kept.every((other) => iou(value, other) <= threshold)) kept.push(value);
+    for (const value of sorted)
+      if (kept.every((other) => iou(value, other) <= threshold)) {
+        kept.push(value);
+      }
     return kept;
   }
   function iou(a, b) {
-    const left = Math.max(a.x, b.x), top = Math.max(a.y, b.y), right = Math.min(a.x + a.width, b.x + b.width), bottom = Math.min(a.y + a.height, b.y + b.height);
+    const left = Math.max(a.x, b.x), top = Math.max(a.y, b.y), right = Math.min(a.x + a.width, b.x + b.width), bottom = Math.min(
+      a.y + a.height,
+      b.y + b.height
+    );
     const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
     return intersection / (a.width * a.height + b.width * b.height - intersection);
   }
@@ -12612,7 +12962,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return mode === "measurement" ? Math.max(40, intervalMs - workMs) : Math.max(0, intervalMs - workMs);
   }
 
-  // ../../../browser-gaze-core/src/capture-quality.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\capture-quality.ts
   function captureQuality(samples) {
     const times = samples.map((x) => x.capturedAtEpochMs).filter((x) => Number.isFinite(x));
     const gaps = times.slice(1).map((x, i) => x - times[i]).sort((a, b) => a - b);
@@ -12628,16 +12978,77 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     };
   }
 
-  // ../../../browser-gaze-core/src/edge-projection.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\browser-gaze-core\src\edge-projection.ts
   var EDGE_PROJECTION_MARGIN = 0.15;
   function projectToScreen(point) {
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return null;
+    }
     const x = Math.max(0, Math.min(1, point.x)), y = Math.max(0, Math.min(1, point.y));
-    if (Math.hypot(point.x - x, point.y - y) > EDGE_PROJECTION_MARGIN + 1e-12) return null;
-    return { x, y, clamped: x !== point.x || y !== point.y };
+    if (Math.hypot(point.x - x, point.y - y) > EDGE_PROJECTION_MARGIN + 1e-12) {
+      return null;
+    }
+    return {
+      x,
+      y,
+      clamped: x !== point.x || y !== point.y
+    };
   }
 
-  // src/gaze-calibration.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\gaze-geometry.ts
+  function captureGazeViewportGeometry() {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return null;
+    }
+    const geometry = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      devicePixelRatio: window.devicePixelRatio,
+      screenX: window.screenX,
+      screenY: window.screenY,
+      browserInsetWidth: window.outerWidth - window.innerWidth,
+      browserInsetHeight: window.outerHeight - window.innerHeight,
+      fullscreen: !!document.fullscreenElement
+    };
+    return isGeometry(geometry) ? geometry : null;
+  }
+  function isGeometry(value) {
+    if (!value || typeof value !== "object") return false;
+    const geometry = value;
+    return [geometry.width, geometry.height, geometry.devicePixelRatio].every((x) => Number.isFinite(x) && x > 0) && [geometry.screenX, geometry.screenY, geometry.browserInsetWidth, geometry.browserInsetHeight].every(Number.isFinite) && typeof geometry.fullscreen === "boolean";
+  }
+  function canMapCalibrationToViewport(calibration, viewportWidth, viewportHeight, current = captureGazeViewportGeometry()) {
+    if (![
+      viewportWidth,
+      viewportHeight,
+      calibration.viewportWidth,
+      calibration.viewportHeight,
+      calibration.devicePixelRatio
+    ].every((x) => Number.isFinite(x) && x > 0)) {
+      return false;
+    }
+    if (current && Math.abs(current.devicePixelRatio - calibration.devicePixelRatio) > 1e-6) {
+      return false;
+    }
+    const saved = calibration.quality.viewportGeometry;
+    if (isGeometry(saved) && current) {
+      if (Math.abs(saved.width - calibration.viewportWidth) > 1 || Math.abs(saved.height - calibration.viewportHeight) > 1 || Math.abs(saved.devicePixelRatio - calibration.devicePixelRatio) > 1e-6 || Math.abs(current.width - viewportWidth) > 1 || Math.abs(current.height - viewportHeight) > 1 || Math.abs(current.screenX - saved.screenX) > 1 || Math.abs(current.screenY - saved.screenY) > 1 || Math.abs(current.browserInsetWidth - saved.browserInsetWidth) > 2 || Math.abs(current.browserInsetHeight - saved.browserInsetHeight) > 2 || current.fullscreen !== saved.fullscreen) {
+        return false;
+      }
+    } else if (Math.abs(viewportWidth - calibration.viewportWidth) / calibration.viewportWidth > 0.02 || Math.abs(viewportHeight - calibration.viewportHeight) / calibration.viewportHeight > 0.02) {
+      return false;
+    }
+    return true;
+  }
+  function mapCalibratedGazeToViewport(point, calibration, viewportWidth, viewportHeight, current = captureGazeViewportGeometry()) {
+    if (!point || !projectToScreen(point) || !canMapCalibrationToViewport(calibration, viewportWidth, viewportHeight, current)) return null;
+    return projectToScreen({
+      x: point.x * calibration.viewportWidth / viewportWidth,
+      y: point.y * calibration.viewportHeight / viewportHeight
+    });
+  }
+
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\gaze-calibration.ts
   var CALIBRATION_POINTS = [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1], [0.1, 0.5], [0.5, 0.5], [0.9, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]];
   var VALIDATION_POINTS = [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]];
   var REFINEMENT_VALIDATION_POINTS = [[0.2, 0.2], [0.8, 0.2], [0.5, 0.6], [0.2, 0.8], [0.8, 0.8]];
@@ -12660,7 +13071,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     samples = null;
     async run() {
       this.overlay.hidden = false;
-      if (this.fullscreen) await this.overlay.requestFullscreen?.();
+      if (this.fullscreen) {
+        await this.overlay.requestFullscreen?.();
+      }
       const all = [];
       let rejected = 0, repeats = 0;
       const capture = [];
@@ -12681,11 +13094,18 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             const captured = await this.collect(1600);
             const quality = evaluatePoint(captured);
             accepted = quality.accepted;
-            if (accepted) all.push(aggregatePoint(x, y, captured));
-            else {
+            if (accepted) {
+              all.push(aggregatePoint(x, y, captured));
+            } else {
               rejected++;
-              lastDetail = `\u0442\u043E\u0447\u043A\u0430 ${index + 1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`;
-              this.onProgress?.(`Calibration point ${index + 1} rejected ${quality.reasons.join(",")}`, index + 1, 9);
+              lastDetail = `\u0442\u043E\u0447\u043A\u0430 ${index + 1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(
+                ","
+              )}`;
+              this.onProgress?.(
+                `Calibration point ${index + 1} rejected ${quality.reasons.join(",")}`,
+                index + 1,
+                9
+              );
               if (attempt < 5) {
                 repeats++;
                 this.prompt.textContent = "\u0422\u043E\u0447\u043A\u0430 \u0431\u0443\u043B\u0430 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E\u044E. \u041F\u043E\u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u043D\u0435\u0457 \u0449\u0435 \u0440\u0430\u0437.";
@@ -12693,7 +13113,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
               }
             }
           }
-          if (!accepted) throw new CalibrationQualityError(lastDetail);
+          if (!accepted) {
+            throw new CalibrationQualityError(lastDetail);
+          }
         }
         const result = await validateAndRefineCalibration(all, async (points, refining) => {
           const validation2 = [];
@@ -12705,15 +13127,25 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             await wait(600);
             const captured = await this.collect(1600);
             const quality = evaluatePoint(captured);
-            if (!quality.accepted) throw new CalibrationQualityError(`\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430, \u0442\u043E\u0447\u043A\u0430 ${index + 1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(",")}`);
+            if (!quality.accepted) {
+              throw new CalibrationQualityError(
+                `\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430, \u0442\u043E\u0447\u043A\u0430 ${index + 1} ${quality.validCount}/${captured.length} samples; ${quality.reasons.join(
+                  ","
+                )}`
+              );
+            }
             validation2.push(aggregatePoint(x, y, captured));
           }
           return validation2;
         });
         const { model, metrics, validation, refined } = result;
-        if (!acceptsValidation(metrics, validation.length)) throw new CalibrationQualityError(`validation ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean) ? metrics.mean.toFixed(3) : "n/a"}; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}; model=${model.modelType}; refined=${refined}`);
+        if (!acceptsValidation(metrics, validation.length)) {
+          throw new CalibrationQualityError(`validation ${validation.length}/5 points; mean=${Number.isFinite(metrics.mean) ? metrics.mean.toFixed(3) : "n/a"}; p95=${Number.isFinite(metrics.p95) ? metrics.p95.toFixed(3) : "n/a"}; model=${model.modelType}; refined=${refined}`);
+        }
         const acquisition = captureQuality(capture);
-        if (this.requireFrameQuality && !acquisition.accepted) throw new CalibrationQualityError("capture-rate");
+        if (this.requireFrameQuality && !acquisition.accepted) {
+          throw new CalibrationQualityError("capture-rate");
+        }
         return {
           id: crypto.randomUUID(),
           clientCreatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -12723,6 +13155,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           viewportHeight: innerHeight,
           fullscreen: document.fullscreenElement === this.overlay,
           quality: {
+            viewportGeometry: captureGazeViewportGeometry(),
             acquisition,
             schemaVersion: 3,
             calibrationPoints: refined ? 14 : 9,
@@ -12739,7 +13172,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         this.runtime.pause();
         this.samples = null;
         this.overlay.hidden = true;
-        if (this.fullscreen && document.fullscreenElement === this.overlay) await document.exitFullscreen().catch(() => void 0);
+        if (this.fullscreen && document.fullscreenElement === this.overlay) {
+          await document.exitFullscreen().catch(() => void 0);
+        }
       }
     }
     async collect(minimumMs) {
@@ -12763,20 +13198,30 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       await delay(200);
       elapsed += 200;
       const samples = read();
-      if (elapsed >= minimumMs && evaluatePoint(samples).validCount >= 16) return [...samples];
+      if (elapsed >= minimumMs && evaluatePoint(samples).validCount >= 16) {
+        return [...samples];
+      }
     }
     return [...read()];
   }
   function calibrationFailureMessage(error) {
-    if (!(error instanceof CalibrationQualityError)) return "\u0421\u0442\u0430\u043B\u0430\u0441\u044F \u0442\u0435\u0445\u043D\u0456\u0447\u043D\u0430 \u043F\u043E\u043C\u0438\u043B\u043A\u0430 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F. \u041F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u043A\u0430\u043C\u0435\u0440\u0438 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443.";
+    if (!(error instanceof CalibrationQualityError)) {
+      return "\u0421\u0442\u0430\u043B\u0430\u0441\u044F \u0442\u0435\u0445\u043D\u0456\u0447\u043D\u0430 \u043F\u043E\u043C\u0438\u043B\u043A\u0430 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F. \u041F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u043A\u0430\u043C\u0435\u0440\u0438 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443.";
+    }
     const detail = error.detail;
-    if (detail.includes("capture-rate")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u044C \u043D\u0435 \u0437\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0443\u0454 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0447\u0430\u0441\u0442\u043E\u0442\u0443 \u043D\u0435\u043E\u0431\u0445\u0456\u0434\u043D\u043E \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 5 \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C/\u0441 \u0442\u0430 80% \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u043D\u0438\u0445 \u043A\u0430\u0434\u0440\u0456\u0432. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0439 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0443 \u043F\u0435\u0440\u0435\u0434 \u0434\u043E\u0441\u043B\u0456\u0434\u0436\u0435\u043D\u043D\u044F\u043C.";
-    if (detail.includes("tracking-loss") || detail.includes("low-confidence")) return "\u041A\u0430\u043C\u0435\u0440\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u0432\u0430\u043B\u0430 \u043E\u0431\u043B\u0438\u0447\u0447\u044F. \u0420\u043E\u0437\u0442\u0430\u0448\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u043F\u043E\u0432\u043D\u0456\u0441\u0442\u044E \u0432 \u043A\u0430\u0434\u0440\u0456, \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0432\u0456\u0434\u0431\u043B\u0438\u0441\u043A\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
-    if (detail.includes("insufficient-valid-samples")) return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0437\u0456\u0431\u0440\u0430\u0442\u0438 \u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C. \u041E\u0431\u0440\u043E\u0431\u043A\u0430 \u043A\u0430\u043C\u0435\u0440\u0438 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0432\u0456\u043B\u044C\u043D\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
-    if (detail.includes("unstable-signal")) return "\u041D\u0430\u043F\u0440\u044F\u043C\u043E\u043A \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u0431\u0443\u0432 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u0438\u043C. \u0422\u0440\u0438\u043C\u0430\u0439\u0442\u0435 \u0433\u043E\u043B\u043E\u0432\u0443 \u043D\u0435\u0440\u0443\u0445\u043E\u043C\u043E \u0439 \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 \u0434\u043E \u0457\u0457 \u043F\u0435\u0440\u0435\u043C\u0456\u0449\u0435\u043D\u043D\u044F.";
-    const mean = /mean=([0-9.]+)/.exec(detail)?.[1], p95 = /p95=([0-9.]+)/.exec(detail)?.[1];
-    const measured = mean && p95 ? ` \u0421\u0435\u0440\u0435\u0434\u043D\u044F \u043F\u043E\u0445\u0438\u0431\u043A\u0430 ${Number(mean).toFixed(3)} (\u043C\u0435\u0436\u0430 0.150); \u043D\u0430\u0439\u0431\u0456\u043B\u044C\u0448\u0430 \u0437 5 \u0442\u043E\u0447\u043E\u043A ${Number(p95).toFixed(3)} (\u043C\u0435\u0436\u0430 0.250).` : "";
-    return (detail.includes("refined=true") ? "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u043D\u0435 \u0443\u0442\u043E\u0447\u043D\u0435\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E, \u0430\u043B\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u043E. \u0426\u0435 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043E\u0431\u043C\u0435\u0436\u0435\u043D\u043D\u044F\u043C \u043F\u043E\u0442\u043E\u0447\u043D\u043E\u0433\u043E \u0441\u0438\u0433\u043D\u0430\u043B\u0443 \u043A\u0430\u043C\u0435\u0440\u0438 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u0456; \u043F\u043E\u0432\u0442\u043E\u0440\u0435\u043D\u043D\u044F \u0442\u0438\u0445 \u0441\u0430\u043C\u0438\u0445 \u0434\u0456\u0439 \u043D\u0435 \u0433\u0430\u0440\u0430\u043D\u0442\u0443\u0454 \u043F\u043E\u043A\u0440\u0430\u0449\u0435\u043D\u043D\u044F." : "\u0422\u043E\u0447\u043A\u0438 \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u043E, \u0430\u043B\u0435 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430 \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0430 \u043D\u0435 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043B\u0430 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043F\u043E\u0433\u043B\u044F\u0434\u0443.") + measured;
+    if (detail.includes("capture-rate")) {
+      return "\u041A\u0430\u043C\u0435\u0440\u0430 \u0430\u0431\u043E \u043C\u043E\u0434\u0435\u043B\u044C \u043D\u0435 \u0437\u0430\u0431\u0435\u0437\u043F\u0435\u0447\u0443\u0454 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u0443 \u0447\u0430\u0441\u0442\u043E\u0442\u0443 \u043D\u0435\u043E\u0431\u0445\u0456\u0434\u043D\u043E \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 5 \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C/\u0441 \u0442\u0430 80% \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u043D\u0438\u0445 \u043A\u0430\u0434\u0440\u0456\u0432. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0439 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u043A\u0443 \u043F\u0435\u0440\u0435\u0434 \u0434\u043E\u0441\u043B\u0456\u0434\u0436\u0435\u043D\u043D\u044F\u043C.";
+    }
+    if (detail.includes("tracking-loss") || detail.includes("low-confidence")) {
+      return "\u041A\u0430\u043C\u0435\u0440\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u043E \u0440\u043E\u0437\u043F\u0456\u0437\u043D\u0430\u0432\u0430\u043B\u0430 \u043E\u0431\u043B\u0438\u0447\u0447\u044F. \u0420\u043E\u0437\u0442\u0430\u0448\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u043F\u043E\u0432\u043D\u0456\u0441\u0442\u044E \u0432 \u043A\u0430\u0434\u0440\u0456, \u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0432\u0456\u0434\u0431\u043B\u0438\u0441\u043A\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
+    }
+    if (detail.includes("insufficient-valid-samples")) {
+      return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0437\u0456\u0431\u0440\u0430\u0442\u0438 \u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044C\u043E \u0432\u0438\u043C\u0456\u0440\u044E\u0432\u0430\u043D\u044C. \u041E\u0431\u0440\u043E\u0431\u043A\u0430 \u043A\u0430\u043C\u0435\u0440\u0438 \u043C\u043E\u0436\u0435 \u0431\u0443\u0442\u0438 \u043F\u043E\u0432\u0456\u043B\u044C\u043D\u043E\u044E. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0437\u0430\u0439\u0432\u0456 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u0438 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0440\u043E\u0431\u0443.";
+    }
+    if (detail.includes("unstable-signal")) {
+      return "\u041D\u0430\u043F\u0440\u044F\u043C\u043E\u043A \u043F\u043E\u0433\u043B\u044F\u0434\u0443 \u0431\u0443\u0432 \u043D\u0435\u0441\u0442\u0430\u0431\u0456\u043B\u044C\u043D\u0438\u043C. \u0422\u0440\u0438\u043C\u0430\u0439\u0442\u0435 \u0433\u043E\u043B\u043E\u0432\u0443 \u043D\u0435\u0440\u0443\u0445\u043E\u043C\u043E \u0439 \u0434\u0438\u0432\u0456\u0442\u044C\u0441\u044F \u043D\u0430 \u0442\u043E\u0447\u043A\u0443 \u0434\u043E \u0457\u0457 \u043F\u0435\u0440\u0435\u043C\u0456\u0449\u0435\u043D\u043D\u044F.";
+    }
+    return "\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u044F \u0442\u043E\u0447\u043D\u0456\u0441\u0442\u044C \u043A\u0430\u043C\u0435\u0440\u0438 \u0430\u0431\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043D\u0454 \u043E\u0441\u0432\u0456\u0442\u043B\u0435\u043D\u043D\u044F.";
   }
   async function validateAndRefineCalibration(training, capture) {
     let model = selectCalibration(training);
@@ -12789,10 +13234,15 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       validation = await capture(REFINEMENT_VALIDATION_POINTS, true);
       metrics = validationError(model, validation);
     }
-    return { model, validation, metrics, refined };
+    return {
+      model,
+      validation,
+      metrics,
+      refined
+    };
   }
 
-  // src/gaze-adapter.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\gaze-adapter.ts
   var HostedGazeAdapter = class {
     constructor(credential, execution, transport, runtime, calibration, callbacks = {}, measuredRoot, externalMeasurement) {
       this.credential = credential;
@@ -12811,6 +13261,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     frameSequence = 1;
     queue = [];
     pump;
+    stopPromise;
     timer;
     sealed = false;
     stopping = false;
@@ -12818,14 +13269,30 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     async prepare() {
       this.callbacks.onStatus?.("preparing");
       const streams = await this.transport.listStreams(this.credential);
-      const open = streams.find((value) => value.sessionInterfaceExecutionId === this.execution.executionId && value.producerType === "EyeTracking" && !["Sealed", "Revoked"].includes(value.status));
+      const open = streams.find(
+        (value) => value.sessionInterfaceExecutionId === this.execution.executionId && value.producerType === "EyeTracking" && !["Sealed", "Revoked"].includes(
+          value.status
+        )
+      );
       if (open) {
         this.sequence = open.highestAcceptedSequence + 1;
         this.frameSequence = this.sequence;
       }
-      this.connection = open ? await this.transport.rotateStream(this.credential, open.producerStreamId) : await this.transport.registerStream(this.credential, this.execution.executionId, this.streamId, "EyeTracking", "participant-web-browser-gaze/0.3.0");
+      this.connection = open ? await this.transport.rotateStream(this.credential, open.producerStreamId) : await this.transport.registerStream(
+        this.credential,
+        this.execution.executionId,
+        this.streamId,
+        "EyeTracking",
+        "participant-web-browser-gaze/0.3.0"
+      );
       const now = /* @__PURE__ */ new Date();
-      await this.transport.registerEpoch(this.connection, { id: this.epochId, kind: "agent-process", clientWallClockAt: now.toISOString(), clientMonotonicMicroseconds: Math.round(performance.now() * 1e3), timeOriginUnixMs: performance.timeOrigin });
+      await this.transport.registerEpoch(this.connection, {
+        id: this.epochId,
+        kind: "agent-process",
+        clientWallClockAt: now.toISOString(),
+        clientMonotonicMicroseconds: Math.round(performance.now() * 1e3),
+        timeOriginUnixMs: performance.timeOrigin
+      });
       await this.transport.registerCalibration(this.connection, {
         id: this.calibration.id,
         modelType: this.calibration.model.modelType,
@@ -12852,57 +13319,110 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.callbacks.onStatus?.("preparing", this.connection.producerStreamId);
     }
     start(onSample) {
-      if (this.capturing || this.stopping || this.sealed) return;
+      if (this.capturing || this.stopping || this.sealed) {
+        return;
+      }
       this.capturing = true;
       this.runtime.start(async (sample) => {
-        if (this.sealed || this.stopping) return;
+        if (this.sealed || this.stopping) {
+          return;
+        }
         const calibrated = sample.valid ? predict(this.calibration.model, sample.yawRadians, sample.pitchRadians) : null;
-        const projected = projectToScreen(calibrated);
         const external = this.externalMeasurement?.();
         const viewportWidth = external?.width || globalThis.innerWidth, viewportHeight = external?.height || globalThis.innerHeight;
+        const projected = mapCalibratedGazeToViewport(calibrated, this.calibration, viewportWidth, viewportHeight);
         const rect = this.measuredRoot?.getBoundingClientRect();
         const clientX = projected ? projected.x * viewportWidth : null, clientY = projected ? projected.y * viewportHeight : null;
-        const geometryCompatible = Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth <= 0.02 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight <= 0.02;
-        const inside = geometryCompatible && (this.externalMeasurement ? !!(external?.active && projected && Math.abs(viewportWidth - this.calibration.viewportWidth) / this.calibration.viewportWidth <= 0.02 && Math.abs(viewportHeight - this.calibration.viewportHeight) / this.calibration.viewportHeight <= 0.02) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom));
+        const inside = this.externalMeasurement ? !!(external?.active && projected) : !!(rect && clientX !== null && clientY !== null && rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
         const measuredX = inside ? external ? projected.x : (clientX - rect.left) / rect.width : null, measuredY = inside ? external ? projected.y : (clientY - rect.top) / rect.height : null;
         const quadrant = inside ? `${measuredX >= 0.5 ? 1 : 0}:${measuredY >= 0.5 ? 1 : 0}` : null;
         const sequence = this.sequence++;
-        this.queue.push({ id: crypto.randomUUID(), sequenceNumber: sequence, clockEpochId: this.epochId, clientWallClockAt: new Date(sample.capturedAtUnixMs ?? Date.now()).toISOString(), clientMonotonicMicroseconds: Math.round(((sample.capturedAtEpochMs ?? performance.timeOrigin + performance.now()) - performance.timeOrigin) * 1e3), frameSequenceNumber: this.frameSequence++, gazeYawRadians: sample.yawRadians, gazePitchRadians: sample.pitchRadians, faceConfidence: sample.faceConfidence, rawIsValid: sample.valid, invalidReason: sample.invalidReason ?? null, inferenceLatencyMs: sample.inferenceLatencyMs, calibrationRunId: sample.valid ? this.calibration.id : null, screenXNormalized: calibrated?.x ?? null, screenYNormalized: calibrated?.y ?? null, calibratedIsValid: sample.valid ? true : null, zone2x2: quadrant, zone3x3: null, sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId, measuredXNormalized: measuredX, measuredYNormalized: measuredY, isInsideMeasuredArea: sample.valid ? inside : null, viewportWidth, viewportHeight, scrollX: external?.scrollX ?? globalThis.scrollX, scrollY: external?.scrollY ?? globalThis.scrollY });
-        if (this.queue.length > 500) this.queue.shift();
+        this.queue.push({
+          id: crypto.randomUUID(),
+          sequenceNumber: sequence,
+          clockEpochId: this.epochId,
+          clientWallClockAt: new Date(sample.capturedAtUnixMs ?? Date.now()).toISOString(),
+          clientMonotonicMicroseconds: Math.round(
+            ((sample.capturedAtEpochMs ?? performance.timeOrigin + performance.now()) - performance.timeOrigin) * 1e3
+          ),
+          frameSequenceNumber: this.frameSequence++,
+          gazeYawRadians: sample.yawRadians,
+          gazePitchRadians: sample.pitchRadians,
+          faceConfidence: sample.faceConfidence,
+          rawIsValid: sample.valid,
+          invalidReason: sample.invalidReason ?? null,
+          inferenceLatencyMs: sample.inferenceLatencyMs,
+          calibrationRunId: sample.valid ? this.calibration.id : null,
+          screenXNormalized: calibrated?.x ?? null,
+          screenYNormalized: calibrated?.y ?? null,
+          calibratedIsValid: sample.valid ? true : null,
+          zone2x2: quadrant,
+          zone3x3: null,
+          sessionTaskExecutionId: this.execution.tasks.find((task) => task.status === 2)?.executionId ?? this.execution.tasks[0]?.executionId,
+          measuredXNormalized: measuredX,
+          measuredYNormalized: measuredY,
+          isInsideMeasuredArea: sample.valid ? inside : null,
+          viewportWidth,
+          viewportHeight,
+          scrollX: external?.scrollX ?? globalThis.scrollX,
+          scrollY: external?.scrollY ?? globalThis.scrollY
+        });
         onSample?.(sample);
         this.callbacks.onSample?.(sample, calibrated, sequence);
-        if (this.queue.length >= 25) void this.flush().catch(() => void 0);
+        if (this.queue.length >= 25) {
+          void this.flush().catch(() => void 0);
+        }
       }, "measurement");
       this.callbacks.onStatus?.("capturing", this.connection?.producerStreamId);
       this.timer = globalThis.setInterval(() => void this.flush().catch(() => void 0), 1e3);
     }
-    async stopFlushSeal() {
-      if (this.sealed) return;
+    stopFlushSeal() {
+      if (this.stopPromise) {
+        return this.stopPromise;
+      }
+      this.stopPromise = this.stopFlushSealCore().finally(() => this.stopPromise = void 0);
+      return this.stopPromise;
+    }
+    async stopFlushSealCore() {
+      if (this.sealed) {
+        return;
+      }
       this.stopping = true;
       this.callbacks.onStatus?.("stopping", this.connection?.producerStreamId);
       this.runtime.stop();
-      if (this.timer !== void 0) globalThis.clearInterval(this.timer);
+      if (this.timer !== void 0) {
+        globalThis.clearInterval(this.timer);
+      }
       this.timer = void 0;
       await this.flush();
-      if (!this.connection) throw new Error("Eye tracking stream is unavailable.");
+      if (!this.connection) {
+        throw new Error("Eye tracking stream is unavailable.");
+      }
       await this.transport.seal(this.connection, this.sequence - 1, false, null, false);
       this.sealed = true;
       this.connection = void 0;
       this.callbacks.onStatus?.("sealed");
     }
     flush() {
-      if (this.pump) return this.pump;
+      if (this.pump) {
+        return this.pump;
+      }
       this.pump = this.flushCore().finally(() => this.pump = void 0);
       return this.pump;
     }
     async flushCore() {
-      if (!this.connection || !this.queue.length || this.sealed) return;
+      if (!this.connection || !this.queue.length || this.sealed) {
+        return;
+      }
       while (this.queue.length) {
         const batch = this.queue.slice(0, 50);
         try {
           const ack = await this.transport.sendGazeBatch(this.connection, batch);
-          this.callbacks.onBatch?.(ack.acceptedCount, ack.duplicateCount);
+          if (ack.acceptedCount + ack.duplicateCount !== batch.length || ack.highestAcceptedSequence < batch[batch.length - 1].sequenceNumber) {
+            throw new Error("Eye tracking batch was not fully acknowledged.");
+          }
           this.queue.splice(0, batch.length);
+          this.callbacks.onBatch?.(ack.acceptedCount, ack.duplicateCount);
         } catch (error) {
           this.callbacks.onStatus?.("error", this.connection.producerStreamId);
           throw error;
@@ -12911,12 +13431,15 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
   };
 
-  // src/gaze-policy.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\gaze-policy.ts
   function gazePolicyDecision(policy) {
-    return { requestCamera: policy !== "Disabled", allowContinueWithoutGaze: policy === "Optional" };
+    return {
+      requestCamera: policy !== "Disabled",
+      allowContinueWithoutGaze: policy === "Optional"
+    };
   }
 
-  // src/hosted-diagnostics.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-diagnostics.ts
   var SECRET_PATTERN = /\b(accessToken|sessionAccessToken|rawToken|producerCredential|credential|token)\b\s*[:=]\s*([^\s,;]+)/gi;
   function sanitizeDiagnosticText(value) {
     return String(value).replace(SECRET_PATTERN, (_match, key) => `${key}=[redacted]`).slice(0, 800);
@@ -12934,7 +13457,11 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         this.overlay.hidden = !event.currentTarget.checked;
       });
     }
-    eventCounts = { click: 0, pointer: 0, scroll: 0 };
+    eventCounts = {
+      click: 0,
+      pointer: 0,
+      scroll: 0
+    };
     eventTotal = 0;
     lastGazeAt = 0;
     gazeFrames = 0;
@@ -12964,16 +13491,25 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.set("lifecycle", value.state);
       this.set("browser-stream", value.producerStreamId ?? "-");
       this.set("browser-outbox", `${value.queued} / ${value.retries}`);
-      this.set("final-sequences", value.state === "sealed" ? `browser ${value.highestCommitted}; DOM ${value.highestSnapshotCommitted}` : "-");
-      if (value.message) this.log(`Browser transport ${value.message}`);
+      this.set(
+        "final-sequences",
+        value.state === "sealed" ? `browser ${value.highestCommitted}; DOM ${value.highestSnapshotCommitted}` : "-"
+      );
+      if (value.message) {
+        this.log(`Browser transport ${value.message}`);
+      }
     }
     browserEvent(value, sequence) {
       this.eventTotal++;
-      if (value.eventType in this.eventCounts) this.eventCounts[value.eventType]++;
+      if (value.eventType in this.eventCounts) {
+        this.eventCounts[value.eventType]++;
+      }
       this.set("browser-events", `${this.eventTotal} / ${sequence}`);
       this.set("event-counts", `${this.eventCounts.click} \xB7 ${this.eventCounts.pointer} \xB7 ${this.eventCounts.scroll}`);
       this.set("last-event", value.eventType);
-      if (value.eventType !== "pointer" || this.eventTotal % 10 === 0) this.log(`${value.eventType} event #${sequence}`);
+      if (value.eventType !== "pointer" || this.eventTotal % 10 === 0) {
+        this.log(`${value.eventType} event #${sequence}`);
+      }
     }
     snapshot(value, sequence) {
       this.set("snapshot-sequence", String(sequence));
@@ -12983,22 +13519,35 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       this.log(`DOM snapshot #${sequence} ${value.trigger}`);
     }
     gazeStream(state, streamId) {
-      if (streamId) this.set("eye-stream", streamId);
+      if (streamId) {
+        this.set("eye-stream", streamId);
+      }
       this.log(`Eye stream ${state}`);
     }
     gazeSample(sample, calibrated, sequence, stats) {
       this.eyeSequence = sequence;
       this.gazeFrames++;
       this.set("eye-sequence", String(sequence));
-      this.set("face", sample.valid ? `detected (${(sample.faceConfidence ?? 0).toFixed(2)})` : sample.invalidReason ?? "not detected");
+      this.set(
+        "face",
+        sample.valid ? `detected (${(sample.faceConfidence ?? 0).toFixed(2)})` : sample.invalidReason ?? "not detected"
+      );
       this.set("inference", `${sample.inferenceLatencyMs.toFixed(1)} ms`);
-      this.set("yaw-pitch", sample.valid ? `${sample.yawRadians.toFixed(3)} / ${sample.pitchRadians.toFixed(3)}` : "-");
+      this.set(
+        "yaw-pitch",
+        sample.valid ? `${sample.yawRadians.toFixed(3)} / ${sample.pitchRadians.toFixed(3)}` : "-"
+      );
       this.gazePosition = calibrated;
-      this.set("gaze-position", calibrated ? `${calibrated.x.toFixed(3)} / ${calibrated.y.toFixed(3)} \xB7 ${calibrated.zone3x3}` : "invalid");
+      this.set(
+        "gaze-position",
+        calibrated ? `${calibrated.x.toFixed(3)} / ${calibrated.y.toFixed(3)} \xB7 ${calibrated.zone3x3}` : "invalid"
+      );
       const elapsed = Math.max(1, performance.now() - stats.startedAt);
       const fps = stats.attempts * 1e3 / elapsed;
       this.set("gaze-fps", `${fps.toFixed(1)} / ${stats.skipped}`);
-      this.overlay.textContent = `face ${sample.valid ? "yes" : "no"} \xB7 fps ${fps.toFixed(1)} \xB7 x/y ${calibrated ? `${calibrated.x.toFixed(2)}/${calibrated.y.toFixed(2)}` : "-"}`;
+      this.overlay.textContent = `face ${sample.valid ? "yes" : "no"} \xB7 fps ${fps.toFixed(1)} \xB7 x/y ${calibrated ? `${calibrated.x.toFixed(
+        2
+      )}/${calibrated.y.toFixed(2)}` : "-"}`;
       if (calibrated) {
         this.gazeDot.style.left = `${calibrated.x * 100}%`;
         this.gazeDot.style.top = `${calibrated.y * 100}%`;
@@ -13019,7 +13568,8 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       item.textContent = `${(/* @__PURE__ */ new Date()).toLocaleTimeString()} ${sanitizeDiagnosticText(message)}`;
       const list = this.required("#diagnostic-log");
       list.append(item);
-      while (list.children.length > 160) list.firstElementChild?.remove();
+      while (list.children.length > 160)
+        list.firstElementChild?.remove();
       list.scrollTop = list.scrollHeight;
     }
     get finalEyeSequence() {
@@ -13027,16 +13577,20 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     }
     set(name, value) {
       const element = this.root.querySelector(`[data-diagnostic="${name}"]`);
-      if (element) element.textContent = sanitizeDiagnosticText(value);
+      if (element) {
+        element.textContent = sanitizeDiagnosticText(value);
+      }
     }
     required(selector) {
       const value = this.root.querySelector(selector);
-      if (!value) throw new Error(`Missing diagnostics element ${selector}`);
+      if (!value) {
+        throw new Error(`Missing diagnostics element ${selector}`);
+      }
       return value;
     }
   };
 
-  // src/participant-ui.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\participant-ui.ts
   function setButtonLoading(button, loading, idleText, loadingText) {
     button.disabled = loading;
     button.textContent = loading ? loadingText : idleText;
@@ -13044,14 +13598,18 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   function humanizeHostedError(value) {
     const detail = value instanceof Error ? value.message : String(value);
-    if (/already active in another tab or window/i.test(detail))
+    if (/already active in another tab or window/i.test(detail)) {
       return "\u0426\u0435 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0436\u0435 \u0432\u0456\u0434\u043A\u0440\u0438\u0442\u0435 \u0432 \u0456\u043D\u0448\u0456\u0439 \u0432\u043A\u043B\u0430\u0434\u0446\u0456. \u0417\u0430\u043A\u0440\u0438\u0439\u0442\u0435 \u0456\u043D\u0448\u0443 \u0432\u043A\u043B\u0430\u0434\u043A\u0443 \u0456\u0437 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F\u043C \u0442\u0430 \u043E\u043D\u043E\u0432\u0456\u0442\u044C \u0446\u044E \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0443.";
-    if (/does not support the Web Locks API/i.test(detail))
+    }
+    if (/does not support the Web Locks API/i.test(detail)) {
       return "\u0426\u0435\u0439 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u043F\u0456\u0434\u0442\u0440\u0438\u043C\u0443\u0454 \u0431\u0435\u0437\u043F\u0435\u0447\u043D\u0438\u0439 \u0437\u0430\u043F\u0443\u0441\u043A \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F. \u0412\u0456\u0434\u043A\u0440\u0438\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u0432 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u0456\u0439 \u0432\u0435\u0440\u0441\u0456\u0457 Chrome \u0430\u0431\u043E Edge.";
-    if (/camera|notallowed|notreadable|security/i.test(detail))
+    }
+    if (/camera|notallowed|notreadable|security/i.test(detail)) {
       return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0438 \u043A\u0430\u043C\u0435\u0440\u0443. \u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u0434\u043E\u0437\u0432\u0456\u043B \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430 \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437.";
-    if (/network|fetch|http|telemetry|flush|seal/i.test(detail))
+    }
+    if (/network|fetch|http|telemetry|flush|seal/i.test(detail)) {
       return "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F \u0437\u0431\u0435\u0440\u0435\u0433\u0442\u0438 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0438. \u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u0442\u0430 \u0441\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437.";
+    }
     return "\u0421\u0442\u0430\u043B\u0430\u0441\u044F \u043F\u043E\u043C\u0438\u043B\u043A\u0430. \u0421\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437 \u0430\u0431\u043E \u043F\u043E\u0432\u0435\u0440\u043D\u0456\u0442\u044C\u0441\u044F \u0434\u043E \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0438 \u0435\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442\u0443.";
   }
   function confirmWithDialog(dialog) {
@@ -13059,22 +13617,30 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
   }
 
-  // src/metric-verification.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\metric-verification.ts
   var STATE_SELECTORS = {
     RequestList: "#request-list",
     RequestEdit: "#request-edit",
     TaskCompleted: "#request-completed"
   };
   function initializeMetricVerificationInterface(root) {
-    if (!root.classList.contains("metric-interface")) return;
+    if (!root.classList.contains("metric-interface")) {
+      return;
+    }
     const emit = (eventType, detail = {}) => {
       window.dispatchEvent(new CustomEvent("cognitive-load:metric-event", {
-        detail: { eventType, logicalStateId: root.dataset.logicalStateId, ...detail }
+        detail: {
+          eventType,
+          logicalStateId: root.dataset.logicalStateId,
+          ...detail
+        }
       }));
     };
     const find = (selector) => {
       const element = root.querySelector(selector);
-      if (!element) throw new Error(`Metric verification element is missing ${selector}.`);
+      if (!element) {
+        throw new Error(`Metric verification element is missing ${selector}.`);
+      }
       return element;
     };
     const showState = (name) => {
@@ -13084,7 +13650,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       });
       find(STATE_SELECTORS[name]).hidden = false;
       emit("state-changed", { logicalStateId: name });
-      if (name === "RequestEdit" && root.dataset.variant === "B") showTab("Priority");
+      if (name === "RequestEdit" && root.dataset.variant === "B") {
+        showTab("Priority");
+      }
     };
     const showTab = (tab) => {
       root.querySelectorAll("[data-tab-panel]").forEach((panel) => {
@@ -13095,7 +13663,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     };
     root.querySelectorAll("[data-request-tab]").forEach((button) => button.addEventListener("click", () => {
       const tab = button.dataset.requestTab;
-      if (!tab) return;
+      if (!tab) {
+        return;
+      }
       emit("meaningful-interaction", {
         actionType: "navigate-tab",
         valueCategory: tab,
@@ -13133,14 +13703,24 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     controls.forEach(([selector, actionType]) => find(selector).addEventListener("change", (event) => {
       const target = event.currentTarget;
       const valueCategory = selector === "#request-comment" ? "committed-text" : target instanceof HTMLInputElement && target.type === "checkbox" ? String(target.checked) : target.value;
-      emit("meaningful-interaction", { actionType, valueCategory, relatedElement: selector.slice(1) });
+      emit("meaningful-interaction", {
+        actionType,
+        valueCategory,
+        relatedElement: selector.slice(1)
+      });
     }));
     find("#request-back").addEventListener("click", () => {
-      emit("meaningful-interaction", { actionType: "back", relatedElement: "request-back" });
+      emit("meaningful-interaction", {
+        actionType: "back",
+        relatedElement: "request-back"
+      });
       showState("RequestList");
     });
     find("#request-save").addEventListener("click", () => {
-      emit("meaningful-interaction", { actionType: "save", relatedElement: "request-save" });
+      emit("meaningful-interaction", {
+        actionType: "save",
+        relatedElement: "request-save"
+      });
       const valid = find("#request-priority").value === "High" && find("#request-category").value === "Technical" && find("#request-review").checked && find("#request-comment").value === "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0435\u043D\u043E";
       if (!valid) {
         find("#save-message").textContent = "\u041F\u0435\u0440\u0435\u0432\u0456\u0440\u0442\u0435 \u043F\u0440\u0456\u043E\u0440\u0438\u0442\u0435\u0442, \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0456\u044E, \u043F\u043E\u0437\u043D\u0430\u0447\u043A\u0443 \u0442\u0430 \u043A\u043E\u043C\u0435\u043D\u0442\u0430\u0440.";
@@ -13158,7 +13738,7 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     });
   }
 
-  // src/survey-builder.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\survey-builder.ts
   var expectedSurveyState = {
     title: "\u041E\u0446\u0456\u043D\u043A\u0430 \u0441\u0435\u0440\u0432\u0456\u0441\u0443",
     priority: "High",
@@ -13166,8 +13746,18 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     anonymous: true,
     status: "Active",
     questions: [
-      { text: "\u041D\u0430\u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u0432\u0438 \u0437\u0430\u0434\u043E\u0432\u043E\u043B\u0435\u043D\u0456 \u0441\u0435\u0440\u0432\u0456\u0441\u043E\u043C?", type: "Rating", min: 1, max: 5, required: true },
-      { text: "\u0429\u043E \u0432\u0430\u0440\u0442\u043E \u043F\u043E\u043A\u0440\u0430\u0449\u0438\u0442\u0438?", type: "Text", required: false }
+      {
+        text: "\u041D\u0430\u0441\u043A\u0456\u043B\u044C\u043A\u0438 \u0432\u0438 \u0437\u0430\u0434\u043E\u0432\u043E\u043B\u0435\u043D\u0456 \u0441\u0435\u0440\u0432\u0456\u0441\u043E\u043C?",
+        type: "Rating",
+        min: 1,
+        max: 5,
+        required: true
+      },
+      {
+        text: "\u0429\u043E \u0432\u0430\u0440\u0442\u043E \u043F\u043E\u043A\u0440\u0430\u0449\u0438\u0442\u0438?",
+        type: "Text",
+        required: false
+      }
     ]
   };
   function classifyRecoveredFinalState(failedSaveActionIndex, successfulSaveActionIndex) {
@@ -13179,14 +13769,22 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
     let failedSaveActionIndex = null;
     const incorrectSince = /* @__PURE__ */ new Map();
     const emit = (eventType, detail = {}) => {
-      if (eventType === "meaningful-interaction") significantActionIndex++;
+      if (eventType === "meaningful-interaction") {
+        significantActionIndex++;
+      }
       window.dispatchEvent(new CustomEvent("cognitive-load:metric-event", {
-        detail: { eventType, logicalStateId: root.dataset.logicalStateId, ...detail }
+        detail: {
+          eventType,
+          logicalStateId: root.dataset.logicalStateId,
+          ...detail
+        }
       }));
     };
     const field = (name) => {
       const element = root.querySelector(`[data-survey-field="${name}"]`);
-      if (!element) throw new Error(`Missing survey field ${name}`);
+      if (!element) {
+        throw new Error(`Missing survey field ${name}`);
+      }
       return element;
     };
     const questions = root.querySelector("[data-questions]");
@@ -13207,11 +13805,17 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           min: Number(row.querySelector("[data-rating-min]").value),
           max: Number(row.querySelector("[data-rating-max]").value),
           required
-        } : { text, type, required };
+        } : {
+          text,
+          type,
+          required
+        };
       })
     });
     const setState = (state) => {
-      if (root.dataset.logicalStateId === state) return;
+      if (root.dataset.logicalStateId === state) {
+        return;
+      }
       root.dataset.logicalStateId = state;
       root.querySelectorAll("[data-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.panel !== state;
@@ -13219,7 +13823,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       emit("state-changed", { logicalStateId: state });
     };
     const correction = (key, correct) => {
-      if (!correct && !incorrectSince.has(key)) incorrectSince.set(key, significantActionIndex);
+      if (!correct && !incorrectSince.has(key)) {
+        incorrectSince.set(key, significantActionIndex);
+      }
       if (correct && incorrectSince.has(key)) {
         const gap = significantActionIndex - incorrectSince.get(key);
         incorrectSince.delete(key);
@@ -13231,8 +13837,13 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       }
     };
     root.querySelectorAll("[data-section]").forEach((button) => button.addEventListener("click", () => {
-      if (root.dataset.logicalStateId === button.dataset.section) return;
-      emit("meaningful-interaction", { actionType: "navigate-section", valueCategory: button.dataset.section });
+      if (root.dataset.logicalStateId === button.dataset.section) {
+        return;
+      }
+      emit("meaningful-interaction", {
+        actionType: "navigate-section",
+        valueCategory: button.dataset.section
+      });
       setState(button.dataset.section);
     }));
     const actionNames = {
@@ -13263,14 +13874,27 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             <button type="button" data-remove-question class="button button-secondary">\u0412\u0438\u0434\u0430\u043B\u0438\u0442\u0438</button>`;
       questions.append(row);
       rows.push(row);
-      emit("meaningful-interaction", { actionType: "add-question", valueCategory: "question" });
+      emit("meaningful-interaction", {
+        actionType: "add-question",
+        valueCategory: "question"
+      });
       setState(root.dataset.variant === "B" ? "QuestionsList" : "QuestionEditor");
-      const bind = (selector, actionType) => row.querySelector(selector).addEventListener("change", () => {
-        if (actionType === "set-question-type")
-          row.querySelector("[data-rating-options]").hidden = row.querySelector("[data-question-type]").value !== "Rating";
-        emit("meaningful-interaction", { actionType, valueCategory: "changed" });
+      const bind = (selector, actionType) => row.querySelector(
+        selector
+      ).addEventListener("change", () => {
+        if (actionType === "set-question-type") {
+          row.querySelector("[data-rating-options]").hidden = row.querySelector(
+            "[data-question-type]"
+          ).value !== "Rating";
+        }
+        emit("meaningful-interaction", {
+          actionType,
+          valueCategory: "changed"
+        });
         const expected = expectedSurveyState.questions[rows.indexOf(row)];
-        if (!expected) return;
+        if (!expected) {
+          return;
+        }
         const input = row.querySelector(selector);
         const actual = input instanceof HTMLInputElement && input.type === "checkbox" ? input.checked : input instanceof HTMLInputElement && input.type === "number" ? Number(input.value) : input.value.trim();
         const key = actionType === "set-question-text" ? "text" : actionType === "set-question-type" ? "type" : actionType === "set-question-required" ? "required" : actionType === "set-rating-min" ? "min" : "max";
@@ -13284,15 +13908,23 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       row.querySelector("[data-remove-question]").addEventListener("click", () => {
         rows.splice(rows.indexOf(row), 1);
         row.remove();
-        emit("meaningful-interaction", { actionType: "remove-question", valueCategory: "question" });
+        emit("meaningful-interaction", {
+          actionType: "remove-question",
+          valueCategory: "question"
+        });
         setState("QuestionsList");
       });
     });
     root.querySelector("[data-survey-save]").addEventListener("click", () => {
       const state = read();
       const success = JSON.stringify(state) === JSON.stringify(expectedSurveyState);
-      emit("meaningful-interaction", { actionType: "save", valueCategory: "survey" });
-      if (!success && failedSaveActionIndex === null) failedSaveActionIndex = significantActionIndex;
+      emit("meaningful-interaction", {
+        actionType: "save",
+        valueCategory: "survey"
+      });
+      if (!success && failedSaveActionIndex === null) {
+        failedSaveActionIndex = significantActionIndex;
+      }
       if (success && failedSaveActionIndex !== null) {
         const severity = classifyRecoveredFinalState(failedSaveActionIndex, significantActionIndex);
         emit("error", {
@@ -13303,47 +13935,73 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         failedSaveActionIndex = null;
       }
       root.querySelector("[data-survey-message]").textContent = success ? "\u0410\u043D\u043A\u0435\u0442\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E. \u0417\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E." : "\u0410\u043D\u043A\u0435\u0442\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E, \u0430\u043B\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043D\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0454 \u0443\u043C\u043E\u0432\u0430\u043C \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F.";
-      emit("task-completed", { taskSuccess: success, finalState: state });
+      emit("task-completed", {
+        taskSuccess: success,
+        finalState: state
+      });
     });
     return read;
   }
 
-  // src/semantic-event.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\semantic-event.ts
   function splitSemanticEvent(detail) {
     const { eventType, finalState, ...telemetryPayload } = detail;
-    return { eventType: String(eventType), finalState, telemetryPayload };
+    return {
+      eventType: String(eventType),
+      finalState,
+      telemetryPayload
+    };
   }
 
-  // src/session-calibration.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\session-calibration.ts
   var STORAGE_KEY = "cognitive-load.session-calibration.v2";
   function canReuseCalibration(stored, sessionId, viewport) {
-    if (!stored || stored.sessionId !== sessionId) return false;
+    if (!stored || stored.sessionId !== sessionId) {
+      return false;
+    }
     const calibration = stored.calibration;
-    const widthChange = Math.abs(calibration.viewportWidth - viewport.width) / Math.max(1, calibration.viewportWidth);
-    const heightChange = Math.abs(calibration.viewportHeight - viewport.height) / Math.max(1, calibration.viewportHeight);
-    return typeof calibration.id === "string" && typeof calibration.clientCreatedAt === "string" && widthChange <= 0.02 && heightChange <= 0.02 && calibration.devicePixelRatio === viewport.devicePixelRatio && calibration.quality?.schemaVersion === 2 && Array.isArray(calibration.model?.xCoefficients) && Array.isArray(calibration.model?.yCoefficients);
+    return !!calibration && typeof calibration.id === "string" && typeof calibration.clientCreatedAt === "string" && calibration.devicePixelRatio === viewport.devicePixelRatio && (calibration.quality?.schemaVersion === 2 || calibration.quality?.schemaVersion === 3) && canMapCalibrationToViewport(
+      calibration,
+      viewport.width,
+      viewport.height,
+      viewport.geometry === void 0 ? captureGazeViewportGeometry() : viewport.geometry
+    ) && Array.isArray(calibration.model?.xCoefficients) && Array.isArray(calibration.model?.yCoefficients);
   }
-  function loadSessionCalibration(sessionId, storage = sessionStorage) {
+  function loadSessionCalibration(sessionId, storage) {
     try {
-      const raw = storage.getItem(STORAGE_KEY);
+      const raw = (storage ?? sessionStorage).getItem(STORAGE_KEY);
       const stored = raw ? JSON.parse(raw) : null;
-      const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio: globalThis.devicePixelRatio ?? 1 };
+      const viewport = {
+        width: innerWidth,
+        height: innerHeight,
+        devicePixelRatio: globalThis.devicePixelRatio ?? 1
+      };
       return canReuseCalibration(stored, sessionId, viewport) ? stored.calibration : null;
     } catch {
       return null;
     }
   }
-  function saveSessionCalibration(sessionId, calibration, storage = sessionStorage) {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ sessionId, calibration }));
+  function saveSessionCalibration(sessionId, calibration, storage) {
+    try {
+      (storage ?? sessionStorage).setItem(STORAGE_KEY, JSON.stringify({
+        sessionId,
+        calibration
+      }));
+    } catch {
+    }
   }
 
-  // src/hosted-runner.ts
+  // source:C:\Users\Yuliia\Documents\CognitiveLoad\src\CognitiveLoad.ParticipantWeb\ClientApp\src\hosted-runner.ts
   var host = document.querySelector("#hosted-runner");
   if (host) {
     const metricRoot = document.querySelector("#interface-root.metric-interface");
-    if (metricRoot) initializeMetricVerificationInterface(metricRoot);
+    if (metricRoot) {
+      initializeMetricVerificationInterface(metricRoot);
+    }
     const surveyRoot = document.querySelector("#interface-root.survey-builder");
-    if (surveyRoot) initializeSurveyBuilder(surveyRoot);
+    if (surveyRoot) {
+      initializeSurveyBuilder(surveyRoot);
+    }
     void run(host);
   }
   async function run(container) {
@@ -13367,18 +14025,24 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       diagnostics.lifecycle("authorizing");
       sessionStorage.setItem(SESSION_CREDENTIAL_KEY, JSON.stringify(credential));
       lease = await acquireHostedRunnerLease(executionId);
-      if (!lease)
+      if (!lease) {
         throw new Error("This Hosted interface is already active in another tab or window.");
+      }
       const transport = new FetchHostedTransport(apiBaseUrl);
       const plan = await transport.getPlan(credential);
       const execution = plan.interfaces.find((item) => item.executionId === executionId);
-      if (!execution) throw new Error("This interface execution does not belong to the active Session.");
-      if (execution.deliveryMode !== "Hosted" || !execution.hostedTemplateKey)
+      if (!execution) {
+        throw new Error("This interface execution does not belong to the active Session.");
+      }
+      if (execution.deliveryMode !== "Hosted" || !execution.hostedTemplateKey) {
         throw new Error("This execution is not a Hosted interface.");
+      }
       const gazeSetup = await setupGaze(container, plan.gazeTrackingPolicy, diagnostics, credential.sessionId);
       await waitForMeasuredTaskStart();
       const activeTask = execution.tasks.find((task) => task.status === 2) ?? execution.tasks.find((task) => task.status === 1);
-      if (!activeTask) throw new Error("No task is available for this interface execution.");
+      if (!activeTask) {
+        throw new Error("No task is available for this interface execution.");
+      }
       const adapter = new HostedTelemetryAdapter(
         credential,
         execution,
@@ -13389,11 +14053,19 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         {
           onStatus: (value) => {
             diagnostics.browserStatus(value);
-            status.textContent = { preparing: "\u041F\u0456\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430\u2026", capturing: "\u0417\u0430\u043F\u0438\u0441 \u0430\u043A\u0442\u0438\u0432\u043D\u0438\u0439", stopping: "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E\u2026", sealed: "\u0417\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E", error: "\u041F\u043E\u043C\u0438\u043B\u043A\u0430 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043D\u044F" }[value.state];
+            status.textContent = {
+              preparing: "\u041F\u0456\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430\u2026",
+              capturing: "\u0417\u0430\u043F\u0438\u0441 \u0430\u043A\u0442\u0438\u0432\u043D\u0438\u0439",
+              stopping: "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E\u2026",
+              sealed: "\u0417\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E",
+              error: "\u041F\u043E\u043C\u0438\u043B\u043A\u0430 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043D\u044F"
+            }[value.state];
             status.classList.toggle("success", value.state === "capturing" || value.state === "sealed");
           },
           onDomFeatureSnapshot: (snapshot, sequence) => {
-            features2.textContent = `Snapshot ${sequence} ${snapshot.features.totalDomNodes} root nodes, ${snapshot.features.visibleDomNodes} visible, ${snapshot.features.interactiveElementsCount} interactive; ${snapshot.extractionDurationMs.toFixed(2)} ms.`;
+            features2.textContent = `Snapshot ${sequence} ${snapshot.features.totalDomNodes} root nodes, ${snapshot.features.visibleDomNodes} visible, ${snapshot.features.interactiveElementsCount} interactive; ${snapshot.extractionDurationMs.toFixed(
+              2
+            )} ms.`;
             diagnostics.snapshot(snapshot, sequence);
           },
           onBrowserEvent: (event, sequence) => diagnostics.browserEvent(event, sequence),
@@ -13402,10 +14074,17 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       );
       const gazeAdapter = gazeSetup ? new HostedGazeAdapter(credential, execution, transport, gazeSetup.runtime, gazeSetup.calibration, {
         onStatus: (state, streamId) => diagnostics.gazeStream(state, streamId),
-        onSample: (sample, calibrated, sequence) => diagnostics.gazeSample(sample, calibrated, sequence, gazeSetup.runtime.stats),
+        onSample: (sample, calibrated, sequence) => diagnostics.gazeSample(
+          sample,
+          calibrated,
+          sequence,
+          gazeSetup.runtime.stats
+        ),
         onBatch: (accepted, duplicates) => diagnostics.batch("gaze", accepted, duplicates)
       }, interactionRoot) : null;
-      if (gazeAdapter) await gazeAdapter.prepare();
+      if (gazeAdapter) {
+        await gazeAdapter.prepare();
+      }
       await adapter.start();
       if (activeTask.status === 1) {
         await transport.transitionTask(credential, execution.executionId, activeTask.executionId, "start");
@@ -13425,7 +14104,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       diagnostics.log("Browser tracker started");
       const semanticHandler = (raw) => {
         const detail = raw.detail;
-        if (!detail || typeof detail.eventType !== "string") return;
+        if (!detail || typeof detail.eventType !== "string") {
+          return;
+        }
         const { eventType, finalState, telemetryPayload } = splitSemanticEvent(detail);
         if (eventType === "task-completed") {
           taskSucceeded = detail.taskSuccess !== false;
@@ -13433,17 +14114,25 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           finishButton.disabled = false;
           message.textContent = taskSucceeded ? "\u0417\u0430\u0432\u0434\u0430\u043D\u043D\u044F \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E \u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u043E. \u041D\u0430\u0442\u0438\u0441\u043D\u0456\u0442\u044C \xAB\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F\xBB." : "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E, \u0430\u043B\u0435 \u0432\u0456\u043D \u043D\u0435 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0454 \u0443\u043C\u043E\u0432\u0430\u043C. \u041C\u043E\u0436\u043D\u0430 \u0432\u0438\u043F\u0440\u0430\u0432\u0438\u0442\u0438 \u0430\u043D\u043A\u0435\u0442\u0443 \u0430\u0431\u043E \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F.";
         }
-        void adapter.captureSemantic(eventType, telemetryPayload);
+        void adapter.captureSemantic(
+          eventType,
+          telemetryPayload
+        );
       };
       const focusLost = () => void adapter.captureSemantic("focus-lost", { focusState: "out-of-app" });
       const focusRestored = () => void adapter.captureSemantic("focus-restored", { focusState: "in-app" });
-      const visibilityChanged = () => void adapter.captureSemantic("visibility-changed", { visibilityState: document.visibilityState });
+      const visibilityChanged = () => void adapter.captureSemantic(
+        "visibility-changed",
+        { visibilityState: document.visibilityState }
+      );
       window.addEventListener("cognitive-load:metric-event", semanticHandler);
       window.addEventListener("blur", focusLost);
       window.addEventListener("focus", focusRestored);
       document.addEventListener("visibilitychange", visibilityChanged);
       const initialState = interactionRoot.getAttribute("data-logical-state-id");
-      if (initialState) await adapter.captureSemantic("state-changed", { logicalStateId: initialState });
+      if (initialState) {
+        await adapter.captureSemantic("state-changed", { logicalStateId: initialState });
+      }
       const removeMetricListeners = () => {
         window.removeEventListener("cognitive-load:metric-event", semanticHandler);
         window.removeEventListener("blur", focusLost);
@@ -13464,7 +14153,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         }
       });
       finishButton.addEventListener("click", async () => {
-        if (!await confirmFinish()) return;
+        if (!await confirmFinish()) {
+          return;
+        }
         setButtonLoading(finishButton, true, "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0438 \u0437\u0430\u0432\u0434\u0430\u043D\u043D\u044F", "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E\u2026");
         replayButton.disabled = true;
         message.textContent = "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u043C\u043E \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0438\u2026 \u041D\u0435 \u0437\u0430\u043A\u0440\u0438\u0432\u0430\u0439\u0442\u0435 \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0443.";
@@ -13477,8 +14168,16 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           }
           removeMetricListeners();
           await adapter.stopFlushSeal();
-          if (gazeAdapter) await gazeAdapter.stopFlushSeal();
-          await finishTasks(transport, credential, execution, taskSucceeded || savedFinalState !== void 0, savedFinalState);
+          if (gazeAdapter) {
+            await gazeAdapter.stopFlushSeal();
+          }
+          await finishTasks(
+            transport,
+            credential,
+            execution,
+            taskSucceeded || savedFinalState !== void 0,
+            savedFinalState
+          );
           if (plan.requiresPostTaskAssessment && (taskSucceeded || savedFinalState !== void 0)) {
             lease?.release();
             lease = null;
@@ -13487,7 +14186,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             return;
           }
           const completedPlan = await adapter.completeExecution();
-          if (completedPlan.interfaces.every((item) => item.status >= 3)) await transport.completeSession(credential);
+          if (completedPlan.interfaces.every((item) => item.status >= 3)) {
+            await transport.completeSession(credential);
+          }
           lease?.release();
           lease = null;
           message.textContent = "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0438 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E. \u0412\u0456\u0434\u043A\u0440\u0438\u0432\u0430\u0454\u043C\u043E \u0441\u0442\u043E\u0440\u0456\u043D\u043A\u0443 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043D\u044F\u2026";
@@ -13514,18 +14215,30 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
   }
   async function setupGaze(container, policy, diagnostics, sessionId) {
     const decision = gazePolicyDecision(policy);
-    if (!decision.requestCamera) return null;
-    const setup = requiredElement("#gaze-setup"), preview = requiredElement("#gaze-preview");
-    const allow = requiredElement("#allow-camera"), start = requiredElement("#start-calibration");
-    const skip = requiredElement("#continue-without-gaze"), message = requiredElement("#gaze-message");
+    if (!decision.requestCamera) {
+      return null;
+    }
+    const setup = requiredElement("#gaze-setup"), preview = requiredElement(
+      "#gaze-preview"
+    );
+    const allow = requiredElement("#allow-camera"), start = requiredElement(
+      "#start-calibration"
+    );
+    const skip = requiredElement("#continue-without-gaze"), message = requiredElement(
+      "#gaze-message"
+    );
     setup.hidden = false;
-    if (decision.allowContinueWithoutGaze) skip.hidden = false;
+    if (decision.allowContinueWithoutGaze) {
+      skip.hidden = false;
+    }
     return new Promise((resolve) => {
       let runtime;
       let calibrationResult = loadSessionCalibration(sessionId) ?? void 0;
       let previewTimer;
       const finishWithout = () => {
-        if (previewTimer !== void 0) globalThis.clearInterval(previewTimer);
+        if (previewTimer !== void 0) {
+          globalThis.clearInterval(previewTimer);
+        }
         runtime?.stop();
         diagnostics.camera("skipped");
         setup.hidden = true;
@@ -13540,7 +14253,12 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         message.textContent = "\u0417\u0430\u0432\u0430\u043D\u0442\u0430\u0436\u0443\u0454\u043C\u043E \u043C\u043E\u0434\u0435\u043B\u0456 \u0442\u0430 \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0430\u0454\u043C\u043E \u043A\u0430\u043C\u0435\u0440\u0443\u2026";
         diagnostics.camera("connecting");
         try {
-          runtime = new BrowserGazeRuntime(preview, { faceModelUrl: requiredData(container, "faceModelUrl"), gazeModelUrl: requiredData(container, "gazeModelUrl"), wasmPaths: "/js/ort/", samplesPerSecond: 8 });
+          runtime = new BrowserGazeRuntime(preview, {
+            faceModelUrl: requiredData(container, "faceModelUrl"),
+            gazeModelUrl: requiredData(container, "gazeModelUrl"),
+            wasmPaths: "/js/ort/",
+            samplesPerSecond: 8
+          });
           await runtime.initialize();
           start.disabled = false;
           allow.hidden = true;
@@ -13548,7 +14266,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
             start.textContent = "\u041F\u0440\u043E\u0434\u043E\u0432\u0436\u0438\u0442\u0438 \u0437 \u043D\u0430\u044F\u0432\u043D\u0438\u043C \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F\u043C";
             message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0446\u0456\u0454\u0457 \u0441\u0435\u0441\u0456\u0457 \u0432\u0436\u0435 \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043E - \u043F\u043E\u0432\u0442\u043E\u0440\u044E\u0432\u0430\u0442\u0438 9 \u0442\u043E\u0447\u043E\u043A \u043D\u0435 \u043F\u043E\u0442\u0440\u0456\u0431\u043D\u043E.";
             diagnostics.calibration("reused for current session");
-          } else message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041F\u0435\u0440\u0435\u043A\u043E\u043D\u0430\u0439\u0442\u0435\u0441\u044F, \u0449\u043E \u043E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E, \u0456 \u043F\u043E\u0447\u0438\u043D\u0430\u0439\u0442\u0435 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F.";
+          } else {
+            message.textContent = "\u041A\u0430\u043C\u0435\u0440\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041F\u0435\u0440\u0435\u043A\u043E\u043D\u0430\u0439\u0442\u0435\u0441\u044F, \u0449\u043E \u043E\u0431\u043B\u0438\u0447\u0447\u044F \u0432\u0438\u0434\u043D\u043E, \u0456 \u043F\u043E\u0447\u0438\u043D\u0430\u0439\u0442\u0435 \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F.";
+          }
           diagnostics.camera("connected");
           const faceIndicator = requiredElement("#face-indicator"), cameraState = requiredElement("#camera-state");
           const checkFace = async () => {
@@ -13574,27 +14294,42 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           allow.disabled = false;
           allow.textContent = "\u0421\u043F\u0440\u043E\u0431\u0443\u0432\u0430\u0442\u0438 \u0449\u0435 \u0440\u0430\u0437";
           diagnostics.camera(`error:${code}`);
-          if (policy === "Optional") skip.hidden = false;
+          if (policy === "Optional") {
+            skip.hidden = false;
+          }
         }
       });
       start.addEventListener("click", async () => {
         if (calibrationResult) {
           setup.hidden = true;
           container.hidden = false;
-          resolve({ runtime, calibration: calibrationResult });
+          resolve({
+            runtime,
+            calibration: calibrationResult
+          });
           return;
         }
-        if (!runtime) return;
-        if (previewTimer !== void 0) globalThis.clearInterval(previewTimer);
+        if (!runtime) {
+          return;
+        }
+        if (previewTimer !== void 0) {
+          globalThis.clearInterval(previewTimer);
+        }
         start.disabled = true;
         message.textContent = "\u041F\u043E\u0447\u0438\u043D\u0430\u0454\u043C\u043E \u043A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F\u2026";
         diagnostics.calibration("starting");
         try {
-          const controller = new CalibrationController(runtime, requiredElement("#calibration-overlay"), requiredElement("#calibration-dot"), requiredElement("#calibration-prompt"), (value) => diagnostics.calibration(value));
+          const controller = new CalibrationController(
+            runtime,
+            requiredElement("#calibration-overlay"),
+            requiredElement("#calibration-dot"),
+            requiredElement("#calibration-prompt"),
+            (value) => diagnostics.calibration(value)
+          );
           calibrationResult = await controller.run();
           saveSessionCalibration(sessionId, calibrationResult);
           diagnostics.calibration(`completed; p95=${Number(calibrationResult.quality.p95NormalizedError).toFixed(3)}`);
-          message.textContent = "\u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E. \u0412\u043E\u043D\u043E \u0431\u0443\u0434\u0435 \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u0430\u043D\u0435 \u0434\u043B\u044F \u043D\u0430\u0441\u0442\u0443\u043F\u043D\u0438\u0445 \u0437\u0430\u0432\u0434\u0430\u043D\u044C \u0446\u0456\u0454\u0457 \u0441\u0435\u0441\u0456\u0457.";
+          message.textContent = "\u041A\u0430\u043B\u0456\u0431\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0443\u0441\u043F\u0456\u0448\u043D\u043E \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E.";
           start.textContent = "\u041F\u043E\u0447\u0430\u0442\u0438 \u0435\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442";
           start.disabled = false;
         } catch (error) {
@@ -13603,7 +14338,9 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
           diagnostics.calibration(`failed ${detail}`);
           message.textContent = calibrationFailureMessage(error);
           start.disabled = false;
-          if (policy === "Optional") skip.hidden = false;
+          if (policy === "Optional") {
+            skip.hidden = false;
+          }
         }
       });
     });
@@ -13619,10 +14356,15 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
       redirect: "error",
       signal: AbortSignal.timeout(1e4)
     });
-    if (!response.ok)
+    if (!response.ok) {
       throw new Error("The participant Session credential is missing or expired. Return to the participant page.");
+    }
     const value = await response.json();
-    return { sessionId: value.sessionId, token: value.sessionAccessToken, expiresAt: value.expiresAt };
+    return {
+      sessionId: value.sessionId,
+      token: value.sessionAccessToken,
+      expiresAt: value.expiresAt
+    };
   }
   async function finishTasks(transport, credential, execution, succeeded = true, finalState) {
     for (const task of execution.tasks) {
@@ -13631,19 +14373,29 @@ ${u}`, c = n.createShaderModule({ code: d, label: e.name });
         task.status = 2;
       }
       if (task.status === 2) {
-        await transport.transitionTask(credential, execution.executionId, task.executionId, succeeded ? "complete" : "fail", finalState);
+        await transport.transitionTask(
+          credential,
+          execution.executionId,
+          task.executionId,
+          succeeded ? "complete" : "fail",
+          finalState
+        );
         task.status = succeeded ? 3 : 4;
       }
     }
   }
   function requiredData(element, name) {
     const value = element.dataset[name];
-    if (!value) throw new Error(`Missing Hosted runner configuration ${String(name)}.`);
+    if (!value) {
+      throw new Error(`Missing Hosted runner configuration ${String(name)}.`);
+    }
     return value;
   }
   function requiredElement(selector) {
     const element = document.querySelector(selector);
-    if (!element) throw new Error(`Hosted runner element is missing ${selector}.`);
+    if (!element) {
+      throw new Error(`Hosted runner element is missing ${selector}.`);
+    }
     return element;
   }
   function showError(element, error) {

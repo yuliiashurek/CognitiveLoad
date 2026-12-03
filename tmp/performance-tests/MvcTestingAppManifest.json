@@ -1,0 +1,8 @@
+{
+  "CognitiveLoad.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Yuliia\\Documents\\CognitiveLoad\\src\\CognitiveLoad.Api",
+  "CognitiveLoad.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Yuliia\\Documents\\CognitiveLoad\\src\\CognitiveLoad.Application",
+  "CognitiveLoad.Bootstrapper, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Yuliia\\Documents\\CognitiveLoad\\src\\CognitiveLoad.Bootstrapper",
+  "CognitiveLoad.Contracts, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Yuliia\\Documents\\CognitiveLoad\\src\\CognitiveLoad.Contracts",
+  "CognitiveLoad.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Yuliia\\Documents\\CognitiveLoad\\src\\CognitiveLoad.Domain",
+  "CognitiveLoad.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Yuliia\\Documents\\CognitiveLoad\\src\\CognitiveLoad.Infrastructure"
+}

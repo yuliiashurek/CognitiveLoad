@@ -1,0 +1,70 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="6a804545-3137-4d04-bd23-151f0e4eb6bb" name="Yuliia@YULIIAPC 2026-11-17 21:40:40" runUser="YULIIAPC\CodexSandboxOffline" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-17T21:40:40.9609943+02:00" queuing="2026-11-17T21:40:40.9609944+02:00" start="2026-11-17T21:40:39.0313216+02:00" finish="2026-11-17T21:40:48.9558048+02:00" />
+  <TestSettings name="default" id="69fa3509-8fc1-421b-8730-a9e00f5b4f6a">
+    <Deployment runDeploymentRoot="Yuliia_YULIIAPC_2026-11-17_21_40_40" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="ee85b141-7ad3-4deb-bd9e-128ed5acffa9" testId="286daf45-c71c-27c0-24c2-dd18068f18c9" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 8, historicalMissingGaze: False)" computerName="YULIIAPC" duration="00:00:01.9470815" startTime="2026-11-17T21:40:45.3075769+02:00" endTime="2026-11-17T21:40:47.2551322+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ee85b141-7ad3-4deb-bd9e-128ed5acffa9" />
+    <UnitTestResult executionId="1b8ea294-53eb-44b0-aa22-080f76de96fa" testId="8fe64b3e-ee59-77ed-4d4b-4e83d5751487" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 7, historicalMissingGaze: False)" computerName="YULIIAPC" duration="00:00:05.2799390" startTime="2026-11-17T21:40:40.0220603+02:00" endTime="2026-11-17T21:40:45.3072989+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1b8ea294-53eb-44b0-aa22-080f76de96fa" />
+    <UnitTestResult executionId="21a0c61c-42b7-41c1-9ea1-0a2c8ee0c123" testId="88f42042-b10a-8a09-84ee-d19ca0459ae5" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 7, historicalMissingGaze: True)" computerName="YULIIAPC" duration="00:00:01.6228673" startTime="2026-11-17T21:40:47.2553315+02:00" endTime="2026-11-17T21:40:48.8786657+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="21a0c61c-42b7-41c1-9ea1-0a2c8ee0c123" />
+    <UnitTestResult executionId="f8fc5c2a-0128-45cc-a404-d2b70688773d" testId="05aa515a-9d91-4d58-2e8a-47c2eb341bc6" testName="CognitiveLoad.IntegrationTests.GazeQualityReassessmentTests.Gaze_refresh_updates_only_gaze_and_preserves_reference_other_intervals_and_cached_result(partial: False)" computerName="YULIIAPC" duration="00:00:01.6825419" startTime="2026-11-17T21:40:44.8936852+02:00" endTime="2026-11-17T21:40:46.5739774+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f8fc5c2a-0128-45cc-a404-d2b70688773d" />
+    <UnitTestResult executionId="76ea0c1f-8632-442b-ac85-912731af2b67" testId="75bc4ee5-462e-b1d6-213f-ecb14ff84658" testName="CognitiveLoad.IntegrationTests.GazeQualityReassessmentTests.Gaze_refresh_updates_only_gaze_and_preserves_reference_other_intervals_and_cached_result(partial: True)" computerName="YULIIAPC" duration="00:00:04.8633518" startTime="2026-11-17T21:40:40.0220797+02:00" endTime="2026-11-17T21:40:44.8906149+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="76ea0c1f-8632-442b-ac85-912731af2b67" />
+    <UnitTestResult executionId="c6469cb0-c156-47bc-8cba-2b3c99c6ec00" testId="6bf5f661-3fa0-9e94-8db7-8df5781461d3" testName="CognitiveLoad.IntegrationTests.GazeModelUsageTests.Required_gaze_uses_partial_observations_and_falls_back_only_when_no_usable_dwell_or_calibration" computerName="YULIIAPC" duration="00:00:04.9815552" startTime="2026-11-17T21:40:40.0220146+02:00" endTime="2026-11-17T21:40:45.0086272+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c6469cb0-c156-47bc-8cba-2b3c99c6ec00" />
+    <UnitTestResult executionId="2b9877c3-8c46-4b84-b993-227f46e54a69" testId="5e4043fe-1fee-ab32-72b9-028af18ba2f5" testName="CognitiveLoad.IntegrationTests.WorkloadTrainingWorkerTests.Worker_waits_for_data_and_coalesces_changes_during_training" computerName="YULIIAPC" duration="00:00:00.0492538" startTime="2026-11-17T21:40:40.0204389+02:00" endTime="2026-11-17T21:40:40.0814922+02:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2b9877c3-8c46-4b84-b993-227f46e54a69" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="CognitiveLoad.IntegrationTests.GazeQualityReassessmentTests.Gaze_refresh_updates_only_gaze_and_preserves_reference_other_intervals_and_cached_result(partial: False)" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="05aa515a-9d91-4d58-2e8a-47c2eb341bc6">
+      <Execution id="f8fc5c2a-0128-45cc-a404-d2b70688773d" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.GazeQualityReassessmentTests" name="Gaze_refresh_updates_only_gaze_and_preserves_reference_other_intervals_and_cached_result" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 7, historicalMissingGaze: False)" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="8fe64b3e-ee59-77ed-4d4b-4e83d5751487">
+      <Execution id="1b8ea294-53eb-44b0-aa22-080f76de96fa" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingTests" name="Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.GazeModelUsageTests.Required_gaze_uses_partial_observations_and_falls_back_only_when_no_usable_dwell_or_calibration" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="6bf5f661-3fa0-9e94-8db7-8df5781461d3">
+      <Execution id="c6469cb0-c156-47bc-8cba-2b3c99c6ec00" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.GazeModelUsageTests" name="Required_gaze_uses_partial_observations_and_falls_back_only_when_no_usable_dwell_or_calibration" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingWorkerTests.Worker_waits_for_data_and_coalesces_changes_during_training" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="5e4043fe-1fee-ab32-72b9-028af18ba2f5">
+      <Execution id="2b9877c3-8c46-4b84-b993-227f46e54a69" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingWorkerTests" name="Worker_waits_for_data_and_coalesces_changes_during_training" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.GazeQualityReassessmentTests.Gaze_refresh_updates_only_gaze_and_preserves_reference_other_intervals_and_cached_result(partial: True)" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="75bc4ee5-462e-b1d6-213f-ecb14ff84658">
+      <Execution id="76ea0c1f-8632-442b-ac85-912731af2b67" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.GazeQualityReassessmentTests" name="Gaze_refresh_updates_only_gaze_and_preserves_reference_other_intervals_and_cached_result" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 8, historicalMissingGaze: False)" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="286daf45-c71c-27c0-24c2-dd18068f18c9">
+      <Execution id="ee85b141-7ad3-4deb-bd9e-128ed5acffa9" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingTests" name="Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt" />
+    </UnitTest>
+    <UnitTest name="CognitiveLoad.IntegrationTests.WorkloadTrainingTests.Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt(metricCount: 7, historicalMissingGaze: True)" storage="c:\users\yuliia\documents\cognitiveload\tmp\gaze-utilization-integration\cognitiveload.integrationtests.dll" id="88f42042-b10a-8a09-84ee-d19ca0459ae5">
+      <Execution id="21a0c61c-42b7-41c1-9ea1-0a2c8ee0c123" />
+      <TestMethod codeBase="C:\Users\Yuliia\Documents\CognitiveLoad\tmp\gaze-utilization-integration\CognitiveLoad.IntegrationTests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="CognitiveLoad.IntegrationTests.WorkloadTrainingTests" name="Five_passages_by_one_person_train_and_each_five_new_passages_trigger_one_attempt" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="286daf45-c71c-27c0-24c2-dd18068f18c9" executionId="ee85b141-7ad3-4deb-bd9e-128ed5acffa9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8fe64b3e-ee59-77ed-4d4b-4e83d5751487" executionId="1b8ea294-53eb-44b0-aa22-080f76de96fa" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="88f42042-b10a-8a09-84ee-d19ca0459ae5" executionId="21a0c61c-42b7-41c1-9ea1-0a2c8ee0c123" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="05aa515a-9d91-4d58-2e8a-47c2eb341bc6" executionId="f8fc5c2a-0128-45cc-a404-d2b70688773d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="75bc4ee5-462e-b1d6-213f-ecb14ff84658" executionId="76ea0c1f-8632-442b-ac85-912731af2b67" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6bf5f661-3fa0-9e94-8db7-8df5781461d3" executionId="c6469cb0-c156-47bc-8cba-2b3c99c6ec00" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5e4043fe-1fee-ab32-72b9-028af18ba2f5" executionId="2b9877c3-8c46-4b84-b993-227f46e54a69" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="7" executed="7" passed="7" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.15)&#xD;
+[xUnit.net 00:00:00.36]   Discovering: CognitiveLoad.IntegrationTests&#xD;
+[xUnit.net 00:00:00.43]   Discovered:  CognitiveLoad.IntegrationTests&#xD;
+[xUnit.net 00:00:00.46]   Starting:    CognitiveLoad.IntegrationTests&#xD;
+[xUnit.net 00:00:09.35]   Finished:    CognitiveLoad.IntegrationTests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

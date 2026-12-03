@@ -1,8 +1,5 @@
 [CmdletBinding()]
-param(
-    [string]$Email = 'yuliiashurekop@gmail.com',
-    [switch]$ResetPassword
-)
+param([string]$Email = 'yuliiashurekop@gmail.com', [switch]$ResetPassword)
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

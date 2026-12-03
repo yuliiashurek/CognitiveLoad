@@ -18,6 +18,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Shared\ApiGateway.cs" Link="ApiGateway.cs" />
+    <Compile Include="..\..\src\CognitiveLoad.AdminWeb\Models\AdminReferenceView.cs" Link="AdminReferenceView.cs" />
   </ItemGroup>
 
   <ItemGroup>

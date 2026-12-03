@@ -7,7 +7,7 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsx --test tests/core.test.ts tests/frame-pump.test.ts"
+    "test": "tsx --test tests/core.test.ts tests/frame-pump.test.ts tests/recovery.test.ts"
   },
   "dependencies": {
     "onnxruntime-web": "^1.23.2"

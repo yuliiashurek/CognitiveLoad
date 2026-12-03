@@ -10,18 +10,18 @@ builder.AddAccountWeb(true);
 builder.Services.AddHealthChecks();
 builder.Services.AddHttpClient("CognitiveLoadApi", client =>
 {
-    client.BaseAddress = new Uri((
-        builder.Configuration["Api:InternalBaseUrl"]
-        ?? throw new InvalidOperationException("Api:InternalBaseUrl is not configured."))
-        .TrimEnd('/') + "/");
+	client.BaseAddress = new Uri((
+		builder.Configuration["Api:InternalBaseUrl"]
+		?? throw new InvalidOperationException("Api:InternalBaseUrl is not configured."))
+		.TrimEnd('/') + "/");
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }).AddHttpMessageHandler<AccountApiHandler>();
 
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error");
-    app.UseHsts();
+	app.UseExceptionHandler("/Error");
+	app.UseHsts();
 }
 
 app.UseHttpsRedirection();

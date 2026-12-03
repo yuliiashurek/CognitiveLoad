@@ -4,13 +4,16 @@ namespace CognitiveLoad.Infrastructure.Security;
 
 public static class AccountEmailTemplate
 {
-    public static string Information(string title, string description, string note) => Create(title, description, "", "", note);
-    public static string Create(string title, string description, string action, string url, string note)
-    {
-        static string E(string value) => WebUtility.HtmlEncode(value);
-        var actionHtml = string.IsNullOrEmpty(url) ? "" : $"<a href=\"{E(url)}\" style=\"display:inline-block;background:#b45309;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 22px;border-radius:9px\">{E(action)}</a>";
-        var fallbackHtml = string.IsNullOrEmpty(url) ? "" : $"<hr style=\"border:0;border-top:1px solid #e7e1d9;margin:24px 0\"><p style=\"font-size:12px;color:#78716c\">Якщо кнопка не відкривається, скопіюйте це посилання у браузер</p><p style=\"font-size:12px;word-break:break-all\"><a href=\"{E(url)}\" style=\"color:#7c2d12\">{E(url)}</a></p>";
-        return $"""
+	public static string Information(string title, string description, string note) => Create(title, description, "",
+		"", note);
+	public static string Create(string title, string description, string action, string url, string note)
+	{
+		static string E(string value) => WebUtility.HtmlEncode(value);
+		var actionHtml = string.IsNullOrEmpty(url) ? "" : $"<a href=\"{E(url)}\" style=\"display:inline-block;background:#b45309;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 22px;border-radius:9px\">{E(
+			action)}</a>";
+		var fallbackHtml = string.IsNullOrEmpty(url) ? "" : $"<hr style=\"border:0;border-top:1px solid #e7e1d9;margin:24px 0\"><p style=\"font-size:12px;color:#78716c\">Якщо кнопка не відкривається, скопіюйте це посилання у браузер</p><p style=\"font-size:12px;word-break:break-all\"><a href=\"{E(
+			url)}\" style=\"color:#7c2d12\">{E(url)}</a></p>";
+		return $"""
             <!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
             <body style="margin:0;background:#f7f5f2;color:#292524;font-family:Arial,sans-serif">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f5f2;padding:40px 16px"><tr><td align="center">
@@ -25,5 +28,5 @@ public static class AccountEmailTemplate
             </table><p style="font-size:12px;color:#78716c">CognitiveLoad · Участь у дослідженнях</p>
             </td></tr></table></body></html>
             """;
-    }
+	}
 }

@@ -1,31 +1,30 @@
 <article id="interface-root" aria-label="Application-owned demo interface">
-    <header>
-        <p class="eyebrow">Тестовий інтерфейс</p>
-        <h1>Вибір робочого середовища</h1>
-        <p>Оберіть варіанти, які найкраще відповідають вашим уподобанням, додайте один пункт і перегляньте інформацію нижче.</p>
-    </header>
-    <section class="demo-panel">
-        <h2>Оберіть місце для роботи</h2>
-        <div class="demo-options">
-            <button type="button">Тиха кімната</button>
-            <button type="button">Спільний офіс</button>
-            <button type="button">Простір надворі</button>
-        </div>
-        <label for="demo-frequency">Бажана тривалість зосередженої роботи</label>
-        <select id="demo-frequency">
-                <option>25 хвилин</option><option>45 хвилин</option><option>60 хвилин</option>
-        </select>
-    </section>
-    <section class="demo-panel">
-        <h2>Додатковий список</h2>
-        <button id="demo-add-item" type="button">Додати пункт</button>
-        <ul id="demo-items"><li>Початковий пункт</li></ul>
-    </section>
-    <section class="demo-reading">
-        <h2>Інформація для перегляду</h2>
-        @for (var index = 1; index <= 12; index++)
-        {
-            <p>Розділ @index містить нейтральний демонстраційний текст. Прокрутіть сторінку, щоб переглянути наступні розділи.</p>
-        }
-    </section>
+	<header>
+		<h1>Вибір робочого середовища</h1>
+		<p>Оберіть варіанти, які найкраще відповідають вашим уподобанням, додайте один пункт і перегляньте інформацію нижче.</p>
+	</header>
+	<section class="demo-panel">
+		<h2>Оберіть місце для роботи</h2>
+		<div class="demo-options">
+			<button type="button">Тиха кімната</button>
+			<button type="button">Спільний офіс</button>
+			<button type="button">Простір надворі</button>
+		</div>
+		<label for="demo-frequency">Бажана тривалість зосередженої роботи</label>
+		<select id="demo-frequency">
+				<option>25 хвилин</option><option>45 хвилин</option><option>60 хвилин</option>
+		</select>
+	</section>
+	<section class="demo-panel">
+		<h2>Додатковий список</h2>
+		<button id="demo-add-item" type="button">Додати пункт</button>
+		<ul id="demo-items"><li>Початковий пункт</li></ul>
+	</section>
+	<section class="demo-reading">
+		<h2>Інформація для перегляду</h2>
+		@for (var index = 1; index <= 12; index++)
+		{
+			<p>Розділ @index містить нейтральний демонстраційний текст. Прокрутіть сторінку, щоб переглянути наступні розділи.</p>
+		}
+	</section>
 </article>

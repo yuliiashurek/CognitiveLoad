@@ -1,65 +1,108 @@
 @using System.Globalization
+@using CognitiveLoad.Contracts
 @model IndexModel
 @{
-    var selected = Model.SelectedExperiment!;
-    var dataset = Model.SelectedDataset;
-    var successful = dataset?.Rows.Where(x => !x.IsVerification && !x.TechnicalFailure && x.TaskResult == "Success").ToArray() ?? [];
-    var meanTlx = successful.Where(x => x.RawNasaTlxScore.HasValue).Select(x => x.RawNasaTlxScore).Average();
-    var meanIndex = successful.Where(x => x.IntegralIndex.HasValue).Select(x => x.IntegralIndex).Average();
+	var selected = Model.SelectedExperiment!;
+	var dataset = Model.SelectedDataset;
+	var successful = dataset?.Rows.Where(x => !x.IsVerification && !x.TechnicalFailure && x.TaskResult == "Success").ToArray() ?? [];
+	var meanTlx = successful.Where(x => x.RawNasaTlxScore.HasValue).Select(x => x.RawNasaTlxScore).Average();
+	var variants = selected.Interfaces.OrderBy(x => x.DefaultPresentationOrder).ToArray();
+	var classification = InterfaceWorkloadClassification.Calculate(dataset?.Rows ?? [], variants.Select(x => x.Id).ToArray());
+	double? meanIndex = classification.SampleCount == 0 ? null
+		: classification.Interfaces.Sum(x => (x.Mean ?? 0) * x.Count) / classification.SampleCount;
 }
 <section class="admin-card dashboard-panel experiment-results" data-expandable-panel="results">
-    <div class="panel-toolbar panel-titlebar">
-        <div><p class="eyebrow">Результати</p><h2>Огляд проходжень</h2></div>
-        <button class="icon-button panel-expand" type="button" data-expand-panel="results" aria-label="Розгорнути результати" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button>
-    </div>
-    <div class="results-panel-body">
-        <div class="summary-strip compact-summary"><div class="summary-tile"><strong>@(dataset?.ParticipantCount ?? 0)</strong><span>учасники</span></div><div class="summary-tile"><strong>@(dataset?.CompletedCount ?? 0)</strong><span>завершено</span></div><div class="summary-tile"><strong>@(dataset?.TechnicalFailureCount ?? 0)</strong><span>технічні помилки</span></div><div class="summary-tile"><strong>@(meanTlx?.ToString("0.00") ?? "-")</strong><span>середній NASA‑TLX · n=@successful.Count(x => x.RawNasaTlxScore.HasValue)</span></div><div class="summary-tile"><strong>@(meanIndex?.ToString("0.00") ?? "-")</strong><span>середній інтегральний · n=@successful.Count(x => x.IntegralIndex.HasValue)</span></div></div>
-        <div class="result-tabs" role="tablist"><button class="active" type="button" data-result-tab="executions">Проходження</button><button type="button" data-result-tab="metrics">Показники</button><button type="button" data-result-tab="analytics">Аналітика</button></div>
-        @if (selected.Interfaces.Count > 1)
-        {
-            <button type="button" class="btn btn-secondary" data-result-tab="comparison">Порівняння варіантів</button>
-            <div data-result-panel="comparison" class="result-panel" hidden><partial name="_ExperimentComparison" model="Model" /></div>
-        }
-        <div data-result-panel="executions" class="result-panel">
-            @{ var executionRows = dataset?.Rows.ToArray() ?? []; }
-            <form id="execution-export" method="get" action="/ExperimentDataset"><input type="hidden" name="handler" value="Export"><input type="hidden" name="ExperimentId" value="@selected.Id"></form>
-            <div class="execution-toolbar"><button class="btn btn-secondary btn-compact" form="execution-export" type="submit">Завантажити CSV</button><button class="btn btn-secondary btn-compact" type="button" data-toggle-execution-details disabled="@(executionRows.Length == 0)"><span aria-hidden="true">◧</span> Деталі проходжень</button><form method="post" asp-page-handler="OpenRun" asp-route-experimentId="@selected.Id" asp-route-verification="false" target="_blank"><button class="btn btn-primary btn-compact" type="submit"><span aria-hidden="true">↗</span> Відкрити тестове проходження</button></form></div>
-            <div class="execution-browser" data-execution-browser>
-                <div class="table-scroll execution-table-scroll"><table class="metrics-table execution-table" data-sortable-executions><thead><tr><th data-sort-skip><input type="checkbox" data-select-all-executions aria-label="Вибрати всі проходження"></th><th data-sort-type="number">Дата і час</th><th>Учасник</th><th>Тип</th><th>Інтерфейс / варіант</th><th>Статус</th><th data-sort-type="number">NASA‑TLX</th><th data-sort-type="number">Інтегральний показник</th><th data-sort-type="number">Δ індекс − TLX</th></tr></thead><tbody>
-                @for (var index = 0; index < executionRows.Length; index++)
-                {
-                    var row = executionRows[index];
-                    <tr class="@(index == 0 ? "selected" : null)" data-execution-row data-execution-id="@row.SessionTaskExecutionId" tabindex="0"><td><input form="execution-export" type="checkbox" name="ExecutionIds" value="@row.SessionTaskExecutionId" data-export-execution aria-label="Вибрати @row.AnonymousCode"></td><td data-sort-value="@row.StartedAt?.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)">@(row.StartedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-")</td><td>@row.AnonymousCode</td><td>@(row.IsVerification ? "Еталон" : "Учасник")</td><td>@row.InterfaceCondition</td><td>@(row.TechnicalFailure ? "Технічна помилка" : row.TaskResult ?? "-")</td><td data-sort-value="@row.RawNasaTlxScore?.ToString(CultureInfo.InvariantCulture)">@(row.RawNasaTlxScore?.ToString("0.00") ?? "-")</td><td data-sort-value="@row.IntegralIndex?.ToString(CultureInfo.InvariantCulture)"><partial name="_IntegralIndex" model="row" /></td><td data-sort-value="@row.IntegralIndexDifference?.ToString(CultureInfo.InvariantCulture)">@(row.IntegralIndexDifference?.ToString("+0.00;-0.00;0.00") ?? "-")</td></tr>
-                }
-                </tbody></table></div>
-                <aside class="execution-detail-panel" data-execution-details hidden aria-live="polite">
-                    @for (var index = 0; index < executionRows.Length; index++)
-                    {
-                        var row = executionRows[index];
-                        <article data-execution-detail="@row.SessionTaskExecutionId" hidden="@(index != 0)">
-                            <div class="panel-toolbar"><div><p class="eyebrow">Вибране проходження</p><h3>@row.AnonymousCode · @row.InterfaceCondition</h3></div><a class="icon-link" href="/MetricsReview?taskExecutionId=@row.SessionTaskExecutionId" aria-label="Відкрити повну технічну інформацію" title="Повна технічна інформація">↗</a></div>
-                            <dl class="execution-detail-grid">
-                                <dt>Тип</dt><dd>@(row.IsVerification ? "Еталонне проходження" : "Учасник")</dd>
-                                <dt>Статус</dt><dd>@(row.TechnicalFailure ? "Технічна помилка" : row.TaskResult ?? "-")</dd>
-                                <dt>Початок</dt><dd>@(row.StartedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "-")</dd>
-                                <dt>Завершення</dt><dd>@(row.FinishedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "-")</dd>
-                                <dt>Час виконання</dt><dd>@(row.TaskCompletionTime?.ToString("0") ?? "-") ms</dd>
-                                <dt>Успішність</dt><dd>@(row.TaskSuccess == true ? "Успішно" : row.TaskSuccess == false ? "Неуспішно" : "-")</dd>
-                                <dt>Browser events</dt><dd>@row.BrowserEventCount</dd>
-                                <dt>Gaze samples</dt><dd>@row.GazeSampleCount (@(row.ValidGazeSampleCount?.ToString() ?? "-") valid)</dd>
-                                <dt>Бездіяльність</dt><dd>@(row.InactivityRatio?.ToString("0.###") ?? "-")</dd>
-                                <dt>Revisit rate</dt><dd>@(row.RevisitRate?.ToString("0.###") ?? "-")</dd>
-                                <dt>NASA‑TLX</dt><dd>@(row.RawNasaTlxScore?.ToString("0.##") ?? "-")</dd>
-                                <dt>Інтегральний показник</dt><dd><partial name="_IntegralIndex" model="row" /></dd>
-                                <dt>Δ індекс − TLX</dt><dd>@(row.IntegralIndexDifference?.ToString("+0.00;-0.00;0.00") ?? "-")</dd>
-                                <dt>Quality flags</dt><dd>@(string.IsNullOrWhiteSpace(row.QualityFlags) ? "Немає" : row.QualityFlags)</dd>
-                            </dl>
-                        </article>
-                    }
-                </aside>
-            </div>
-        </div>
-        <div data-result-panel="metrics" class="result-panel" hidden><div class="metric-preview-grid"><article><span>Середній час</span><strong>@(dataset?.Rows.Where(x => x.TaskCompletionTime.HasValue).Select(x => x.TaskCompletionTime!.Value).DefaultIfEmpty().Average().ToString("0") ?? "0") ms</strong></article><article><span>Середня бездіяльність</span><strong>@(dataset?.Rows.Where(x => x.InactivityRatio.HasValue).Select(x => x.InactivityRatio!.Value).DefaultIfEmpty().Average().ToString("0.###") ?? "0")</strong></article><article><span>Browser events</span><strong>@(dataset?.Rows.Sum(x => x.BrowserEventCount) ?? 0)</strong></article><article><span>Gaze samples</span><strong>@(dataset?.Rows.Sum(x => x.GazeSampleCount) ?? 0)</strong></article></div></div>
-        <div data-result-panel="analytics" class="result-panel" hidden><partial name="_ExperimentAnalytics" model="Model" /></div>
-    </div>
+	<div class="panel-toolbar panel-titlebar">
+		<div><h2>Огляд проходжень</h2></div>
+		<button class="icon-button panel-expand" type="button" data-expand-panel="results" aria-label="Розгорнути результати" title="Розгорнути блок"><span aria-hidden="true">⤢</span></button>
+	</div>
+	<div class="results-panel-body">
+		<div class="summary-strip compact-summary"><div class="summary-tile"><strong>@(dataset?.ParticipantCount ?? 0)</strong><span>учасники</span></div><div class="summary-tile"><strong>@(dataset?.CompletedCount ?? 0)</strong><span>завершено</span></div><div class="summary-tile"><strong>@(meanTlx?.ToString("0.00") ?? "-")</strong><span>середній NASA‑TLX</span></div><div class="summary-tile"><strong>@(meanIndex?.ToString("0.00") ?? "-")</strong><span>середній інтегральний</span></div>
+			<div class="summary-tile classification-summary"><strong>Класифікація</strong>
+				<div class="classification-squares" aria-label="Навантаження інтерфейсів у порядку їх відображення">
+				@foreach (var variant in variants)
+				{
+					var result = classification.Interfaces.Single(x => x.InterfaceId == variant.Id);
+					<span class="workload-square @result.Category" role="img" tabindex="0" title="@variant.Name: @result.Label" aria-label="@variant.Name: @result.Label"></span>
+				}
+				</div>
+			</div>
+		</div>
+		<div class="result-tabs" role="tablist"><button class="active" type="button" data-result-tab="executions">Проходження</button><button type="button" data-result-tab="metrics">Показники</button><button type="button" data-result-tab="analytics">Аналітика</button>
+			@if (selected.Interfaces.Count > 1)
+			{
+				<button type="button" data-result-tab="comparison">Порівняння варіантів</button>
+			}
+			<button type="button" data-result-tab="classification">Класифікація</button>
+		</div>
+		@if (selected.Interfaces.Count > 1)
+		{
+			<div data-result-panel="comparison" class="result-panel" hidden><partial name="_ExperimentComparison" model="Model" /></div>
+		}
+		<div data-result-panel="executions" class="result-panel">
+			@{ var executionRows = dataset?.Rows.Where(row => !row.IsVerification).ToArray() ?? []; }
+			<form id="execution-export" method="get" action="/ExperimentDataset"><input type="hidden" name="handler" value="Export"><input type="hidden" name="ExperimentId" value="@selected.Id"></form>
+			<div class="execution-toolbar"><button class="btn btn-secondary btn-compact" form="execution-export" type="submit">Завантажити CSV</button><button class="btn btn-secondary btn-compact" type="button" data-toggle-execution-details disabled="@(executionRows.Length == 0)">Деталі проходжень</button><form method="post" asp-page-handler="OpenRun" asp-route-experimentId="@selected.Id" asp-route-verification="false" target="_blank"><button class="btn btn-primary btn-compact" type="submit">Відкрити тестове проходження</button></form></div>
+			<div class="execution-browser" data-execution-browser>
+				<div class="table-scroll execution-table-scroll"><table class="metrics-table execution-table" data-sortable-executions><thead><tr><th data-sort-skip><input type="checkbox" data-select-all-executions aria-label="Вибрати всі проходження"></th><th data-sort-type="number">Дата і час</th><th>Учасник</th><th>Тип</th><th>Інтерфейс / варіант</th><th>Статус</th><th data-sort-type="number">NASA‑TLX</th><th data-sort-type="number">Інтегральний показник</th><th data-sort-type="number">Δ індекс − TLX</th></tr></thead><tbody>
+				@for (var index = 0; index < executionRows.Length; index++)
+				{
+					var row = executionRows[index];
+					<tr class="@(index == 0 ? "selected" : null)" data-execution-row data-execution-id="@row.SessionTaskExecutionId" tabindex="0"><td><input form="execution-export" type="checkbox" name="ExecutionIds" value="@row.SessionTaskExecutionId" data-export-execution aria-label="Вибрати @row.AnonymousCode"></td><td data-sort-value="@row.StartedAt?.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)">@(row.StartedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-")</td><td>@row.AnonymousCode</td><td>@(row.IsVerification ? "Еталон" : "Учасник")</td><td>@row.InterfaceCondition</td><td>@(row.TechnicalFailure ? "Технічна помилка" : row.TaskResult ?? "-")</td><td data-sort-value="@row.RawNasaTlxScore?.ToString(CultureInfo.InvariantCulture)">@(row.RawNasaTlxScore?.ToString("0.00") ?? "-")</td><td data-sort-value="@row.IntegralIndex?.ToString(CultureInfo.InvariantCulture)"><partial name="_IntegralIndex" model="row" /></td><td data-sort-value="@row.IntegralIndexDifference?.ToString(CultureInfo.InvariantCulture)">@(row.IntegralIndexDifference?.ToString("+0.00;-0.00;0.00") ?? "-")</td></tr>
+				}
+				</tbody></table></div>
+				<aside class="execution-detail-panel" data-execution-details hidden aria-live="polite">
+					@for (var index = 0; index < executionRows.Length; index++)
+					{
+						var row = executionRows[index];
+						<article data-execution-detail="@row.SessionTaskExecutionId" hidden="@(index != 0)">
+							<div class="panel-toolbar"><div><h3>@row.AnonymousCode · @row.InterfaceCondition</h3></div><a class="icon-link" href="/MetricsReview?taskExecutionId=@row.SessionTaskExecutionId" aria-label="Відкрити повну технічну інформацію" title="Повна технічна інформація">↗</a></div>
+							<dl class="execution-detail-grid">
+								<dt>Тип</dt><dd>@(row.IsVerification ? "Еталонне проходження" : "Учасник")</dd>
+								<dt>Статус</dt><dd>@(row.TechnicalFailure ? "Технічна помилка" : row.TaskResult ?? "-")</dd>
+								<dt>Початок</dt><dd>@(row.StartedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "-")</dd>
+								<dt>Завершення</dt><dd>@(row.FinishedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "-")</dd>
+								<dt>Час виконання</dt><dd>@(row.TaskCompletionTime?.ToString("0") ?? "-") ms</dd>
+								<dt>Активний час еталона</dt><dd>@((row.ReferenceActiveTimeMs / 1000)?.ToString("0.00") ?? "-") с</dd>
+								<dt>Час відносно еталона</dt><dd>@(row.RelativeTaskCompletionTime?.ToString("0.00") ?? "-") × <small>1 - як еталон; 2 - удвічі довше</small></dd>
+								<dt>Успішність</dt><dd>@(row.TaskSuccess == true ? "Успішно" : row.TaskSuccess == false ? "Неуспішно" : "-")</dd>
+								<dt>Browser events</dt><dd>@row.BrowserEventCount</dd>
+								<dt>Gaze samples</dt><dd>@row.GazeSampleCount (@(row.ValidGazeSampleCount?.ToString() ?? "-") valid)</dd>
+								<dt>Бездіяльність</dt><dd>@(row.InactivityRatio?.ToString("0.###") ?? "-")</dd>
+								<dt>Revisit rate</dt><dd>@(row.RevisitRate?.ToString("0.###") ?? "-")</dd>
+								<dt>NASA‑TLX</dt><dd>@(row.RawNasaTlxScore?.ToString("0.##") ?? "-")</dd>
+								<dt>Інтегральний показник</dt><dd><partial name="_IntegralIndex" model="row" /></dd>
+								<dt>Δ індекс − TLX</dt><dd>@(row.IntegralIndexDifference?.ToString("+0.00;-0.00;0.00") ?? "-")</dd>
+										<dt>Quality flags</dt><dd>@(string.IsNullOrWhiteSpace(row.QualityFlags) ? "Немає" : row.QualityFlags)</dd>
+										<dt>Розрахунок за пунктами</dt><dd><a href="/MetricsReview?TaskExecutionId=@row.SessionTaskExecutionId">Показники та обрані еталонні шляхи</a></dd>
+							</dl>
+						</article>
+					}
+				</aside>
+			</div>
+		</div>
+		<div data-result-panel="metrics" class="result-panel" hidden><div class="metric-preview-grid"><article><span>Середній час</span><strong>@(dataset?.Rows.Where(x => x.TaskCompletionTime.HasValue).Select(x => x.TaskCompletionTime!.Value).DefaultIfEmpty().Average().ToString("0") ?? "0") ms</strong></article><article><span>Середня бездіяльність</span><strong>@(dataset?.Rows.Where(x => x.InactivityRatio.HasValue).Select(x => x.InactivityRatio!.Value).DefaultIfEmpty().Average().ToString("0.###") ?? "0")</strong></article><article><span>Browser events</span><strong>@(dataset?.Rows.Sum(x => x.BrowserEventCount) ?? 0)</strong></article><article><span>Gaze samples</span><strong>@(dataset?.Rows.Sum(x => x.GazeSampleCount) ?? 0)</strong></article></div></div>
+		<div data-result-panel="analytics" class="result-panel" hidden><partial name="_ExperimentAnalytics" model="Model" /></div>
+		<div data-result-panel="classification" class="result-panel workload-classification" hidden>
+			<h3>Навантаження за інтерфейсами</h3>
+			<p>Єдина шкала для всіх інтерфейсів та експериментів. Категорія визначається за середнім наявних інтегральних показників незалежно від успішності проходжень. Еталони й відсутні оцінки не враховуються.</p>
+			<ul class="classification-method">
+				<li><span class="workload-category lower">Низьке навантаження</span> - від 0 до менш ніж @InterfaceWorkloadClassification.ModerateMinimum балів.</li>
+				<li><span class="workload-category typical">Помірне навантаження</span> - від @InterfaceWorkloadClassification.ModerateMinimum до @InterfaceWorkloadClassification.ModerateMaximum балів включно.</li>
+				<li><span class="workload-category higher">Високе навантаження</span> - понад @InterfaceWorkloadClassification.ModerateMaximum і до 100 балів.</li>
+			</ul>
+			@foreach (var variant in variants)
+			{
+				var result = classification.Interfaces.Single(x => x.InterfaceId == variant.Id);
+				<article class="interface-workload-result">
+					<div><h4>@variant.Name</h4><span class="workload-category @result.Category">@result.Label</span></div>
+					<p>Середній показник: <strong>@(result.Mean?.ToString("0.00") ?? "-")</strong> / 100 · оцінок: @result.Count</p>
+					@if (result.Count == 0)
+					{
+						<p class="field-help">Шкала доступна. Категорія з’явиться після отримання першого інтегрального показника.</p>
+					}
+				</article>
+			}
+		</div>
+	</div>
 </section>

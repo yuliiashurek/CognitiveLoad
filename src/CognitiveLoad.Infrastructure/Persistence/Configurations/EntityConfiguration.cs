@@ -5,12 +5,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace CognitiveLoad.Infrastructure.Persistence.Configurations;
 
 internal abstract class EntityConfiguration<TEntity> : IEntityTypeConfiguration<TEntity>
-    where TEntity : Entity
+	where TEntity : Entity
 {
-    public virtual void Configure(EntityTypeBuilder<TEntity> builder)
-    {
-        builder.Property(entity => entity.Id)
-            .HasColumnName("id")
-            .ValueGeneratedNever();
-    }
+	public virtual void Configure(EntityTypeBuilder<TEntity> builder)
+	{
+		builder.Property(entity => entity.Id)
+			.HasColumnName("id")
+			.ValueGeneratedNever();
+	}
 }

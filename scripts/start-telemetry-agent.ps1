@@ -1,10 +1,5 @@
-param(
-    [ValidateRange(640, 16000)][int]$ScreenWidth = 1536,
-    [ValidateRange(480, 16000)][int]$ScreenHeight = 864,
-    [int]$ScreenX = 0,
-    [int]$ScreenY = 0,
-    [ValidateRange(0, 20)][int]$CameraIndex = 0
-)
+param([ValidateRange(640, 16000)][int]$ScreenWidth = 1536, [ValidateRange(480, 16000)][int]$ScreenHeight = 864,
+	[int]$ScreenX = 0, [int]$ScreenY = 0, [ValidateRange(0, 20)][int]$CameraIndex = 0)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $projectRoot

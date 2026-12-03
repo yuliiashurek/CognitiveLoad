@@ -1,6 +1,4 @@
-param(
-    [string]$Destination = (Join-Path $PSScriptRoot '..\src\CognitiveLoad.TrackingAgent\models')
-)
+param([string]$Destination = (Join-Path $PSScriptRoot '..\src\CognitiveLoad.TrackingAgent\models'))
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Destination | Out-Null

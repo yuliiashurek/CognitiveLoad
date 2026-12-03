@@ -11,28 +11,28 @@ namespace CognitiveLoad.IntegrationTests;
 
 public sealed class MigrationUpgradeTests
 {
-    [Fact]
-    public async Task Hosted_migration_backfills_existing_interfaces_and_enforces_delivery_shape()
-    {
-        await using var postgres = await TestDatabase.StartAsync();
+	[Fact]
+	public async Task Hosted_migration_backfills_existing_interfaces_and_enforces_delivery_shape()
+	{
+		await using var postgres = await TestDatabase.StartAsync();
 
-        var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
-            .UseNpgsql(postgres.Connection)
-            .Options;
-        await using var context = new CognitiveLoadDbContext(options);
-        var migrator = context.Database.GetService<IMigrator>();
-        await migrator.MigrateAsync("20260902182726_RawTelemetryIngestion");
+		var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
+			.UseNpgsql(postgres.Connection)
+			.Options;
+		await using var context = new CognitiveLoadDbContext(options);
+		var migrator = context.Database.GetService<IMigrator>();
+		await migrator.MigrateAsync("20260902182726_RawTelemetryIngestion");
 
-        var experimentId = Guid.NewGuid();
-        var interfaceId = Guid.NewGuid();
-        const string experimentTitle = "Upgrade source";
-        const string interfaceName = "Existing external";
-        const string externalUrl = "https://example.test/original";
-        const string version = "v1";
-        const string invalidName = "Invalid hosted";
-        const string invalidUrl = "https://example.test/invalid";
-        const string hostedTemplate = "cognitive-load-demo-v1";
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+		var experimentId = Guid.NewGuid();
+		var interfaceId = Guid.NewGuid();
+		const string experimentTitle = "Upgrade source";
+		const string interfaceName = "Existing external";
+		const string externalUrl = "https://example.test/original";
+		const string version = "v1";
+		const string invalidName = "Invalid hosted";
+		const string invalidUrl = "https://example.test/invalid";
+		const string hostedTemplate = "cognitive-load-demo-v1";
+		await context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO experiments (id, title, status, created_at)
             VALUES ({experimentId}, {experimentTitle}, {(short)ExperimentStatus.Draft}, {DateTimeOffset.UtcNow});
             INSERT INTO experiment_interfaces
@@ -40,80 +40,76 @@ public sealed class MigrationUpgradeTests
             VALUES
                 ({interfaceId}, {experimentId}, {interfaceName}, {externalUrl}, {version}, {1});
             """);
-        var telemetryEventId = await SeedExistingBrowserTelemetryAsync(context, experimentId, interfaceId);
+		var telemetryEventId = await SeedExistingBrowserTelemetryAsync(context, experimentId, interfaceId);
 
-        await migrator.MigrateAsync();
-        context.ChangeTracker.Clear();
-        var upgraded = await context.ExperimentInterfaces.AsNoTracking()
-            .SingleAsync(item => item.Id == interfaceId);
+		await migrator.MigrateAsync();
+		context.ChangeTracker.Clear();
+		var upgraded = await context.ExperimentInterfaces.AsNoTracking()
+			.SingleAsync(item => item.Id == interfaceId);
 
-        Assert.Equal(InterfaceDeliveryMode.External, upgraded.DeliveryMode);
-        Assert.Equal("https://example.test/original", upgraded.StartUrl);
-        Assert.Equal("https://example.test", upgraded.AllowedOrigin);
-        Assert.True(upgraded.TrackingEnabled);
-        Assert.Null(upgraded.HostedTemplateKey);
-        Assert.Contains("20260908203203_HostedInterfaceDelivery",
-            await context.Database.GetAppliedMigrationsAsync());
-        Assert.Contains("20260909064320_PersistDomFeatureSnapshots",
-            await context.Database.GetAppliedMigrationsAsync());
-        Assert.Contains("20260930191659_ExternalWebsiteResearchFlow",
-            await context.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(1, await context.Set<BrowserTelemetryEvent>()
-            .CountAsync(item => item.Id == telemetryEventId));
+		Assert.Equal(InterfaceDeliveryMode.External, upgraded.DeliveryMode);
+		Assert.Equal("https://example.test/original", upgraded.StartUrl);
+		Assert.Equal("https://example.test", upgraded.AllowedOrigin);
+		Assert.True(upgraded.TrackingEnabled);
+		Assert.Null(upgraded.HostedTemplateKey);
+		Assert.Contains("20260908203203_HostedInterfaceDelivery", await context.Database.GetAppliedMigrationsAsync());
+		Assert.Contains("20260909064320_PersistDomFeatureSnapshots", await context.Database.GetAppliedMigrationsAsync());
+		Assert.Contains("20260930191659_ExternalWebsiteResearchFlow",
+			await context.Database.GetAppliedMigrationsAsync());
+		Assert.Equal(1, await context.Set<BrowserTelemetryEvent>()
+			.CountAsync(item => item.Id == telemetryEventId));
 
-        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            context.Database.ExecuteSqlInterpolatedAsync($"""
+		var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+			context.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO experiment_interfaces
                     (id, experiment_id, name, delivery_mode, start_url, hosted_template_key, version_label, default_presentation_order)
                 VALUES
                     ({Guid.NewGuid()}, {experimentId}, {invalidName}, {(short)InterfaceDeliveryMode.Hosted},
                      {invalidUrl}, {hostedTemplate}, {version}, {2});
                 """));
-        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
-    }
+		Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+	}
 
-    [Fact]
-    public async Task Clean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible()
-    {
-        await using var postgres = await TestDatabase.StartAsync();
-        var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
-            .UseNpgsql(postgres.Connection)
-            .Options;
-        await using var context = new CognitiveLoadDbContext(options);
+	[Fact]
+	public async Task Clean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible()
+	{
+		await using var postgres = await TestDatabase.StartAsync();
+		var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
+			.UseNpgsql(postgres.Connection)
+			.Options;
+		await using var context = new CognitiveLoadDbContext(options);
 
-        await context.Database.MigrateAsync();
+		await context.Database.MigrateAsync();
 
-        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
-        Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
-            .Count(name => name.EndsWith("HostedInterfaceDelivery", StringComparison.Ordinal)));
-        Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
-            .Count(name => name.EndsWith("PersistDomFeatureSnapshots", StringComparison.Ordinal)));
-        Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
-            .Count(name => name.EndsWith("ExternalWebsiteResearchFlow", StringComparison.Ordinal)));
-        Assert.Equal("dom_feature_snapshots", await RelationNameAsync(context, "dom_feature_snapshots"));
+		Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+		Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
+			.Count(name => name.EndsWith("HostedInterfaceDelivery", StringComparison.Ordinal)));
+		Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
+			.Count(name => name.EndsWith("PersistDomFeatureSnapshots", StringComparison.Ordinal)));
+		Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
+			.Count(name => name.EndsWith("ExternalWebsiteResearchFlow", StringComparison.Ordinal)));
+		Assert.Equal("dom_feature_snapshots", await RelationNameAsync(context, "dom_feature_snapshots"));
 
-        var migrator = context.Database.GetService<IMigrator>();
-        await migrator.MigrateAsync("20260908203203_HostedInterfaceDelivery");
-        Assert.Null(await RelationNameAsync(context, "dom_feature_snapshots"));
-        Assert.Equal("browser_telemetry_events", await RelationNameAsync(context, "browser_telemetry_events"));
-        await migrator.MigrateAsync();
-        Assert.Empty(await context.Database.GetPendingMigrationsAsync());
-    }
+		var migrator = context.Database.GetService<IMigrator>();
+		await migrator.MigrateAsync("20260908203203_HostedInterfaceDelivery");
+		Assert.Null(await RelationNameAsync(context, "dom_feature_snapshots"));
+		Assert.Equal("browser_telemetry_events", await RelationNameAsync(context, "browser_telemetry_events"));
+		await migrator.MigrateAsync();
+		Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+	}
 
-    private static async Task<Guid> SeedExistingBrowserTelemetryAsync(
-        CognitiveLoadDbContext context,
-        Guid experimentId,
-        Guid interfaceId)
-    {
-        var participantId = Guid.NewGuid();
-        var linkId = Guid.NewGuid();
-        var sessionId = Guid.NewGuid();
-        var executionId = Guid.NewGuid();
-        var streamId = Guid.NewGuid();
-        var epochId = Guid.NewGuid();
-        var eventId = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+	private static async Task<Guid> SeedExistingBrowserTelemetryAsync(CognitiveLoadDbContext context, Guid experimentId,
+		Guid interfaceId)
+	{
+		var participantId = Guid.NewGuid();
+		var linkId = Guid.NewGuid();
+		var sessionId = Guid.NewGuid();
+		var executionId = Guid.NewGuid();
+		var streamId = Guid.NewGuid();
+		var epochId = Guid.NewGuid();
+		var eventId = Guid.NewGuid();
+		var now = DateTimeOffset.UtcNow;
+		await context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO participants (id, anonymous_code, created_at)
             VALUES ({participantId}, {"P-UPGRADE01"}, {now});
             INSERT INTO experiment_access_links (id, experiment_id, token_hash, status, created_at)
@@ -139,23 +135,22 @@ public sealed class MigrationUpgradeTests
                     {"pointer"}, {1}, {"{\"origin\":\"https://example.test\",\"pageKey\":\"p1_abcdefghijklmnopqrstuv\"}"}::jsonb,
                     {new string('a', 64)});
             """);
-        return eventId;
-    }
+		return eventId;
+	}
 
-    private static async Task<string?> RelationNameAsync(CognitiveLoadDbContext context, string name)
-    {
-        await context.Database.OpenConnectionAsync();
-        try
-        {
-            await using var command = new NpgsqlCommand(
-                "SELECT to_regclass(@name)::text",
-                (NpgsqlConnection)context.Database.GetDbConnection());
-            command.Parameters.AddWithValue("name", name);
-            return await command.ExecuteScalarAsync() as string;
-        }
-        finally
-        {
-            await context.Database.CloseConnectionAsync();
-        }
-    }
+	private static async Task<string?> RelationNameAsync(CognitiveLoadDbContext context, string name)
+	{
+		await context.Database.OpenConnectionAsync();
+		try
+		{
+			await using var command = new NpgsqlCommand("SELECT to_regclass(@name)::text",
+				(NpgsqlConnection)context.Database.GetDbConnection());
+			command.Parameters.AddWithValue("name", name);
+			return await command.ExecuteScalarAsync() as string;
+		}
+		finally
+		{
+			await context.Database.CloseConnectionAsync();
+		}
+	}
 }

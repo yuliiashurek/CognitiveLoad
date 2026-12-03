@@ -1,30 +1,30 @@
 <article id="interface-root" class="metric-interface variant-b" data-variant="B" data-logical-state-id="RequestList" data-requires-success="true" aria-label="Інтерфейс обробки заявки">
-    <header><p class="eyebrow">Заявки</p><h1>Реєстр заявок</h1><p>Доступні заявки та параметри збереження.</p></header>
-    <section id="request-list" class="metric-state">
-        <h2>Усі заявки</h2><p>Оберіть номер заявки зі списку.</p>
-        <div class="request-grid request-grid-dense">
-            @foreach (var request in new[] { "A-101", "A-102", "A-103", "A-105", "A-106", "A-107", "A-108", "A-109", "A-110", "A-111", "A-112", "A-113", "A-114", "A-115", "A-116", "A-117", "A-118", "A-119", "A-120", "A-121", "A-122", "A-123", "A-104", "A-124" })
-            { <button type="button" class="request-button" data-request="@request">@request</button> }
-        </div>
-        <p id="request-message" class="validation-message" role="status"></p>
-    </section>
-    <section id="request-edit" class="metric-state" hidden>
-        <h2>Заявка A-104</h2>
-        <label>Номер заявки<input value="A-104" readonly></label>
-        <nav class="request-tabs" aria-label="Розділи заявки">
-            <button type="button" data-request-tab="Priority">Пріоритет</button>
-            <button type="button" data-request-tab="Category">Категорія</button>
-            <button type="button" data-request-tab="Review">Перевірка й збереження</button>
-        </nav>
-        <div data-tab-panel="Priority"><label>Пріоритет<select id="request-priority"><option value="">Оберіть…</option><option>Low</option><option>Medium</option><option>High</option></select></label></div>
-        <div data-tab-panel="Category" hidden><label>Категорія<select id="request-category"><option value="">Оберіть…</option><option>General</option><option>Financial</option><option>Technical</option></select></label></div>
-        <div data-tab-panel="Review" hidden>
-            <label class="checkbox-label"><input id="request-review" type="checkbox"> Потребує перевірки</label>
-            <label>Коментар<input id="request-comment" autocomplete="off"></label>
-            <div class="metric-spacer" aria-hidden="true"><p>Перевірте параметри заявки перед збереженням.</p></div>
-            <p id="save-message" class="validation-message" role="alert"></p>
-            <div class="metric-actions"><button id="request-back" type="button">Назад</button><button id="request-save" type="button" class="metric-primary">Зберегти</button></div>
-        </div>
-    </section>
-    <section id="request-completed" class="metric-state success-panel" hidden><h2>Заявку успішно збережено</h2><p>Завершіть завдання у верхній панелі.</p></section>
+	<header><h1>Реєстр заявок</h1><p>Доступні заявки та параметри збереження.</p></header>
+	<section id="request-list" class="metric-state">
+		<h2>Усі заявки</h2><p>Оберіть номер заявки зі списку.</p>
+		<div class="request-grid request-grid-dense">
+			@foreach (var request in new[] { "A-101", "A-102", "A-103", "A-105", "A-106", "A-107", "A-108", "A-109", "A-110", "A-111", "A-112", "A-113", "A-114", "A-115", "A-116", "A-117", "A-118", "A-119", "A-120", "A-121", "A-122", "A-123", "A-104", "A-124" })
+			{ <button type="button" class="request-button" data-request="@request">@request</button> }
+		</div>
+		<p id="request-message" class="validation-message" role="status"></p>
+	</section>
+	<section id="request-edit" class="metric-state" hidden>
+		<h2>Заявка A-104</h2>
+		<label>Номер заявки<input value="A-104" readonly></label>
+		<nav class="request-tabs" aria-label="Розділи заявки">
+			<button type="button" data-request-tab="Priority">Пріоритет</button>
+			<button type="button" data-request-tab="Category">Категорія</button>
+			<button type="button" data-request-tab="Review">Перевірка й збереження</button>
+		</nav>
+		<div data-tab-panel="Priority"><label>Пріоритет<select id="request-priority"><option value="">Оберіть…</option><option>Low</option><option>Medium</option><option>High</option></select></label></div>
+		<div data-tab-panel="Category" hidden><label>Категорія<select id="request-category"><option value="">Оберіть…</option><option>General</option><option>Financial</option><option>Technical</option></select></label></div>
+		<div data-tab-panel="Review" hidden>
+			<label class="checkbox-label"><input id="request-review" type="checkbox"> Потребує перевірки</label>
+			<label>Коментар<input id="request-comment" autocomplete="off"></label>
+			<div class="metric-spacer" aria-hidden="true"><p>Перевірте параметри заявки перед збереженням.</p></div>
+			<p id="save-message" class="validation-message" role="alert"></p>
+			<div class="metric-actions"><button id="request-back" type="button">Назад</button><button id="request-save" type="button" class="metric-primary">Зберегти</button></div>
+		</div>
+	</section>
+	<section id="request-completed" class="metric-state success-panel" hidden><h2>Заявку успішно збережено</h2><p>Завершіть завдання у верхній панелі.</p></section>
 </article>

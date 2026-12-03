@@ -72,13 +72,16 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiments", null, t =>
                         {
-                            t.HasCheckConstraint("ck_experiments_closed_date", "closed_at IS NULL OR closed_at >= published_at");
+                            t.HasCheckConstraint("ck_experiments_closed_date",
+								"closed_at IS NULL OR closed_at >= published_at");
 
-                            t.HasCheckConstraint("ck_experiments_dates", "published_at IS NULL OR published_at >= created_at");
+                            t.HasCheckConstraint("ck_experiments_dates",
+								"published_at IS NULL OR published_at >= created_at");
 
                             t.HasCheckConstraint("ck_experiments_gaze_policy", "gaze_tracking_policy IN (1, 2, 3)");
 
-                            t.HasCheckConstraint("ck_experiments_lifecycle", "(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR (status = 2 AND published_at IS NOT NULL AND closed_at IS NULL) OR (status IN (3, 4) AND published_at IS NOT NULL AND closed_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_experiments_lifecycle",
+								"(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR (status = 2 AND published_at IS NOT NULL AND closed_at IS NULL) OR (status IN (3, 4) AND published_at IS NOT NULL AND closed_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_experiments_status", "status IN (1, 2, 3, 4)");
                         });
@@ -127,9 +130,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiment_access_links", null, t =>
                         {
-                            t.HasCheckConstraint("ck_access_links_expiration", "expires_at IS NULL OR expires_at > created_at");
+                            t.HasCheckConstraint("ck_access_links_expiration",
+								"expires_at IS NULL OR expires_at > created_at");
 
-                            t.HasCheckConstraint("ck_access_links_revocation", "(status = 1 AND revoked_at IS NULL) OR (status = 2 AND revoked_at IS NOT NULL AND revoked_at >= created_at)");
+                            t.HasCheckConstraint("ck_access_links_revocation",
+								"(status = 1 AND revoked_at IS NULL) OR (status = 2 AND revoked_at IS NOT NULL AND revoked_at >= created_at)");
 
                             t.HasCheckConstraint("ck_access_links_status", "status IN (1, 2)");
 
@@ -195,7 +200,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiment_interfaces", null, t =>
                         {
-                            t.HasCheckConstraint("ck_interfaces_delivery", "(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL) OR (delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
+                            t.HasCheckConstraint("ck_interfaces_delivery",
+								"(delivery_mode = 1 AND start_url IS NOT NULL AND length(trim(start_url)) > 0 AND hosted_template_key IS NULL) OR (delivery_mode = 2 AND start_url IS NULL AND hosted_template_key IS NOT NULL AND hosted_template_key ~ '^[a-z0-9][a-z0-9-]*$')");
 
                             t.HasCheckConstraint("ck_interfaces_order", "default_presentation_order > 0");
 
@@ -273,7 +279,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("participants", null, t =>
                         {
-                            t.HasCheckConstraint("ck_participants_anonymous_code", "anonymous_code ~ '^P-[A-Z0-9]{8,20}$'");
+                            t.HasCheckConstraint("ck_participants_anonymous_code",
+								"anonymous_code ~ '^P-[A-Z0-9]{8,20}$'");
                         });
                 });
 
@@ -322,11 +329,14 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("sessions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_sessions_abandoned_date", "abandoned_at IS NULL OR abandoned_at >= started_at");
+                            t.HasCheckConstraint("ck_sessions_abandoned_date",
+								"abandoned_at IS NULL OR abandoned_at >= started_at");
 
-                            t.HasCheckConstraint("ck_sessions_finished_date", "finished_at IS NULL OR finished_at >= started_at");
+                            t.HasCheckConstraint("ck_sessions_finished_date",
+								"finished_at IS NULL OR finished_at >= started_at");
 
-                            t.HasCheckConstraint("ck_sessions_lifecycle", "(status = 1 AND finished_at IS NULL AND abandoned_at IS NULL) OR (status = 2 AND finished_at IS NOT NULL AND abandoned_at IS NULL) OR (status = 3 AND finished_at IS NULL AND abandoned_at IS NOT NULL) OR (status = 4 AND finished_at IS NOT NULL AND abandoned_at IS NULL)");
+                            t.HasCheckConstraint("ck_sessions_lifecycle",
+								"(status = 1 AND finished_at IS NULL AND abandoned_at IS NULL) OR (status = 2 AND finished_at IS NOT NULL AND abandoned_at IS NULL) OR (status = 3 AND finished_at IS NULL AND abandoned_at IS NOT NULL) OR (status = 4 AND finished_at IS NOT NULL AND abandoned_at IS NULL)");
 
                             t.HasCheckConstraint("ck_sessions_status", "status IN (1, 2, 3, 4)");
                         });
@@ -378,9 +388,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("session_interface_executions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_interface_exec_dates", "finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
+                            t.HasCheckConstraint("ck_interface_exec_dates",
+								"finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
 
-                            t.HasCheckConstraint("ck_interface_exec_lifecycle", "(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_interface_exec_lifecycle",
+								"(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_interface_exec_order", "presentation_order > 0");
 
@@ -434,9 +446,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("session_task_executions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_task_exec_dates", "finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
+                            t.HasCheckConstraint("ck_task_exec_dates",
+								"finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
 
-                            t.HasCheckConstraint("ck_task_exec_lifecycle", "(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_task_exec_lifecycle",
+								"(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_task_exec_order", "presentation_order > 0");
 
@@ -520,7 +534,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_browser_schema", "schema_version = 1");
 
-                            t.HasCheckConstraint("ck_browser_sequence", "sequence_number > 0 AND client_monotonic_microseconds >= 0");
+                            t.HasCheckConstraint("ck_browser_sequence",
+								"sequence_number > 0 AND client_monotonic_microseconds >= 0");
 
                             t.HasCheckConstraint("ck_browser_type", "producer_type = 1");
                         });
@@ -629,7 +644,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("clock_probe_observations", null, t =>
                         {
-                            t.HasCheckConstraint("ck_probe_monotonic", "client_sent_monotonic_us >= 0 AND (client_received_monotonic_us IS NULL OR client_received_monotonic_us >= client_sent_monotonic_us)");
+                            t.HasCheckConstraint("ck_probe_monotonic",
+								"client_sent_monotonic_us >= 0 AND (client_received_monotonic_us IS NULL OR client_received_monotonic_us >= client_sent_monotonic_us)");
                         });
                 });
 
@@ -744,15 +760,19 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("dom_feature_snapshots", null, t =>
                         {
-                            t.HasCheckConstraint("ck_dom_feature_snapshot_fingerprint", "fingerprint ~ '^[a-f0-9]{64}$'");
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_fingerprint",
+								"fingerprint ~ '^[a-f0-9]{64}$'");
 
-                            t.HasCheckConstraint("ck_dom_feature_snapshot_json", "jsonb_typeof(coverage) = 'object' AND jsonb_typeof(features) = 'object'");
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_json",
+								"jsonb_typeof(coverage) = 'object' AND jsonb_typeof(features) = 'object'");
 
-                            t.HasCheckConstraint("ck_dom_feature_snapshot_numeric", "device_pixel_ratio > 0 AND device_pixel_ratio < 'Infinity'::float8 AND extraction_duration_ms >= 0 AND extraction_duration_ms < 'Infinity'::float8");
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_numeric",
+								"device_pixel_ratio > 0 AND device_pixel_ratio < 'Infinity'::float8 AND extraction_duration_ms >= 0 AND extraction_duration_ms < 'Infinity'::float8");
 
                             t.HasCheckConstraint("ck_dom_feature_snapshot_schema", "schema_version = 1");
 
-                            t.HasCheckConstraint("ck_dom_feature_snapshot_sequence", "sequence_number > 0 AND client_monotonic_microseconds >= 0");
+                            t.HasCheckConstraint("ck_dom_feature_snapshot_sequence",
+								"sequence_number > 0 AND client_monotonic_microseconds >= 0");
 
                             t.HasCheckConstraint("ck_dom_feature_snapshot_type", "producer_type = 1");
                         });
@@ -872,23 +892,32 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("gaze_samples", null, t =>
                         {
-                            t.HasCheckConstraint("ck_finite_gaze_pitch_radians", "gaze_pitch_radians IS NULL OR (gaze_pitch_radians > '-Infinity'::float8 AND gaze_pitch_radians < 'Infinity'::float8)");
+                            t.HasCheckConstraint("ck_finite_gaze_pitch_radians",
+								"gaze_pitch_radians IS NULL OR (gaze_pitch_radians > '-Infinity'::float8 AND gaze_pitch_radians < 'Infinity'::float8)");
 
-                            t.HasCheckConstraint("ck_finite_gaze_yaw_radians", "gaze_yaw_radians IS NULL OR (gaze_yaw_radians > '-Infinity'::float8 AND gaze_yaw_radians < 'Infinity'::float8)");
+                            t.HasCheckConstraint("ck_finite_gaze_yaw_radians",
+								"gaze_yaw_radians IS NULL OR (gaze_yaw_radians > '-Infinity'::float8 AND gaze_yaw_radians < 'Infinity'::float8)");
 
-                            t.HasCheckConstraint("ck_finite_screen_x_normalized", "screen_x_normalized IS NULL OR (screen_x_normalized > '-Infinity'::float8 AND screen_x_normalized < 'Infinity'::float8)");
+                            t.HasCheckConstraint("ck_finite_screen_x_normalized",
+								"screen_x_normalized IS NULL OR (screen_x_normalized > '-Infinity'::float8 AND screen_x_normalized < 'Infinity'::float8)");
 
-                            t.HasCheckConstraint("ck_finite_screen_y_normalized", "screen_y_normalized IS NULL OR (screen_y_normalized > '-Infinity'::float8 AND screen_y_normalized < 'Infinity'::float8)");
+                            t.HasCheckConstraint("ck_finite_screen_y_normalized",
+								"screen_y_normalized IS NULL OR (screen_y_normalized > '-Infinity'::float8 AND screen_y_normalized < 'Infinity'::float8)");
 
-                            t.HasCheckConstraint("ck_gaze_calibrated", "(calibration_run_id IS NULL AND screen_x_normalized IS NULL AND screen_y_normalized IS NULL AND calibrated_is_valid IS NULL AND zone2x2 IS NULL AND zone3x3 IS NULL) OR (calibration_run_id IS NOT NULL AND screen_x_normalized IS NOT NULL AND screen_y_normalized IS NOT NULL AND calibrated_is_valid IS NOT NULL)");
+                            t.HasCheckConstraint("ck_gaze_calibrated",
+								"(calibration_run_id IS NULL AND screen_x_normalized IS NULL AND screen_y_normalized IS NULL AND calibrated_is_valid IS NULL AND zone2x2 IS NULL AND zone3x3 IS NULL) OR (calibration_run_id IS NOT NULL AND screen_x_normalized IS NOT NULL AND screen_y_normalized IS NOT NULL AND calibrated_is_valid IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_gaze_confidence", "face_confidence IS NULL OR (face_confidence >= 0 AND face_confidence <= 1)");
+                            t.HasCheckConstraint("ck_gaze_confidence",
+								"face_confidence IS NULL OR (face_confidence >= 0 AND face_confidence <= 1)");
 
-                            t.HasCheckConstraint("ck_gaze_latency", "inference_latency_ms >= 0 AND inference_latency_ms < 'Infinity'::float8");
+                            t.HasCheckConstraint("ck_gaze_latency",
+								"inference_latency_ms >= 0 AND inference_latency_ms < 'Infinity'::float8");
 
-                            t.HasCheckConstraint("ck_gaze_raw", "NOT raw_is_valid OR (gaze_yaw_radians IS NOT NULL AND gaze_pitch_radians IS NOT NULL)");
+                            t.HasCheckConstraint("ck_gaze_raw",
+								"NOT raw_is_valid OR (gaze_yaw_radians IS NOT NULL AND gaze_pitch_radians IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_gaze_sequence", "sequence_number > 0 AND frame_sequence_number > 0 AND client_monotonic_microseconds >= 0");
+                            t.HasCheckConstraint("ck_gaze_sequence",
+								"sequence_number > 0 AND frame_sequence_number > 0 AND client_monotonic_microseconds >= 0");
 
                             t.HasCheckConstraint("ck_gaze_type", "producer_type = 2");
                         });
@@ -1110,15 +1139,19 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("telemetry_streams", null, t =>
                         {
-                            t.HasCheckConstraint("ck_stream_dates", "(started_at IS NULL OR started_at >= registered_at) AND (sealed_at IS NULL OR sealed_at >= registered_at)");
+                            t.HasCheckConstraint("ck_stream_dates",
+								"(started_at IS NULL OR started_at >= registered_at) AND (sealed_at IS NULL OR sealed_at >= registered_at)");
 
-                            t.HasCheckConstraint("ck_stream_dom_snapshot_sequence", "highest_accepted_dom_snapshot_sequence >= 0 AND (final_dom_snapshot_sequence_number IS NULL OR final_dom_snapshot_sequence_number = highest_accepted_dom_snapshot_sequence)");
+                            t.HasCheckConstraint("ck_stream_dom_snapshot_sequence",
+								"highest_accepted_dom_snapshot_sequence >= 0 AND (final_dom_snapshot_sequence_number IS NULL OR final_dom_snapshot_sequence_number = highest_accepted_dom_snapshot_sequence)");
 
-                            t.HasCheckConstraint("ck_stream_dom_snapshot_type", "producer_type = 1 OR (highest_accepted_dom_snapshot_sequence = 0 AND final_dom_snapshot_sequence_number IS NULL AND NOT dom_snapshots_incomplete)");
+                            t.HasCheckConstraint("ck_stream_dom_snapshot_type",
+								"producer_type = 1 OR (highest_accepted_dom_snapshot_sequence = 0 AND final_dom_snapshot_sequence_number IS NULL AND NOT dom_snapshots_incomplete)");
 
                             t.HasCheckConstraint("ck_stream_sealed", "(status IN (4,5)) = (sealed_at IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_stream_sequence", "highest_accepted_sequence >= 0 AND (final_sequence_number IS NULL OR final_sequence_number = highest_accepted_sequence)");
+                            t.HasCheckConstraint("ck_stream_sequence",
+								"highest_accepted_sequence >= 0 AND (final_sequence_number IS NULL OR final_sequence_number = highest_accepted_sequence)");
 
                             t.HasCheckConstraint("ck_stream_status", "status IN (1,2,3,4,5)");
 

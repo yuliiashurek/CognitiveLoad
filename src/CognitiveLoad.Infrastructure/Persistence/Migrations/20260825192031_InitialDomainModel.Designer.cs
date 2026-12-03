@@ -66,11 +66,14 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiments", null, t =>
                         {
-                            t.HasCheckConstraint("ck_experiments_closed_date", "closed_at IS NULL OR closed_at >= published_at");
+                            t.HasCheckConstraint("ck_experiments_closed_date",
+								"closed_at IS NULL OR closed_at >= published_at");
 
-                            t.HasCheckConstraint("ck_experiments_dates", "published_at IS NULL OR published_at >= created_at");
+                            t.HasCheckConstraint("ck_experiments_dates",
+								"published_at IS NULL OR published_at >= created_at");
 
-                            t.HasCheckConstraint("ck_experiments_lifecycle", "(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR (status = 2 AND published_at IS NOT NULL AND closed_at IS NULL) OR (status IN (3, 4) AND published_at IS NOT NULL AND closed_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_experiments_lifecycle",
+								"(status = 1 AND published_at IS NULL AND closed_at IS NULL) OR (status = 2 AND published_at IS NOT NULL AND closed_at IS NULL) OR (status IN (3, 4) AND published_at IS NOT NULL AND closed_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_experiments_status", "status IN (1, 2, 3, 4)");
                         });
@@ -119,9 +122,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("experiment_access_links", null, t =>
                         {
-                            t.HasCheckConstraint("ck_access_links_expiration", "expires_at IS NULL OR expires_at > created_at");
+                            t.HasCheckConstraint("ck_access_links_expiration",
+								"expires_at IS NULL OR expires_at > created_at");
 
-                            t.HasCheckConstraint("ck_access_links_revocation", "(status = 1 AND revoked_at IS NULL) OR (status = 2 AND revoked_at IS NOT NULL AND revoked_at >= created_at)");
+                            t.HasCheckConstraint("ck_access_links_revocation",
+								"(status = 1 AND revoked_at IS NULL) OR (status = 2 AND revoked_at IS NOT NULL AND revoked_at >= created_at)");
 
                             t.HasCheckConstraint("ck_access_links_status", "status IN (1, 2)");
 
@@ -257,7 +262,8 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("participants", null, t =>
                         {
-                            t.HasCheckConstraint("ck_participants_anonymous_code", "anonymous_code ~ '^P-[A-Z0-9]{8,20}$'");
+                            t.HasCheckConstraint("ck_participants_anonymous_code",
+								"anonymous_code ~ '^P-[A-Z0-9]{8,20}$'");
                         });
                 });
 
@@ -306,11 +312,14 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("sessions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_sessions_abandoned_date", "abandoned_at IS NULL OR abandoned_at >= started_at");
+                            t.HasCheckConstraint("ck_sessions_abandoned_date",
+								"abandoned_at IS NULL OR abandoned_at >= started_at");
 
-                            t.HasCheckConstraint("ck_sessions_finished_date", "finished_at IS NULL OR finished_at >= started_at");
+                            t.HasCheckConstraint("ck_sessions_finished_date",
+								"finished_at IS NULL OR finished_at >= started_at");
 
-                            t.HasCheckConstraint("ck_sessions_lifecycle", "(status = 1 AND finished_at IS NULL AND abandoned_at IS NULL) OR (status = 2 AND finished_at IS NOT NULL AND abandoned_at IS NULL) OR (status = 3 AND finished_at IS NULL AND abandoned_at IS NOT NULL) OR (status = 4 AND finished_at IS NOT NULL AND abandoned_at IS NULL)");
+                            t.HasCheckConstraint("ck_sessions_lifecycle",
+								"(status = 1 AND finished_at IS NULL AND abandoned_at IS NULL) OR (status = 2 AND finished_at IS NOT NULL AND abandoned_at IS NULL) OR (status = 3 AND finished_at IS NULL AND abandoned_at IS NOT NULL) OR (status = 4 AND finished_at IS NOT NULL AND abandoned_at IS NULL)");
 
                             t.HasCheckConstraint("ck_sessions_status", "status IN (1, 2, 3, 4)");
                         });
@@ -362,9 +371,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("session_interface_executions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_interface_exec_dates", "finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
+                            t.HasCheckConstraint("ck_interface_exec_dates",
+								"finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
 
-                            t.HasCheckConstraint("ck_interface_exec_lifecycle", "(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_interface_exec_lifecycle",
+								"(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_interface_exec_order", "presentation_order > 0");
 
@@ -418,9 +429,11 @@ namespace CognitiveLoad.Infrastructure.Persistence.Migrations
 
                     b.ToTable("session_task_executions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_task_exec_dates", "finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
+                            t.HasCheckConstraint("ck_task_exec_dates",
+								"finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at");
 
-                            t.HasCheckConstraint("ck_task_exec_lifecycle", "(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_task_exec_lifecycle",
+								"(status = 1 AND started_at IS NULL AND finished_at IS NULL) OR (status = 2 AND started_at IS NOT NULL AND finished_at IS NULL) OR (status IN (3, 4) AND started_at IS NOT NULL AND finished_at IS NOT NULL) OR (status = 5 AND started_at IS NULL AND finished_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_task_exec_order", "presentation_order > 0");
 

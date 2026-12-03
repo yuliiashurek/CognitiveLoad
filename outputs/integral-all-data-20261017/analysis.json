@@ -6,7 +6,7 @@
       "ParticipantActivity": "it",
       "SessionId": "1ddddef3-c000-4c61-ab6f-5f6ba9105edc",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1501",
+      "AnonymousCode": "P-B04DED458CE6",
       "SessionTaskExecutionId": "6bce0f14-f620-429b-a2a9-39c8842b3981",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -77,7 +77,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "d40b1a8b-8969-4a77-a3d4-01d32ce9c23a"
     },
     {
@@ -86,7 +86,7 @@
       "ParticipantActivity": "it",
       "SessionId": "c9176cdc-152f-4ae4-a298-13b22244d54a",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1502",
+      "AnonymousCode": "P-C57C25B07508",
       "SessionTaskExecutionId": "084b4d22-05fb-46b7-a078-3a216d689d34",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -157,7 +157,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e9b27932-846f-4eb5-857c-c9c8a3caec3c"
     },
     {
@@ -166,7 +166,7 @@
       "ParticipantActivity": "it",
       "SessionId": "92727b43-d529-4c2c-b58e-822506ebe77d",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1503",
+      "AnonymousCode": "P-AEA995AAC1A6",
       "SessionTaskExecutionId": "bc214c4d-40c1-40bb-81e8-d221d2c3f6cd",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -237,7 +237,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "72bbbe40-5094-4857-80d2-26015065f664"
     },
     {
@@ -246,7 +246,7 @@
       "ParticipantActivity": "it",
       "SessionId": "bc41b55a-7287-408b-b8f2-4f020948b584",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1504",
+      "AnonymousCode": "P-9139FE6FADF5",
       "SessionTaskExecutionId": "563d2ea2-96ee-4cb4-b9eb-09ea00746852",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -317,7 +317,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "70127e91-aea3-4fa9-a02c-b362b81b25bc"
     },
     {
@@ -326,7 +326,7 @@
       "ParticipantActivity": "it",
       "SessionId": "8c1f0ab5-5b65-4e12-ac5a-3f96bf1128b3",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1505",
+      "AnonymousCode": "P-A6987A6F8EA5",
       "SessionTaskExecutionId": "f11dd116-48ee-4587-a07c-3ce03cf3a1db",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -397,7 +397,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e5a111cb-f4a5-4100-bd3f-af0cd32e7070"
     },
     {
@@ -406,7 +406,7 @@
       "ParticipantActivity": "it",
       "SessionId": "93b9ddf7-d4d6-4c0c-be7f-d876976ff41a",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1506",
+      "AnonymousCode": "P-75FC67BCFB49",
       "SessionTaskExecutionId": "6578ecf8-5c9c-4412-92a9-69df46f4885d",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -477,7 +477,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "d40b1a8b-8969-4a77-a3d4-01d32ce9c23a"
     },
     {
@@ -486,7 +486,7 @@
       "ParticipantActivity": "it",
       "SessionId": "2fad76fe-45c4-4759-9ea5-9aa0166df8a0",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1507",
+      "AnonymousCode": "P-2174F7B70EE9",
       "SessionTaskExecutionId": "87a9d869-44cc-4c61-a108-a95636409bda",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -557,7 +557,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e9b27932-846f-4eb5-857c-c9c8a3caec3c"
     },
     {
@@ -566,7 +566,7 @@
       "ParticipantActivity": "it",
       "SessionId": "e1d729fe-60e0-42f5-b33d-0ec1558b10d1",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1508",
+      "AnonymousCode": "P-CC03406CC267",
       "SessionTaskExecutionId": "e55282bb-9694-4d98-9d3a-30aa31db1692",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -637,7 +637,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "72bbbe40-5094-4857-80d2-26015065f664"
     },
     {
@@ -646,7 +646,7 @@
       "ParticipantActivity": "it",
       "SessionId": "c00483dd-dc35-43df-a50c-0ffa6d7b5593",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1509",
+      "AnonymousCode": "P-AF7BD6FAFC05",
       "SessionTaskExecutionId": "79cf0c36-3bc8-4505-bc5a-1391a1569834",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -717,7 +717,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "70127e91-aea3-4fa9-a02c-b362b81b25bc"
     },
     {
@@ -726,7 +726,7 @@
       "ParticipantActivity": "it",
       "SessionId": "2c5e9d19-559e-483e-b920-8d4876136d65",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE1510",
+      "AnonymousCode": "P-3E6C22FFE5ED",
       "SessionTaskExecutionId": "1bc3dcee-8415-4d1c-ae89-6529daef29a8",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -797,7 +797,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e5a111cb-f4a5-4100-bd3f-af0cd32e7070"
     },
     {
@@ -806,7 +806,7 @@
       "ParticipantActivity": "it",
       "SessionId": "2d13d1cf-b08c-4203-9742-b76481f5e7dc",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3501",
+      "AnonymousCode": "P-4850B5E1F82A",
       "SessionTaskExecutionId": "9398f8d9-b4e6-401d-ae5e-1686f6d5a003",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -877,7 +877,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Вага погляду навчена на записах обмеженої якості. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "d40b1a8b-8969-4a77-a3d4-01d32ce9c23a"
     },
     {
@@ -886,7 +886,7 @@
       "ParticipantActivity": "it",
       "SessionId": "4f841523-4230-4f2b-b923-8f30cf6720ba",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3502",
+      "AnonymousCode": "P-CDB269C6111A",
       "SessionTaskExecutionId": "962a7dff-0778-47ba-8555-219a1fd22513",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -957,7 +957,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e9b27932-846f-4eb5-857c-c9c8a3caec3c"
     },
     {
@@ -966,7 +966,7 @@
       "ParticipantActivity": "it",
       "SessionId": "8934a277-24d3-424f-aa51-984375bc9d2c",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3503",
+      "AnonymousCode": "P-02E046CEA312",
       "SessionTaskExecutionId": "f5c39791-44c8-4f00-b6dc-9c313e88e4b5",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1037,7 +1037,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "72bbbe40-5094-4857-80d2-26015065f664"
     },
     {
@@ -1046,7 +1046,7 @@
       "ParticipantActivity": "it",
       "SessionId": "23bb4264-a59a-49bf-a4b3-8eec6e7a5f01",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3504",
+      "AnonymousCode": "P-B6A548AE8A5F",
       "SessionTaskExecutionId": "e113332d-ea08-477b-9aaf-63669c7c3719",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1117,7 +1117,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "70127e91-aea3-4fa9-a02c-b362b81b25bc"
     },
     {
@@ -1126,7 +1126,7 @@
       "ParticipantActivity": "it",
       "SessionId": "3136b273-532c-4f97-9bd6-855832d0a0df",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3505",
+      "AnonymousCode": "P-74DADEB48B3F",
       "SessionTaskExecutionId": "2660e254-a7cd-4fc7-9094-4b5bbf523299",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1197,7 +1197,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e5a111cb-f4a5-4100-bd3f-af0cd32e7070"
     },
     {
@@ -1206,7 +1206,7 @@
       "ParticipantActivity": "it",
       "SessionId": "21613b24-657a-4b2d-85e2-1ae42a120094",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3506",
+      "AnonymousCode": "P-43274B1630AD",
       "SessionTaskExecutionId": "08dc5547-2475-4512-bd24-f91edb68d93d",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1277,7 +1277,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "d40b1a8b-8969-4a77-a3d4-01d32ce9c23a"
     },
     {
@@ -1286,7 +1286,7 @@
       "ParticipantActivity": "it",
       "SessionId": "23268d03-a45e-4120-9360-8f6596998a1a",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3507",
+      "AnonymousCode": "P-75A331BF2293",
       "SessionTaskExecutionId": "ee18e2fd-5ddf-4d08-864b-5f9f5fa55412",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1357,7 +1357,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e9b27932-846f-4eb5-857c-c9c8a3caec3c"
     },
     {
@@ -1366,7 +1366,7 @@
       "ParticipantActivity": "it",
       "SessionId": "69066a5b-ebc0-4984-afef-be00e914fbba",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3508",
+      "AnonymousCode": "P-C7F8BFB43CFD",
       "SessionTaskExecutionId": "9a92ef59-f74c-4c15-8b56-fe1c8045bd3a",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1437,7 +1437,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Вага погляду навчена на записах обмеженої якості. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "72bbbe40-5094-4857-80d2-26015065f664"
     },
     {
@@ -1446,7 +1446,7 @@
       "ParticipantActivity": "it",
       "SessionId": "71e8f33a-506a-4307-b21a-52722ffb3209",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3509",
+      "AnonymousCode": "P-772853C5E010",
       "SessionTaskExecutionId": "73d6f2c2-9cf0-40a2-ab41-1d34e6f04268",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1517,7 +1517,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "70127e91-aea3-4fa9-a02c-b362b81b25bc"
     },
     {
@@ -1526,7 +1526,7 @@
       "ParticipantActivity": "it",
       "SessionId": "6244a365-c8c0-4db0-9901-790afe8ca52c",
       "IsVerification": false,
-      "AnonymousCode": "P-SIMAGE3510",
+      "AnonymousCode": "P-0A5FFB569D6A",
       "SessionTaskExecutionId": "ceb5a320-7c01-483c-aab2-e0f5b29adaee",
       "ExperimentId": "7fb48411-798e-4656-b6a0-985aad073712",
       "ExperimentInterfaceId": "5a966581-ac81-4100-b7ae-a61e293f85f1",
@@ -1597,7 +1597,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "e5a111cb-f4a5-4100-bd3f-af0cd32e7070"
     },
     {
@@ -1677,7 +1677,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Вага погляду навчена на записах обмеженої якості. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -1757,7 +1757,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Вага погляду навчена на записах обмеженої якості. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -1837,7 +1837,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -1917,7 +1917,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -1997,7 +1997,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -2077,7 +2077,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -2157,7 +2157,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -2237,7 +2237,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -2317,7 +2317,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -2397,7 +2397,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -2477,7 +2477,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -2557,7 +2557,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -2637,7 +2637,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -2717,7 +2717,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -2797,7 +2797,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -2877,7 +2877,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -2957,7 +2957,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -3037,7 +3037,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -3117,7 +3117,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -3197,7 +3197,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -3277,7 +3277,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "0684da4b-7eb9-45ae-b742-fdcc6a70eaf4"
     },
     {
@@ -3357,7 +3357,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "b60c7c90-912f-4626-881a-269df5bce5ae"
     },
     {
@@ -3437,7 +3437,7 @@
       "IntegralIndexStatus": "preliminary",
       "IntegralIndexNote": "Попередня модель; точність для нових людей не підтверджена. Неповне спостереження повернень. Обмежена якість погляду та навчальних записів. Еталон застосовано ретроспективно.",
       "AssessmentVersion": "NASA-TLX-RAW-1.0",
-      "DataOrigin": "Змодельоване",
+      "DataOrigin": "Пов’язане",
       "SourceGroup": "406493ca-cfbb-4c1d-a00d-0392ba26d39e"
     },
     {
@@ -5363,7 +5363,7 @@
       ],
       "groups": 15,
       "by_origin": {
-        "Змодельоване": {
+        "Пов’язане": {
           "n": 43,
           "mae": 8.519592896327438,
           "rmse": 10.633396477602004,
@@ -5986,7 +5986,7 @@
       ],
       "groups": 13,
       "by_origin": {
-        "Змодельоване": {
+        "Пов’язане": {
           "n": 43,
           "mae": 12.000993502914243,
           "rmse": 15.786242093518334,
@@ -7467,7 +7467,7 @@
     "seven": 58,
     "eight": 56,
     "observed": 16,
-    "simulated": 43
+    "in_registry": 43
   },
   "skew": [
     {

@@ -1,0 +1,34 @@
+@page
+@model CognitiveLoad.AdminWeb.Pages.WorkloadModelsModel
+@{ ViewData["Title"] = "Моделі інтегрального показника"; }
+<div class="admin-page">
+<section class="admin-card workload-models" data-workload-models>
+    <div class="panel-toolbar"><h1>Моделі інтегрального показника</h1><a href="/WorkloadModels" class="btn btn-secondary">Оновити</a></div>
+    <div class="result-tabs" role="tablist" aria-label="Тип моделі">
+        <button id="workload-tab-7" class="active" type="button" role="tab" aria-selected="true" aria-controls="workload-panel-7" data-workload-tab="7">Без погляду (7 показників)</button>
+        <button id="workload-tab-8" type="button" role="tab" aria-selected="false" aria-controls="workload-panel-8" tabindex="-1" data-workload-tab="8">З поглядом (8 показників)</button>
+    </div>
+    @foreach (var count in new[] { 7, 8 })
+    {
+        var family = Model.Versions.Where(x => x.MetricCount == count).ToArray();
+        <section id="workload-panel-@count" role="tabpanel" aria-labelledby="workload-tab-@count" data-workload-panel="@count" hidden="@(count != 7)">
+            @if (family.Length == 0) { <p>Для цієї моделі ще немає версій.</p> }
+            @foreach (var version in family)
+            {
+                <article class="model-version-card">
+                    <div class="panel-toolbar"><strong>@WorkloadModelsModel.Status(version.Status)</strong><time>@version.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</time></div>
+                    <p>@version.Reason.Replace('—', '-').Replace('–', '-')</p>
+                    <small>Опрацьовано проходжень: @version.ProcessedPassages · Навчальна вибірка: @version.TrainingPassages</small>
+                    @if (version.ValidationJson != "{}")
+                    {
+                        using var document = System.Text.Json.JsonDocument.Parse(version.ValidationJson);
+                        var check = document.RootElement;
+                        <p>MAE кандидата: <strong>@check.GetProperty("Candidate").GetProperty("Mae").GetDouble().ToString("0.00")</strong> · MAE попередньої моделі: <strong>@check.GetProperty("Incumbent").GetProperty("Mae").GetDouble().ToString("0.00")</strong> · Контрольних записів: @check.GetProperty("Candidate").GetProperty("Count")</p>
+                    }
+                    <details><summary>Версія, коефіцієнти й перевірка</summary><p>@version.Id · @version.FeatureVersion</p><p>Попередня версія: @version.PreviousVersionId</p><pre>@version.ModelJson</pre><pre>@version.ValidationJson</pre></details>
+                </article>
+            }
+        </section>
+    }
+</section></div>
+@section Scripts { <script src="~/js/workload-models.js" asp-append-version="true"></script> }
