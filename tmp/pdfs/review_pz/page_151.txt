@@ -1,0 +1,60 @@
+151 
+ 
+ { 
+  return scale > 1e-12 && (!timeOnly || metricIndex == 0); 
+ } 
+ 
+ private static double[,] BuildTrainingMatrix(IReadOnlyList<TrainingPoint> 
+rows, double[][] features, 
+  double targetMean, int metricCount, double lambda) 
+ { 
+  var matrix = new double[metricCount, metricCount + 1]; 
+  for (var metricIndex = 0; metricIndex < metricCount; metricIndex++) 
+  { 
+   for (var otherMetricIndex = 0; otherMetricIndex < metricCount; 
+otherMetricIndex++) 
+   { 
+    double productSum = 0; 
+    foreach (var row in features) 
+    { 
+     productSum += row[metricIndex] * 
+row[otherMetricIndex]; 
+    } 
+ 
+    var regularization = metricIndex == otherMetricIndex ? 
+lambda : 0; 
+    matrix[metricIndex, otherMetricIndex] = productSum / 
+rows.Count + regularization; 
+   } 
+ 
+   double targetProductSum = 0; 
+   for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++) 
+   { 
+    var centeredTarget = rows[rowIndex].Target - targetMean; 
+    targetProductSum += features[rowIndex][metricIndex] * 
+centeredTarget; 
+   } 
+ 
+   matrix[metricIndex, metricCount] = targetProductSum / rows.Count; 
+  } 
+ 
+  return matrix; 
+ } 
+ 
+ private static void SolveTrainingMatrix(double[,] matrix, int metricCount) 
+ { 
+  // Метод Гаусса — Жордана з вибором найбільшого за модулем опорного 
+елемента. 
+  // Останній стовпець містить праву частину системи, а після розв'язання 
+— коефіцієнти. 
+  for (var column = 0; column < metricCount; column++) 
+  { 
+   var pivotRow = FindPivotRow(matrix, column, metricCount); 
+   SwapMatrixRows(matrix, column, pivotRow, metricCount); 
+ 
+   var divisor = matrix[column, column]; 
+   if (Math.Abs(divisor) < 1e-12) 
+   { 
+    throw new InvalidOperationException("Singular training 
+matrix."); 
+   } 

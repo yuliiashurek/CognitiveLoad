@@ -2,10 +2,15 @@ namespace CognitiveLoad.Domain.Common;
 
 internal static class Guard
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє та нормалізує обов'язкове текстове значення.
+	/// </summary>
 	public static string Required(string? value, string fieldName, int maxLength)
 	{
 		var normalized = value?.Trim();
-
 		if (string.IsNullOrWhiteSpace(normalized))
 		{
 			throw new DomainRuleViolationException($"{fieldName} is required.");
@@ -19,6 +24,9 @@ internal static class Guard
 		return normalized;
 	}
 
+	/// <summary>
+	/// Нормалізує необов'язкове текстове значення та перевіряє його довжину.
+	/// </summary>
 	public static string? Optional(string? value, string fieldName, int maxLength)
 	{
 		if (string.IsNullOrWhiteSpace(value))
@@ -35,6 +43,9 @@ internal static class Guard
 		return normalized;
 	}
 
+	/// <summary>
+	/// Перевіряє, чи є числове значення додатним.
+	/// </summary>
 	public static int Positive(int value, string fieldName)
 	{
 		if (value <= 0)
@@ -45,6 +56,9 @@ internal static class Guard
 		return value;
 	}
 
+	/// <summary>
+	/// Перевіряє коректність ідентифікатора.
+	/// </summary>
 	public static Guid Identifier(Guid value, string fieldName)
 	{
 		if (value == Guid.Empty)
@@ -55,6 +69,9 @@ internal static class Guard
 		return value;
 	}
 
+	/// <summary>
+	/// Перевіряє хронологічний порядок двох моментів часу.
+	/// </summary>
 	public static void Chronological(DateTimeOffset earlier, DateTimeOffset later, string laterFieldName)
 	{
 		if (later < earlier)
@@ -62,4 +79,6 @@ internal static class Guard
 			throw new DomainRuleViolationException($"{laterFieldName} cannot be earlier than {earlier:O}.");
 		}
 	}
+
+	#endregion
 }

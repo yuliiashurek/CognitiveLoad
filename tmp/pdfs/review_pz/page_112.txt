@@ -1,0 +1,50 @@
+112 
+ 
+20) Darejeh, A., 2021. The effect of gamification elements on novice users’ cognitive load while 
+learning software applications via E-learning systems (Doctoral dissertation, UNSW Sydney). 
+21) Ma, X., 2023. Determining operators’ cognitive workload and individual effects using wearable 
+sensing technologies in the Industry 4.0 context (Doctoral disserta tion, Loughborough 
+University). 
+22) Darejeh, A., Marcus, N. and Sweller, J., 2022. Increasing learner interactions with E -learning 
+systems can either decrease or increase cognitive load depending on the nature of the interaction. 
+L’Année psychologique, 122(3), pp.405-437. 
+23) Byrne, G., 2022. An Investigation of the Relationship Between Subjective Mental Workload and 
+Objective Indicators of User Activity.  
+24) Nyman, M., 2013. Navigation Behavior Analysis and User Profiling Based on Automa tically 
+Collected Website Data. 
+25) Li, Y., Ding, X., Chen, Y., Li, Y. and Ma, N., 2025, July. Customizable AI for depression care: 
+improving the user experience of large language mod el-driven chatbots. In Proceedings of the 
+2025 ACM Designing Interactive Systems Conference (pp. 1844-1866). 
+26) Muncey, A., 2014. A comparison of human-computer user interface methods: The effectiveness 
+of touch interface compared to mouse. 
+27) Ipeirotis, P. and Zheng, H., 2025. Natural Language Interfaces for Databases: What Do Users 
+Think?. arXiv preprint arXiv:2511.14718. 
+28) LATIFZADEH, K., 2026. Decoding Cognitive States from Neurophysio logical and Behavioral 
+Signals. 
+29) Juvina, I., 2006. Development of cognitive model for navigating on the web. Utrecht University.  
+30) Hong, S., Forseth, B. and Li, T.J.J., 2025. Proactive Support through floating window in 
+Information Foraging with User Attention Modeling via Eye-tracking. 
+31) Maze. URL: https://maze.co/ (дата звернення 23.08.2026). 
+32) UserTesting. URL: https://www.usertesting.com/ (дата звернення 23.08.2026). 
+33) Lookback. URL: https://www.lookback.com/ (дата звернення 23.08.2026). 
+34) Hotjar Learning. URL: https://learning.hotjar.com/ (дата звернення 24.08.2026). 
+35) Fullstory. URL: https://www.fullstory.com/ (дата звернення 24.08.2026). 
+36) Tobii Pro Lab. Tobii. URL : https://www.tobii.com/products/software/behavior-research-
+software/tobii-pro-lab (дата звернення 26.08.2026). 
+37) iMotions. URL: https://imotions.com/ (дата звернення 26.08.2026). 
+38) Фелічі М. Use Cases [Електронний ресурс] / School of Informatics. – 2004– 2011. URL: 
+https://www.inf.ed.ac.uk/teaching/courses/seoc/2011_2012/notes/ SEOC03_notes.pdf (дата 
+звернення 09.04.2025). 
+39) IBM. UML state machines. IBM Documentation . URL: 
+https://www.ibm.com/docs/en/dma?topic=diagrams-state-machines (дата звернення: 
+05.09.2026). 
+40) Visual Paradigm. Deployment Diagram [Електронний ресурс]. URL: https://www.visual -
+paradigm.com/learning/handbooks/software-designhandbook/deployment-
+diagram.jsp?format=pdf (дата звернення 07.09.2025). 
+41) Microsoft. N -tier architecture style. Microsoft Learn. URL: https://learn.microsoft.com/en-
+us/azure/architecture/guide/architecture-styles/n-tier (дата звернення 07.09.2026). 
+42) Microsoft. Asynchronous programming scenarios. Microsoft Learn . URL : 
+https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-scenarios 
+(дата звернення: 09.09.2026). 
+43) Microsoft. APIs overview. Microsoft Learn . URL : https://learn.microsoft.com/en-
+us/aspnet/core/fundamentals/apis?view=aspnetcore-10.0 (дата звернення: 10.09.2026). 

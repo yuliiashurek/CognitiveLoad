@@ -1,12 +1,18 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace CognitiveLoad.IntegrationTests;
 
-public sealed partial class ExperimentLifecycleApiTests
+public partial class ExperimentLifecycleApiTests
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє сценарій «Reference_session_schedules_only_the_selected_variant».
+	/// </summary>
 	[Theory]
 	[InlineData(0)]
 	[InlineData(1)]
@@ -29,10 +35,13 @@ public sealed partial class ExperimentLifecycleApiTests
 		var started = await ReadJsonAsync(await _client.SendAsync(request));
 		using var planRequest = new HttpRequestMessage(HttpMethod.Get,
 			$"/api/public/sessions/{started.GetProperty("sessionId").GetGuid()}");
-		planRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", started.GetProperty("sessionAccessToken").GetString());
+		planRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+			started.GetProperty("sessionAccessToken").GetString());
 		var plan = await ReadJsonAsync(await _client.SendAsync(planRequest));
 		Assert.True(plan.GetProperty("isVerification").GetBoolean());
 		var definition = Assert.Single(plan.GetProperty("interfaces").EnumerateArray());
 		Assert.Equal(selected, definition.GetProperty("experimentInterfaceId").GetGuid());
 	}
+
+	#endregion
 }

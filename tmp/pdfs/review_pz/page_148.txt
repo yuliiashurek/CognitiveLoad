@@ -1,0 +1,60 @@
+148 
+ 
+  } 
+ 
+  var predictions = new List<(double Actual, double Predicted)>(); 
+  var baselinePredictions = new List<(double Actual, double 
+Predicted)>(); 
+  var folds = Folds(rows); 
+  foreach (var held in folds) 
+  { 
+   var trainingRows = BuildTrainingSet(rows, held); 
+   // Параметри добираються лише на навчальній частині, без 
+відкладених проходжень. 
+   var fitted = Tune(trainingRows); 
+   AddPredictions(predictions, held, fitted); 
+ 
+   var targetMean = CalculateTargetMean(trainingRows); 
+   foreach (var row in held) 
+   { 
+    baselinePredictions.Add((row.Target, targetMean)); 
+   } 
+  } 
+ 
+  var model = Tune(rows); 
+  var error = Errors(predictions); 
+  var baselineError = Errors(baselinePredictions); 
+  return new EvaluatedModel(model, error, baselineError); 
+ } 
+ 
+ #endregion 
+ 
+ #region Приватні методи 
+ 
+ private static bool CanBuildFeatures(ExperimentDatasetRow row, int count) 
+ { 
+  if (count is not (7 or 8) || row.TechnicalFailure || row.TaskSuccess is 
+null) 
+  { 
+   return false; 
+  } 
+ 
+  if (!HasUsableRevisit(row)) 
+  { 
+   return false; 
+  } 
+ 
+  double?[] required = [row.RelativeTaskCompletionTime, 
+row.WeightedErrorRate, row.InteractionOverhead, 
+   row.InactivityRatio, row.RelativeMousePathLength, 
+row.RevisitRate]; 
+  foreach (var value in required) 
+  { 
+   if (!value.HasValue || !double.IsFinite(value.Value)) 
+   { 
+    return false; 
+   } 
+  } 
+ 
+  return HasValidFeatureRanges(row); 
+ } 

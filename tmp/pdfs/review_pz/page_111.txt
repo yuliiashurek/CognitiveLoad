@@ -1,0 +1,47 @@
+111 
+ 
+СПИСОК ВИКОРИСТАНИХ ДЖЕРЕЛ 
+1) Sweller, J., Van Merrienboer, J.J. and Paas, F.G., 1998. Cognitive architecture and instructional 
+design. Educational psychology review, 10(3), pp.251-296.  
+2) Paas, F.G., Van Merriënboer, J.J. and Adam, J.J., 1994. Measuremen t of cognitive load in 
+instructional research. Perceptual and motor skills, 79(1), pp.419-430.  
+3) Chandler, P. and Sweller, J., 1991. Cognitive load theory and the format of instruction. Cognition 
+and instruction, 8(4), pp.293-332.  
+4) Sweller, J., 1988. Cognitive load during problem solving: Effects on learning. Cognitive science, 
+12(2), pp.257-285.  
+5) Darejeh, A., Marcusa, N., Mohammadi, G. and Sweller, J., 2024. A critical analysis of cognitive 
+load measurement methods for evaluating the usability of different types of interfaces: guidelines 
+and framework for Human-Computer Interaction. arXiv preprint arXiv:2402.11820.  
+6) Kosch T., Karolus J., Zagermann J., Reiterer H., Schmidt A., Woźniak P. W. A Survey on 
+Measuring Cognitive Workload in Human -Computer Inte raction. ACM Computing Surveys . 
+2023. Vol. 55, No. 13s. Article 283. P. 1–39. DOI: 10.1145/3582272.  
+7) Hart, S.G. and Staveland, L.E., 1988. Development of NASA -TLX (Task Load Index): Results 
+of empirical and theoretical research. In Advances in psychology (Vol. 52, pp. 139-183). North-
+holland. 
+8) Hart, S.G., 2006, October. NASA-task load index (NASA-TLX); 20 years later. In Proceedings 
+of the human factors and ergonomics society annual meeting (Vol. 50, No. 9, pp. 904-908). Sage 
+CA: Los Angeles, CA: Sage publications.  
+9) UXtweak. URL: https://www.uxtweak.com/ (дата звернення 23.08.2026). 
+10) Useberry. URL: https://www.useberry.com/ (дата звернення 23.08.2026). 
+11) RealEye. URL: https://www.realeye.io/ (дата звернення 26.08.2026). 
+12) Kim, J., Cho, S., Nguyen, D.M., Jeon, J., Shin, M. and Ko, S., 2026, April. " Here, Let Me Help": 
+An Empirical Study of User Interventions in Human –Web Agent Collaboration. In Proceedings 
+of the 2026 CHI Conference on Human Factors in Computing Systems (pp. 1-18). 
+13) Huang, Y., 2025, December. Evaluating the Trustworthiness of AI Personas in Paired Usability  
+Testing: A Mixed-Methods Study with Looma. ai. In Proceedings of the 2025 9th International 
+Conference on Computer Science and Artificial Intelligence (pp. 672-681). 
+14) Toma, A., Léger, P.M. and Demazure, T., 2024. Uncovering the Impact of Interface 
+Discoverability on User Satisfaction and Task Performance: The Case of Enterprise Systems 
+(Doctoral dissertation, HEC Montréal). 
+15) Nguyen, T., Truong, T.T., Zhou, R., Bui, T., Agarwal, C. and Nguyen, A.T., 2026. PageGuide: 
+Browser extension to assist users in naviga ting a webpage and locating information. arXiv 
+preprint arXiv:2604.23772. 
+16) Cao, H., Rivera, F.G., Söderlund, H., Berlin, C., Stahre, J. and Johansson, B., 2025. Human -
+centered design of VR interface features to support mental workload and spatial cognition during 
+collaboration tasks in manufacturing. Cognition, Technology & Work, 27(3), pp.467-485. 
+17) Zhang, Z., Zhang, Y., Wang, B. and Xu, Z., The Impact of Different Indicators on Cognitive Load 
+in Parking Lot.  
+18) Alsaleh, S., Assessment of User Interfaces for Control System in an Immersive Virtual Reality 
+Environment. 
+19) Spaho, E. and Çiço, B., 2026. IoT based personalized online learning systems (Systematic 
+Mapping Study). Computer Science and Information Systems, 23(1), pp.621-655. 

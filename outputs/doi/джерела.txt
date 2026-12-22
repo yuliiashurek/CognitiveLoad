@@ -1,0 +1,60 @@
+Sweller, J., Van Merrienboer, J.J. and Paas, F.G., 1998. Cognitive architecture and instructional design. Educational psychology review, 10(3), pp.251-296. DOI: https://doi.org/10.1023/A:1022193728205.
+Paas, F.G., Van Merriënboer, J.J. and Adam, J.J., 1994. Measurement of cognitive load in instructional research. Perceptual and motor skills, 79(1), pp.419-430. DOI: https://doi.org/10.2466/pms.1994.79.1.419.
+Chandler, P. and Sweller, J., 1991. Cognitive load theory and the format of instruction. Cognition and instruction, 8(4), pp.293-332. DOI: https://doi.org/10.1207/s1532690xci0804_2.
+Sweller, J., 1988. Cognitive load during problem solving: Effects on learning. Cognitive science, 12(2), pp.257-285. DOI: https://doi.org/10.1207/s15516709cog1202_4.
+Darejeh, A., Marcusa, N., Mohammadi, G. and Sweller, J., 2024. A critical analysis of cognitive load measurement methods for evaluating the usability of different types of interfaces: guidelines and framework for Human-Computer Interaction. arXiv preprint arXiv:2402.11820. DOI: https://doi.org/10.48550/arXiv.2402.11820.
+Kosch T., Karolus J., Zagermann J., Reiterer H., Schmidt A., Woźniak P. W. A Survey on Measuring Cognitive Workload in Human-Computer Interaction. ACM Computing Surveys. 2023. Vol. 55, No. 13s. Article 283. P. 1–39. DOI: https://doi.org/10.1145/3582272.
+Hart, S.G. and Staveland, L.E., 1988. Development of NASA-TLX (Task Load Index): Results of empirical and theoretical research. In Advances in psychology (Vol. 52, pp. 139-183). North-holland. DOI: https://doi.org/10.1016/S0166-4115(08)62386-9.
+Hart, S.G., 2006, October. NASA-task load index (NASA-TLX); 20 years later. In Proceedings of the human factors and ergonomics society annual meeting (Vol. 50, No. 9, pp. 904-908). Sage CA: Los Angeles, CA: Sage publications. DOI: https://doi.org/10.1177/154193120605000909.
+UXtweak. URL: https://www.uxtweak.com/ (дата звернення 23.08.2026).
+Useberry. URL: https://www.useberry.com/ (дата звернення 23.08.2026).
+RealEye. URL: https://www.realeye.io/ (дата звернення 26.08.2026).
+Kim, J., Cho, S., Nguyen, D.M., Jeon, J., Shin, M. and Ko, S., 2026, April. " Here, Let Me Help": An Empirical Study of User Interventions in Human–Web Agent Collaboration. In Proceedings of the 2026 CHI Conference on Human Factors in Computing Systems (pp. 1-18). DOI: https://doi.org/10.1145/3772318.3791536.
+Huang, Y., 2025, December. Evaluating the Trustworthiness of AI Personas in Paired Usability Testing: A Mixed-Methods Study with Looma. ai. In Proceedings of the 2025 9th International Conference on Computer Science and Artificial Intelligence (pp. 672-681). DOI: https://doi.org/10.1145/3788149.3788233.
+Toma, A., Léger, P.M. and Demazure, T., 2024. Uncovering the Impact of Interface Discoverability on User Satisfaction and Task Performance: The Case of Enterprise Systems (Doctoral dissertation, HEC Montréal).
+Nguyen, T., Truong, T.T., Zhou, R., Bui, T., Agarwal, C. and Nguyen, A.T., 2026. PageGuide: Browser extension to assist users in navigating a webpage and locating information. arXiv preprint arXiv:2604.23772. DOI: https://doi.org/10.48550/arXiv.2604.23772.
+Cao, H., Rivera, F.G., Söderlund, H., Berlin, C., Stahre, J. and Johansson, B., 2025. Human-centered design of VR interface features to support mental workload and spatial cognition during collaboration tasks in manufacturing. Cognition, Technology & Work, 27(3), pp.467-485. DOI: https://doi.org/10.1007/s10111-025-00809-6.
+Zhang, Z., Zhang, Y., Wang, B. and Xu, Z., The Impact of Different Indicators on Cognitive Load in Parking Lot. DOI: https://doi.org/10.2139/ssrn.4582985.
+Alsaleh, S., Assessment of User Interfaces for Control System in an Immersive Virtual Reality Environment.
+Spaho, E. and Çiço, B., 2026. IoT based personalized online learning systems (Systematic Mapping Study). Computer Science and Information Systems, 23(1), pp.621-655. DOI: https://doi.org/10.2298/CSIS241126032S.
+Darejeh, A., 2021. The effect of gamification elements on novice users’ cognitive load while learning software applications via E-learning systems (Doctoral dissertation, UNSW Sydney).
+Ma, X., 2023. Determining operators’ cognitive workload and individual effects using wearable sensing technologies in the Industry 4.0 context (Doctoral dissertation, Loughborough University).
+Darejeh, A., Marcus, N. and Sweller, J., 2022. Increasing learner interactions with E-learning systems can either decrease or increase cognitive load depending on the nature of the interaction. L’Année psychologique, 122(3), pp.405-437. DOI: https://doi.org/10.3917/anpsy1.223.0405.
+Byrne, G., 2022. An Investigation of the Relationship Between Subjective Mental Workload and Objective Indicators of User Activity. DOI: https://doi.org/10.21427/37JG-2R46.
+Nyman, M., 2013. Navigation Behavior Analysis and User Profiling Based on Automatically Collected Website Data.
+Li, Y., Ding, X., Chen, Y., Li, Y. and Ma, N., 2025, July. Customizable AI for depression care: improving the user experience of large language model-driven chatbots. In Proceedings of the 2025 ACM Designing Interactive Systems Conference (pp. 1844-1866). DOI: https://doi.org/10.1145/3715336.3735795.
+Muncey, A., 2014. A comparison of human-computer user interface methods: The effectiveness of touch interface compared to mouse.
+Ipeirotis, P. and Zheng, H., 2025. Natural Language Interfaces for Databases: What Do Users Think?. arXiv preprint arXiv:2511.14718. DOI: https://doi.org/10.48550/arXiv.2511.14718.
+LATIFZADEH, K., 2026. Decoding Cognitive States from Neurophysiological and Behavioral Signals.
+Juvina, I., 2006. Development of cognitive model for navigating on the web. Utrecht University.
+Hong, S., Forseth, B. and Li, T.J.J., 2025. Proactive Support through floating window in Information Foraging with User Attention Modeling via Eye-tracking.
+Maze. URL: https://maze.co/ (дата звернення 23.08.2026).
+UserTesting. URL: https://www.usertesting.com/ (дата звернення 23.08.2026).
+Lookback. URL: https://www.lookback.com/ (дата звернення 23.08.2026).
+Hotjar Learning. URL: https://learning.hotjar.com/ (дата звернення 24.08.2026).
+Fullstory. URL: https://www.fullstory.com/ (дата звернення 24.08.2026).
+Tobii Pro Lab. Tobii. URL: https://www.tobii.com/products/software/behavior-research-software/tobii-pro-lab (дата звернення 26.08.2026).
+iMotions. URL: https://imotions.com/ (дата звернення 26.08.2026).
+Фелічі М. Use Cases [Електронний ресурс] / School of Informatics. – 2004– 2011. URL: https://www.inf.ed.ac.uk/teaching/courses/seoc/2011_2012/notes/ SEOC03_notes.pdf (дата звернення 09.04.2025).
+IBM. UML state machines. IBM Documentation. URL: https://www.ibm.com/docs/en/dma?topic=diagrams-state-machines (дата звернення: 05.09.2026).
+Visual Paradigm. Deployment Diagram [Електронний ресурс]. URL: https://www.visual-paradigm.com/learning/handbooks/software-designhandbook/deployment-diagram.jsp?format=pdf (дата звернення 07.09.2025).
+Microsoft. N-tier architecture style. Microsoft Learn. URL: https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/n-tier (дата звернення 07.09.2026).
+Microsoft. Asynchronous programming scenarios. Microsoft Learn. URL: https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-scenarios (дата звернення: 09.09.2026).
+Microsoft. APIs overview. Microsoft Learn. URL: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/apis?view=aspnetcore-10.0 (дата звернення: 10.09.2026).
+Microsoft. Razor Pages architecture and concepts in ASP.NET Core. Microsoft Learn. URL: https://learn.microsoft.com/en-us/aspnet/core/razor-pages/?view=aspnetcore-10.0 (дата звернення: 10.09.2026).
+Google. Content scripts. Chrome for Developers. URL: https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts (дата звернення: 10.09.2026).
+Microsoft. The Basics. TypeScript Documentation. URL: https://www.typescriptlang.org/docs/handbook/2/basic-types.html (дата звернення: 10.09.2026).
+ONNX Runtime. Web. ONNX Runtime Documentation. URL: https://onnxruntime.ai/docs/tutorials/web/ (дата звернення: 18.10.2026).
+Yakhyo. Gaze estimation. GitHub. URL: https://github.com/yakhyo/gaze-estimation (дата звернення: 10.09.2026).
+PostgreSQL Global Development Group. JSON Types. PostgreSQL Documentation. URL: https://www.postgresql.org/docs/current/datatype-json.html (дата звернення: 10.09.2026).
+Npgsql. Npgsql Entity Framework Core Provider. Npgsql Documentation. URL: https://www.npgsql.org/efcore/ (дата звернення: 10.09.2026).
+Longo L., Wickens C. D., Hancock G., Hancock P. A. Human Mental Workload: A Survey and a Novel Inclusive Definition. Frontiers in Psychology. 2022. Vol. 13. Article 883321. DOI: https://doi.org/10.3389/fpsyg.2022.883321.
+Gwizdka J., Spence I. What Can Searching Behavior Tell Us About the Difficulty of Information Tasks? A Study of Web Navigation. Proceedings of the American Society for Information Science and Technology. 2006. Vol. 43, No. 1. P. 1–22. DOI: https://doi.org/10.1002/meet.14504301167.
+Huang M.-H. Pausal Behavior of End-Users in Online Searching. Information Processing & Management. 2003. Vol. 39, No. 3. P. 425–444. DOI: https://doi.org/10.1016/S0306-4573(02)00040-7.
+Thorpe A., Friedman J., Evans S., Nesbitt K., Eidels A. Mouse Movement Trajectories as an Indicator of Cognitive Workload. International Journal of Human-Computer Interaction. 2022. Vol. 38, No. 15. P. 1464–1479. DOI: https://doi.org/10.1080/10447318.2021.2002054.
+Fuller T. E., Garabedian P. M., Lemonias D. P., Joyce E., Schnipper J. L., Harry E. M., Bates D. W., Dalal A. K., Benneyan J. C. Assessing the Cognitive and Work Load of an Inpatient Safety Dashboard in the Context of Opioid Management. Applied Ergonomics. 2020. Vol. 85. Article 103047. DOI: https://doi.org/10.1016/j.apergo.2020.103047.
+Suzuki Y., Wild F., Scanlon E. Measuring Cognitive Load in Augmented Reality with Physiological Methods: A Systematic Review. Journal of Computer Assisted Learning. 2024. Vol. 40, No. 2. P. 375–393. DOI: https://doi.org/10.1111/jcal.12882.
+Hessels R. S., Kemner C., van den Boomen C., Hooge I. T. C. The Area-of-Interest Problem in Eyetracking Research: A Noise-Robust Solution for Face and Sparse Stimuli. Behavior Research Methods. 2016. Vol. 48. P. 1694–1712. DOI: https://doi.org/10.3758/s13428-015-0676-y.
+Ayres P., Lee J. Y., Paas F., van Merriënboer J. J. G. The Validity of Physiological Measures to Identify Differences in Intrinsic Cognitive Load. Frontiers in Psychology. 2021. Vol. 12. Article 702538. DOI: https://doi.org/10.3389/fpsyg.2021.702538.
+Ken Research. Global UX Research Software Market Size, Share & Forecast, By Solution Type, Deployment Model & Enterprise Size, 2025–2032. URL: https://www.kenresearch.com/industry-reports/global-ux-research-software-market (дата звернення: 05.11.2026).
+Steelman L. The 2025 Research Budget Report. User Interviews. 2025. URL: https://www.userinterviews.com/research-budget-report (дата звернення: 05.11.2026)

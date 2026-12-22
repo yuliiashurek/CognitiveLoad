@@ -1,0 +1,22 @@
+5 
+ 
+LINQ (Language Integrated Query) – засоби формування запитів, інтегровані в 
+мову програмування. 
+MAE (Mean Absolute Error) – середня абсолютна помилка. 
+NASA-TLX (NASA Task Load Index) – багатовимірний опитувальник 
+суб’єктивного навантаження. 
+ONNX (Open Neural Network Exchange) – відкритий формат подання моделей 
+машинного навчання. 
+PK (Primary Key) – первинний ключ. 
+Raw NASA-TLX – незважений загальний показник NASA-TLX, обчислений 
+як середнє арифметичне оцінок шести підшкал. 
+RMSE (Root Mean Squared Error) – корінь із середньої квадратичної помилки. 
+SVG (Scalable Vector Graphics) – формат масштабованої векторної графіки. 
+TCP (Transmission Control Protocol) – протокол керування передаванням 
+даних. 
+UI (User Interface) – користувацький інтерфейс. 
+UML (Unified Modeling Language) – уніфікована мова моделювання. 
+URL (Uniform Resource Locator) – уніфікований локатор ресурсу. 
+UX (User Experience) – користувацький досвід. 
+VR (Virtual Reality) – віртуальна реальність.  
+  

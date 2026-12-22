@@ -1,4 +1,4 @@
-using CognitiveLoad.Application.Analytics;
+﻿using CognitiveLoad.Application.Analytics;
 using CognitiveLoad.Application.Models;
 using System.Text.Json;
 
@@ -6,6 +6,12 @@ namespace CognitiveLoad.IntegrationTests;
 
 public sealed class StepAnalyticsProjectionTests
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє сценарій «ReadsRecordedStepsInOrderWithoutInventingMissingDurations».
+	/// </summary>
 	[Fact]
 	public void ReadsRecordedStepsInOrderWithoutInventingMissingDurations()
 	{
@@ -20,21 +26,32 @@ public sealed class StepAnalyticsProjectionTests
 		Assert.Null(result[1].DurationMs);
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «LegacyOrInvalidInputsHaveNoStepMeasurements».
+	/// </summary>
 	[Theory]
 	[InlineData(null)]
 	[InlineData("{}")]
 	[InlineData("not JSON")]
 	[InlineData("{\"StepReferences\":null}")]
-	public void LegacyOrInvalidInputsHaveNoStepMeasurements(string? json) =>
+	public void LegacyOrInvalidInputsHaveNoStepMeasurements(string? json)
+	{
 		Assert.Empty(StepAnalyticsProjection.Read(json));
+	}
 
+	/// <summary>
+	/// Перевіряє сценарій «InvalidDurationsAndActionCountsDoNotBecomePlottableZeros».
+	/// </summary>
 	[Fact]
 	public void InvalidDurationsAndActionCountsDoNotBecomePlottableZeros()
 	{
-		var step = new ExperimentStepMetric(Guid.NewGuid(), 1, "Відкрити", -1, -1, null, null, -2, "matched");
+		var result1 = Guid.NewGuid();
+		var step = new ExperimentStepMetric(result1, 1, "Відкрити", -1, -1, null, null, -2, "matched");
 		var result = Assert.Single(StepAnalyticsProjection.Read(JsonSerializer.Serialize(new { StepReferences = new[] { step } })));
 		Assert.Null(result.DurationMs);
 		Assert.Null(result.ActualActions);
 		Assert.Null(result.ReferenceActiveTimeMs);
 	}
+
+	#endregion
 }

@@ -1,0 +1,60 @@
+134 
+ 
+   } 
+  } 
+ 
+  var mouseSamples = new List<MouseMetricSample>(); 
+  foreach (var sample in input.MouseSamples) 
+  { 
+   if (WithinTask(sample.Timestamp, input.StartedAt, 
+input.FinishedAt)) 
+   { 
+    mouseSamples.Add(sample); 
+   } 
+  } 
+ 
+  var gazeSamples = new List<GazeMetricSample>(); 
+  foreach (var sample in input.GazeSamples) 
+  { 
+   if (WithinTask(sample.Timestamp, input.StartedAt, 
+input.FinishedAt)) 
+   { 
+    gazeSamples.Add(sample); 
+   } 
+  } 
+ 
+  return input with 
+  { 
+   Timeline = timeline.ToArray(), 
+   MouseSamples = mouseSamples.ToArray(), 
+   GazeSamples = gazeSamples.ToArray() 
+  }; 
+ } 
+ 
+ private static bool WithinTask(DateTimeOffset timestamp, DateTimeOffset 
+start, DateTimeOffset? finish) 
+ { 
+  return timestamp >= start && (!finish.HasValue || timestamp <= 
+finish.Value); 
+ } 
+ 
+ private static int CountMeaningfulActions(IReadOnlyList<MetricTimelineEvent> 
+timeline) 
+ { 
+  var count = 0; 
+  foreach (var item in timeline) 
+  { 
+   if (item.EventType == "meaningful-interaction") 
+   { 
+    count++; 
+   } 
+  } 
+ 
+  return count; 
+ } 
+ 
+ private static int SumErrorWeights(IReadOnlyList<MetricTimelineEvent> 
+timeline, MetricProtocol protocol) 
+ { 
+  var sum = 0; 
+  foreach (var item in timeline) 

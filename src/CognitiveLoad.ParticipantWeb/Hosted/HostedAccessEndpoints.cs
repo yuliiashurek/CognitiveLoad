@@ -2,6 +2,12 @@ namespace CognitiveLoad.ParticipantWeb.Hosted;
 
 public static class HostedAccessEndpoints
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Реєструє маршрути HTTP-запитів для відповідних операцій застосунку.
+	/// </summary>
 	public static IEndpointRouteBuilder MapHostedAccessEndpoints(this IEndpointRouteBuilder endpoints)
 	{
 		endpoints.MapPost("/api/hosted/access", BootstrapAsync);
@@ -9,17 +15,18 @@ public static class HostedAccessEndpoints
 		return endpoints;
 	}
 
+	#endregion
+
+
+	#region Приватні методи
+
 	private static async Task<IResult> BootstrapAsync(HostedAccessRequest request, HttpContext context,
 		IHostedSessionApiClient sessions, HostedSessionTicketService tickets, CancellationToken cancellationToken)
 	{
-		if (request.SessionId == Guid.Empty
-			|| string.IsNullOrWhiteSpace(request.SessionAccessToken)
+		if (request.SessionId == Guid.Empty || string.IsNullOrWhiteSpace(request.SessionAccessToken)
 			|| request.ExpiresAt <= DateTimeOffset.UtcNow)
 		{
-			return Results.BadRequest(new
-			{
-				error = "A valid participant Session credential is required."
-			});
+			return Results.BadRequest(new { error = "A valid participant Session credential is required." });
 		}
 
 		var ticket = new HostedSessionTicket(request.SessionId, request.SessionAccessToken, request.ExpiresAt);
@@ -33,15 +40,8 @@ public static class HostedAccessEndpoints
 		}
 
 		context.Response.Cookies.Append(HostedSessionTicketService.CookieName, tickets.Protect(ticket),
-			new CookieOptions
-			{
-				HttpOnly = true,
-				Secure = true,
-				SameSite = SameSiteMode.Strict,
-				IsEssential = true,
-				Expires = ticket.ExpiresAt,
-				Path = "/"
-			});
+			new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, IsEssential = true,
+				Expires = ticket.ExpiresAt, Path = "/" });
 		return Results.NoContent();
 	}
 
@@ -65,8 +65,9 @@ public static class HostedAccessEndpoints
 
 		return Results.Ok(new HostedCredentialResponse(ticket.SessionId, ticket.Token, ticket.ExpiresAt));
 	}
+
+	#endregion
 }
 
-public sealed record HostedAccessRequest(Guid SessionId, string SessionAccessToken, DateTimeOffset ExpiresAt);
-
-public sealed record HostedCredentialResponse(Guid SessionId, string SessionAccessToken, DateTimeOffset ExpiresAt);
+public record HostedAccessRequest(Guid SessionId, string SessionAccessToken, DateTimeOffset ExpiresAt);
+public record HostedCredentialResponse(Guid SessionId, string SessionAccessToken, DateTimeOffset ExpiresAt);

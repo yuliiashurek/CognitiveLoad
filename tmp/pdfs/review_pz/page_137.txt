@@ -1,0 +1,60 @@
+137 
+ 
+   if (interval.IncludedInMetric) 
+   { 
+    sum += interval.DurationMs; 
+   } 
+  } 
+ 
+  return sum; 
+ } 
+ 
+ private static List<MetricTimelineEvent> 
+CollectMouseBreakEvents(IReadOnlyList<MetricTimelineEvent> timeline) 
+ { 
+  var breaks = new List<MetricTimelineEvent>(); 
+  foreach (var item in timeline) 
+  { 
+   if (IsMouseBreakEvent(item)) 
+   { 
+    breaks.Add(item); 
+   } 
+  } 
+ 
+  return breaks; 
+ } 
+ 
+ private static bool IsMouseBreakEvent(MetricTimelineEvent item) 
+ { 
+  return item.EventType is "focus-lost" or "pointer-leave" or "document-
+stop" or "viewport-change"; 
+ } 
+ 
+ private static double? CalculateRelativeMousePath(MetricCalculationInput 
+input, double? normalizedPath, 
+  ref MetricQualityFlag flags) 
+ { 
+  if (!HasValidReferenceMousePath(input.Protocol)) 
+  { 
+   flags |= 
+MetricQualityFlag.MissingOrInvalidReferenceMousePathLength; 
+   return null; 
+  } 
+ 
+  if (input.MouseSamples.Count < 2 || normalizedPath is null) 
+  { 
+   flags |= MetricQualityFlag.InsufficientMouseData; 
+   return null; 
+  } 
+ 
+  var referencePath = input.Protocol.ReferenceMousePathLength!.Value; 
+  var difference = normalizedPath.Value - referencePath; 
+  return difference / referencePath; 
+ } 
+ 
+ private static bool HasValidReferenceMousePath(MetricProtocol protocol) 
+ { 
+  return protocol.ReferenceMouseCoordinateSystem == 
+MouseCoordinateSystem.NormalizedViewport 
+   && protocol.ReferenceMousePathLength is > 0; 
+ } 

@@ -3,20 +3,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Persistence;
 
-internal sealed class ExperimentAssignmentCounter
+internal class ExperimentAssignmentCounter
 {
-	public Guid ExperimentId
-	{
-		get; set;
-	}
-	public long NextOrdinal
-	{
-		get; set;
-	}
+	public Guid ExperimentId { get; set; }
+	public long NextOrdinal { get; set; }
 }
 
-internal sealed class ConditionOrderAssignment(CognitiveLoadDbContext db) : IConditionOrderAssignment
+internal class ConditionOrderAssignment(CognitiveLoadDbContext db) : IConditionOrderAssignment
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Визначає наступний номер проходження для розподілу умов.
+	/// </summary>
 	public async Task<long> NextOrdinalAsync(Guid experimentId, CancellationToken cancellationToken)
 	{
 		var connection = db.Database.GetDbConnection();
@@ -24,6 +24,7 @@ internal sealed class ConditionOrderAssignment(CognitiveLoadDbContext db) : ICon
 		{
 			await connection.OpenAsync(cancellationToken);
 		}
+
 		await using var command = connection.CreateCommand();
 		command.CommandText = """
             INSERT INTO experiment_assignment_counters (experiment_id, next_ordinal)
@@ -38,4 +39,6 @@ internal sealed class ConditionOrderAssignment(CognitiveLoadDbContext db) : ICon
 		command.Parameters.Add(parameter);
 		return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
 	}
+
+	#endregion
 }

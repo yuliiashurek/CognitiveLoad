@@ -20,9 +20,15 @@ public sealed record HostedRunnerAuthorizationResult(HostedRunnerFailure? Failur
 	public bool IsSuccess => Failure is null;
 }
 
-public sealed class HostedRunnerAuthorizationService(HostedSessionTicketService tickets,
-	IHostedSessionApiClient sessions, IHostedTemplateRegistry templates)
+public class HostedRunnerAuthorizationService(HostedSessionTicketService tickets, IHostedSessionApiClient sessions,
+	IHostedTemplateRegistry templates)
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє право доступу до проходження інтерфейсу.
+	/// </summary>
 	public async Task<HostedRunnerAuthorizationResult> AuthorizeAsync(HttpContext context, Guid executionId,
 		CancellationToken cancellationToken)
 	{
@@ -37,9 +43,7 @@ public sealed class HostedRunnerAuthorizationService(HostedSessionTicketService 
 		{
 			plan = await sessions.GetPlanAsync(ticket, cancellationToken);
 		}
-		catch (HostedSessionApiException exception) when (
-			exception.StatusCode is System.Net.HttpStatusCode.Unauthorized
-				or System.Net.HttpStatusCode.Forbidden)
+		catch (HostedSessionApiException exception)when (exception.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
 		{
 			return new(HostedRunnerFailure.Unauthorized, null, null);
 		}
@@ -49,20 +53,21 @@ public sealed class HostedRunnerAuthorizationService(HostedSessionTicketService 
 		{
 			return new(HostedRunnerFailure.NotFound, null, null);
 		}
+
 		if (execution.DeliveryMode != InterfaceDeliveryMode.Hosted)
 		{
 			return new(HostedRunnerFailure.WrongDeliveryMode, execution, null);
 		}
+
 		if (execution.Status is not (InterfaceExecutionStatus.Pending or InterfaceExecutionStatus.InProgress))
 		{
 			return new(HostedRunnerFailure.ExecutionUnavailable, execution, null);
 		}
 
-		var template = execution.HostedTemplateKey is null
-			? null
-			: templates.Find(execution.HostedTemplateKey);
-		return template is null
-			? new(HostedRunnerFailure.UnsupportedTemplate, execution, null)
-			: new(null, execution, template);
+		var template = execution.HostedTemplateKey is null ? null : templates.Find(execution.HostedTemplateKey);
+		return template is null ? new(HostedRunnerFailure.UnsupportedTemplate, execution, null) : new(null, execution,
+			template);
 	}
+
+	#endregion
 }

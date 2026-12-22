@@ -1,4 +1,4 @@
-using CognitiveLoad.Domain.Experiments;
+﻿using CognitiveLoad.Domain.Experiments;
 using CognitiveLoad.Domain.Telemetry;
 using CognitiveLoad.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,18 +11,20 @@ namespace CognitiveLoad.IntegrationTests;
 
 public sealed class MigrationUpgradeTests
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє сценарій «Hosted_migration_backfills_existing_interfaces_and_enforces_delivery_shape».
+	/// </summary>
 	[Fact]
 	public async Task Hosted_migration_backfills_existing_interfaces_and_enforces_delivery_shape()
 	{
 		await using var postgres = await TestDatabase.StartAsync();
-
-		var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
-			.UseNpgsql(postgres.Connection)
-			.Options;
+		var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>().UseNpgsql(postgres.Connection).Options;
 		await using var context = new CognitiveLoadDbContext(options);
 		var migrator = context.Database.GetService<IMigrator>();
 		await migrator.MigrateAsync("20260902182726_RawTelemetryIngestion");
-
 		var experimentId = Guid.NewGuid();
 		var interfaceId = Guid.NewGuid();
 		const string experimentTitle = "Upgrade source";
@@ -41,26 +43,21 @@ public sealed class MigrationUpgradeTests
                 ({interfaceId}, {experimentId}, {interfaceName}, {externalUrl}, {version}, {1});
             """);
 		var telemetryEventId = await SeedExistingBrowserTelemetryAsync(context, experimentId, interfaceId);
-
 		await migrator.MigrateAsync();
 		context.ChangeTracker.Clear();
-		var upgraded = await context.ExperimentInterfaces.AsNoTracking()
-			.SingleAsync(item => item.Id == interfaceId);
-
+		var upgraded = await context.ExperimentInterfaces.AsNoTracking().SingleAsync(item => item.Id == interfaceId);
 		Assert.Equal(InterfaceDeliveryMode.External, upgraded.DeliveryMode);
 		Assert.Equal("https://example.test/original", upgraded.StartUrl);
 		Assert.Equal("https://example.test", upgraded.AllowedOrigin);
 		Assert.True(upgraded.TrackingEnabled);
 		Assert.Null(upgraded.HostedTemplateKey);
 		Assert.Contains("20260908203203_HostedInterfaceDelivery", await context.Database.GetAppliedMigrationsAsync());
-		Assert.Contains("20260909064320_PersistDomFeatureSnapshots", await context.Database.GetAppliedMigrationsAsync());
+		Assert.Contains("20260909064320_PersistDomFeatureSnapshots",
+			await context.Database.GetAppliedMigrationsAsync());
 		Assert.Contains("20260930191659_ExternalWebsiteResearchFlow",
 			await context.Database.GetAppliedMigrationsAsync());
-		Assert.Equal(1, await context.Set<BrowserTelemetryEvent>()
-			.CountAsync(item => item.Id == telemetryEventId));
-
-		var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-			context.Database.ExecuteSqlInterpolatedAsync($"""
+		Assert.Equal(1, await context.Set<BrowserTelemetryEvent>().CountAsync(item => item.Id == telemetryEventId));
+		var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO experiment_interfaces
                     (id, experiment_id, name, delivery_mode, start_url, hosted_template_key, version_label, default_presentation_order)
                 VALUES
@@ -70,26 +67,27 @@ public sealed class MigrationUpgradeTests
 		Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «Clean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible».
+	/// </summary>
 	[Fact]
 	public async Task Clean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible()
 	{
 		await using var postgres = await TestDatabase.StartAsync();
-		var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>()
-			.UseNpgsql(postgres.Connection)
-			.Options;
+		var options = new DbContextOptionsBuilder<CognitiveLoadDbContext>().UseNpgsql(postgres.Connection).Options;
 		await using var context = new CognitiveLoadDbContext(options);
-
 		await context.Database.MigrateAsync();
-
 		Assert.Empty(await context.Database.GetPendingMigrationsAsync());
-		Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
-			.Count(name => name.EndsWith("HostedInterfaceDelivery", StringComparison.Ordinal)));
-		Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
-			.Count(name => name.EndsWith("PersistDomFeatureSnapshots", StringComparison.Ordinal)));
-		Assert.Equal(1, (await context.Database.GetAppliedMigrationsAsync())
-			.Count(name => name.EndsWith("ExternalWebsiteResearchFlow", StringComparison.Ordinal)));
+		Assert.Equal(1,
+			(await context.Database.GetAppliedMigrationsAsync())
+				.Count(CountClean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible));
+		Assert.Equal(1,
+			(await context.Database.GetAppliedMigrationsAsync())
+				.Count(CountClean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible2));
+		Assert.Equal(1,
+			(await context.Database.GetAppliedMigrationsAsync())
+				.Count(CountClean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible3));
 		Assert.Equal("dom_feature_snapshots", await RelationNameAsync(context, "dom_feature_snapshots"));
-
 		var migrator = context.Database.GetService<IMigrator>();
 		await migrator.MigrateAsync("20260908203203_HostedInterfaceDelivery");
 		Assert.Null(await RelationNameAsync(context, "dom_feature_snapshots"));
@@ -97,6 +95,11 @@ public sealed class MigrationUpgradeTests
 		await migrator.MigrateAsync();
 		Assert.Empty(await context.Database.GetPendingMigrationsAsync());
 	}
+
+	#endregion
+
+
+	#region Приватні методи
 
 	private static async Task<Guid> SeedExistingBrowserTelemetryAsync(CognitiveLoadDbContext context, Guid experimentId,
 		Guid interfaceId)
@@ -133,7 +136,7 @@ public sealed class MigrationUpgradeTests
                  server_received_at, event_type, schema_version, payload, content_hash)
             VALUES ({eventId}, {streamId}, {1}, {1L}, {epochId}, {epochId}, {now}, {1L}, {now},
                     {"pointer"}, {1}, {"{\"origin\":\"https://example.test\",\"pageKey\":\"p1_abcdefghijklmnopqrstuv\"}"}::jsonb,
-                    {new string('a', 64)});
+                    {new string ('a', 64)});
             """);
 		return eventId;
 	}
@@ -153,4 +156,21 @@ public sealed class MigrationUpgradeTests
 			await context.Database.CloseConnectionAsync();
 		}
 	}
+
+	private bool CountClean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible(string name)
+	{
+		return name.EndsWith("HostedInterfaceDelivery", StringComparison.Ordinal);
+	}
+
+	private bool CountClean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible2(string name)
+	{
+		return name.EndsWith("PersistDomFeatureSnapshots", StringComparison.Ordinal);
+	}
+
+	private bool CountClean_database_applies_DOM_snapshot_migration_and_its_Down_is_reversible3(string name)
+	{
+		return name.EndsWith("ExternalWebsiteResearchFlow", StringComparison.Ordinal);
+	}
+
+	#endregion
 }

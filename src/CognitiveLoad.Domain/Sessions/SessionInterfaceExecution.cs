@@ -2,81 +2,25 @@ using CognitiveLoad.Domain.Common;
 
 namespace CognitiveLoad.Domain.Sessions;
 
-public sealed class SessionInterfaceExecution : Entity
+public class SessionInterfaceExecution : Entity
 {
 	private readonly List<SessionTaskExecution> _taskExecutions = [];
-
-	private SessionInterfaceExecution()
-	{
-	}
-
-	private SessionInterfaceExecution(Guid id, Guid sessionId, Guid experimentInterfaceId, int presentationOrder,
-		IEnumerable<TaskPresentation> tasks)
-		: base(id)
-	{
-		SessionId = Guard.Identifier(sessionId, nameof(SessionId));
-		ExperimentInterfaceId = Guard.Identifier(experimentInterfaceId, nameof(ExperimentInterfaceId));
-		PresentationOrder = Guard.Positive(presentationOrder, nameof(PresentationOrder));
-		Status = InterfaceExecutionStatus.Pending;
-
-		var taskList = tasks?.ToArray()
-			?? throw new DomainRuleViolationException("Task presentations are required.");
-		if (taskList.Length == 0)
-		{
-			throw new DomainRuleViolationException("An interface execution must contain at least one task execution.");
-		}
-
-		if (taskList.Select(item => item.ExperimentTaskId).Distinct().Count() != taskList.Length)
-		{
-			throw new DomainRuleViolationException("A task cannot appear more than once in an interface execution.");
-		}
-
-		if (taskList.Select(item => item.PresentationOrder).Distinct().Count() != taskList.Length)
-		{
-			throw new DomainRuleViolationException(
-				"Task presentation orders must be unique within an interface execution.");
-		}
-
-		_taskExecutions.AddRange(taskList.Select(item => SessionTaskExecution.Create(Id, item.ExperimentTaskId,
-			item.PresentationOrder)));
-	}
-
-	public Guid SessionId
-	{
-		get; private set;
-	}
-
-	public Guid ExperimentInterfaceId
-	{
-		get; private set;
-	}
-
-	public InterfaceExecutionStatus Status
-	{
-		get; private set;
-	}
-
-	public int PresentationOrder
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? StartedAt
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? FinishedAt
-	{
-		get; private set;
-	}
-
+	public Guid SessionId { get; private set; }
+	public Guid ExperimentInterfaceId { get; private set; }
+	public InterfaceExecutionStatus Status { get; private set; }
+	public int PresentationOrder { get; private set; }
+	public DateTimeOffset? StartedAt { get; private set; }
+	public DateTimeOffset? FinishedAt { get; private set; }
 	public IReadOnlyCollection<SessionTaskExecution> TaskExecutions => _taskExecutions.AsReadOnly();
+
+
+	#region Внутрішні методи
 
 	internal static SessionInterfaceExecution Create(Guid sessionId, Guid experimentInterfaceId, int presentationOrder,
 		IEnumerable<TaskPresentation> tasks)
 	{
-		return new SessionInterfaceExecution(Guid.NewGuid(), sessionId, experimentInterfaceId, presentationOrder, tasks);
+		var result = Guid.NewGuid();
+		return new SessionInterfaceExecution(result, sessionId, experimentInterfaceId, presentationOrder, tasks);
 	}
 
 	internal void Start(DateTimeOffset startedAt)
@@ -89,11 +33,9 @@ public sealed class SessionInterfaceExecution : Entity
 	internal void StartTask(Guid taskExecutionId, DateTimeOffset startedAt)
 	{
 		EnsureStatus(InterfaceExecutionStatus.InProgress);
-
-		if (_taskExecutions.Any(item => item.Status == TaskExecutionStatus.InProgress))
+		if (_taskExecutions.Any(AnyStartTask))
 		{
-			throw new DomainRuleViolationException(
-				"Only one task can be in progress in an interface execution at a time.");
+			throw new DomainRuleViolationException("Only one task can be in progress in an interface execution at a time.");
 		}
 
 		GetTaskExecution(taskExecutionId).Start(startedAt);
@@ -121,12 +63,9 @@ public sealed class SessionInterfaceExecution : Entity
 	internal void Complete(DateTimeOffset finishedAt)
 	{
 		EnsureStatus(InterfaceExecutionStatus.InProgress);
-
-		if (_taskExecutions.Any(item =>
-				item.Status is TaskExecutionStatus.Pending or TaskExecutionStatus.InProgress))
+		if (_taskExecutions.Any(AnyComplete))
 		{
-			throw new DomainRuleViolationException(
-				"All task executions must reach a terminal state before interface completion.");
+			throw new DomainRuleViolationException("All task executions must reach a terminal state before interface completion.");
 		}
 
 		Finish(InterfaceExecutionStatus.Completed, finishedAt);
@@ -145,6 +84,42 @@ public sealed class SessionInterfaceExecution : Entity
 		FinishedAt = finishedAt;
 	}
 
+	#endregion
+
+
+	#region Приватні методи
+
+	private SessionInterfaceExecution()
+	{
+	}
+
+	private SessionInterfaceExecution(Guid id, Guid sessionId, Guid experimentInterfaceId, int presentationOrder,
+		IEnumerable<TaskPresentation> tasks) : base(id)
+	{
+		SessionId = Guard.Identifier(sessionId, nameof(SessionId));
+		ExperimentInterfaceId = Guard.Identifier(experimentInterfaceId, nameof(ExperimentInterfaceId));
+		PresentationOrder = Guard.Positive(presentationOrder, nameof(PresentationOrder));
+		Status = InterfaceExecutionStatus.Pending;
+		var taskList = tasks?.ToArray() ?? throw new DomainRuleViolationException("Task presentations are required.");
+		if (taskList.Length == 0)
+		{
+			throw new DomainRuleViolationException("An interface execution must contain at least one task execution.");
+		}
+
+		if (taskList.Select(item => item.ExperimentTaskId).Distinct().Count() != taskList.Length)
+		{
+			throw new DomainRuleViolationException("A task cannot appear more than once in an interface execution.");
+		}
+
+		if (taskList.Select(item => item.PresentationOrder).Distinct().Count() != taskList.Length)
+		{
+			throw new DomainRuleViolationException("Task presentation orders must be unique within an interface execution.");
+		}
+
+		_taskExecutions.AddRange(taskList.Select(item => SessionTaskExecution.Create(Id, item.ExperimentTaskId,
+			item.PresentationOrder)));
+	}
+
 	private void Finish(InterfaceExecutionStatus status, DateTimeOffset finishedAt)
 	{
 		Guard.Chronological(StartedAt!.Value, finishedAt, nameof(FinishedAt));
@@ -154,8 +129,7 @@ public sealed class SessionInterfaceExecution : Entity
 
 	private SessionTaskExecution GetTaskExecution(Guid taskExecutionId)
 	{
-		return _taskExecutions.SingleOrDefault(item => item.Id == taskExecutionId)
-			?? throw new DomainRuleViolationException("The task execution does not belong to this interface execution.");
+		return _taskExecutions.SingleOrDefault(item => item.Id == taskExecutionId) ?? throw new DomainRuleViolationException("The task execution does not belong to this interface execution.");
 	}
 
 	private void EnsureStatus(InterfaceExecutionStatus expected)
@@ -165,4 +139,16 @@ public sealed class SessionInterfaceExecution : Entity
 			throw new DomainRuleViolationException($"Interface execution must be {expected} for this operation.");
 		}
 	}
+
+	private bool AnyStartTask(SessionTaskExecution item)
+	{
+		return item.Status == TaskExecutionStatus.InProgress;
+	}
+
+	private bool AnyComplete(SessionTaskExecution item)
+	{
+		return item.Status is TaskExecutionStatus.Pending or TaskExecutionStatus.InProgress;
+	}
+
+	#endregion
 }

@@ -1,0 +1,60 @@
+153 
+ 
+ private static IReadOnlyList<TrainingPoint[]> 
+Folds(IReadOnlyList<TrainingPoint> rows) 
+ { 
+  var rowsByExecution = rows.OrderBy(row => row.ExecutionId); 
+  var ordered = rowsByExecution.ToArray(); 
+  var foldCount = Math.Min(5, ordered.Length); 
+  var folds = new TrainingPoint[foldCount][]; 
+  for (var foldIndex = 0; foldIndex < foldCount; foldIndex++) 
+  { 
+   var foldRows = new List<TrainingPoint>(); 
+   for (var rowIndex = 0; rowIndex < ordered.Length; rowIndex++) 
+   { 
+    if (rowIndex % foldCount == foldIndex) 
+    { 
+     foldRows.Add(ordered[rowIndex]); 
+    } 
+   } 
+ 
+   folds[foldIndex] = foldRows.ToArray(); 
+  } 
+ 
+  return folds; 
+ } 
+ 
+ private static TrainingPoint[] BuildTrainingSet(IReadOnlyList<TrainingPoint> 
+rows, 
+  IReadOnlyList<TrainingPoint> held) 
+ { 
+  var heldIds = new HashSet<Guid>(); 
+  foreach (var row in held) 
+  { 
+   heldIds.Add(row.ExecutionId); 
+  } 
+ 
+  // Усі записи відкладеного проходження виключаються з навчальної 
+частини. 
+  var trainingRows = new List<TrainingPoint>(); 
+  foreach (var row in rows) 
+  { 
+   if (!heldIds.Contains(row.ExecutionId)) 
+   { 
+    trainingRows.Add(row); 
+   } 
+  } 
+ 
+  return trainingRows.ToArray(); 
+ } 
+ 
+ private static List<(double Actual, double Predicted)> 
+EvaluateFolds(IReadOnlyList<TrainingPoint> rows, 
+  IReadOnlyList<TrainingPoint[]> folds, double lambda, bool timeOnly) 
+ { 
+  var predictions = new List<(double Actual, double Predicted)>(); 
+  foreach (var held in folds) 
+  { 
+   var trainingRows = BuildTrainingSet(rows, held); 
+   if (trainingRows.Length < 2) 
+   { 

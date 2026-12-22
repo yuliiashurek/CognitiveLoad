@@ -1,0 +1,60 @@
+125 
+ 
+   && sample.X is >= 0 and <= 1 
+   && sample.Y is >= 0 and <= 1; 
+ } 
+ 
+ /// <summary> 
+ /// Упорядковує відліки погляду та залишає один відлік на кожну часову 
+позначку. 
+ /// </summary> 
+ /// <param name="samples">Початкові відліки погляду.</param> 
+ /// <returns>Упорядковані відліки з урахуванням непридатних 
+дублікатів.</returns> 
+ public static GazeMetricSample[] 
+OrderGazeSamples(IReadOnlyList<GazeMetricSample> samples) 
+ { 
+  var groups = new SortedDictionary<DateTimeOffset, 
+List<GazeMetricSample>>(); 
+  foreach (var sample in samples) 
+  { 
+   if (!groups.TryGetValue(sample.Timestamp, out var group)) 
+   { 
+    group = new List<GazeMetricSample>(); 
+    groups.Add(sample.Timestamp, group); 
+   } 
+ 
+   group.Add(sample); 
+  } 
+ 
+  var result = new List<GazeMetricSample>(); 
+  foreach (var group in groups.Values) 
+  { 
+   var orderedGroup = group.OrderBy(x => x.SequenceNumber); 
+   var values = orderedGroup.ToArray(); 
+   var lastSample = values[^1]; 
+ 
+   // Один момент зйомки враховується один раз. Непридатний дублікат 
+розриває інтервал. 
+   foreach (var sample in values) 
+   { 
+    if (!UsableGazeSample(sample)) 
+    { 
+     lastSample = lastSample with { IsValid = false }; 
+     break; 
+    } 
+   } 
+ 
+   result.Add(lastSample); 
+  } 
+ 
+  return result.ToArray(); 
+ } 
+ 
+ /// <summary> 
+ /// Будує інтервали перебування погляду в квадрантах з урахуванням частоти 
+відліків. 
+ /// </summary> 
+ public static List<CalculatedInterval> 
+GazeDwells(IReadOnlyList<GazeMetricSample> samples, MetricProtocol protocol, 
+  IReadOnlyList<CalculatedInterval> focusIntervals) 

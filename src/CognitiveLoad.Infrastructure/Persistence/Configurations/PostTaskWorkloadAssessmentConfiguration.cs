@@ -4,8 +4,14 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CognitiveLoad.Infrastructure.Persistence.Configurations;
 
-internal sealed class PostTaskWorkloadAssessmentConfiguration : EntityConfiguration<PostTaskWorkloadAssessment>
+internal class PostTaskWorkloadAssessmentConfiguration : EntityConfiguration<PostTaskWorkloadAssessment>
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Налаштовує структуру та зв'язки даних.
+	/// </summary>
 	public override void Configure(EntityTypeBuilder<PostTaskWorkloadAssessment> builder)
 	{
 		base.Configure(builder);
@@ -28,11 +34,14 @@ internal sealed class PostTaskWorkloadAssessmentConfiguration : EntityConfigurat
 		builder.Property(x => x.Effort).HasColumnName("effort").IsRequired();
 		builder.Property(x => x.Frustration).HasColumnName("frustration").IsRequired();
 		builder.Property(x => x.RawScore).HasColumnName("raw_score").IsRequired();
-		builder.Property(x => x.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamp with time zone").IsRequired();
+		builder.Property(x => x.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamp with time zone")
+			.IsRequired();
 		builder.Property(x => x.AssessmentVersion).HasColumnName("assessment_version").HasMaxLength(40).IsRequired();
 		builder.HasOne<SessionTaskExecution>().WithMany().HasForeignKey(x => x.SessionTaskExecutionId)
 			.OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_assessment_task_execution");
 		builder.HasIndex(x => new { x.SessionTaskExecutionId, x.AssessmentType }).IsUnique()
 			.HasDatabaseName("ux_assessment_task_type");
 	}
+
+	#endregion
 }

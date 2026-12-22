@@ -4,9 +4,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Persistence.Repositories;
 
-internal sealed class SessionRepository(CognitiveLoadDbContext dbContext,
+internal class SessionRepository(CognitiveLoadDbContext dbContext,
 	Microsoft.AspNetCore.Http.IHttpContextAccessor context) : ISessionRepository
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Додає запис проходження.
+	/// </summary>
 	public void Add(Session session)
 	{
 		dbContext.Sessions.Add(session);
@@ -19,17 +25,22 @@ internal sealed class SessionRepository(CognitiveLoadDbContext dbContext,
 			dbContext.Entry(session).Property<Guid?>("AccountId").CurrentValue = id;
 			if (profile is not null)
 			{
-				dbContext.Entry(session).Property<string>("ParticipantProfileSnapshot").CurrentValue = System.Text.Json.JsonSerializer.Serialize(
-					profile);
+				dbContext.Entry(session).Property<string>("ParticipantProfileSnapshot")
+					.CurrentValue = System.Text.Json.JsonSerializer.Serialize(profile);
 			}
 		}
 	}
 
-	public Task<Session?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-		dbContext.Sessions
-			.AsSplitQuery()
-			.Include(item => item.Participant)
-			.Include(item => item.InterfaceExecutions)
-			.ThenInclude(item => item.TaskExecutions)
-			.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+	/// <summary>
+	/// Повертає дані проходження.
+	/// </summary>
+	public Task<Session?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+	{
+		return dbContext.Sessions.AsSplitQuery().Include(item => item.Participant)
+			.Include(item => item.InterfaceExecutions).ThenInclude(item => item.TaskExecutions)
+			.SingleOrDefaultAsync(item => item.Id == id,
+			cancellationToken);
+	}
+
+	#endregion
 }

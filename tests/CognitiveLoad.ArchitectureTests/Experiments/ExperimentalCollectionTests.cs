@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using CognitiveLoad.Application.Sessions;
 using CognitiveLoad.Application.Models;
 using CognitiveLoad.Domain.Common;
@@ -8,10 +8,15 @@ using CognitiveLoad.Infrastructure.Datasets;
 
 namespace CognitiveLoad.ArchitectureTests.Experiments;
 
-public sealed class ExperimentalCollectionTests
+public class ExperimentalCollectionTests
 {
 	private static readonly DateTimeOffset Now = new(2026, 9, 16, 10, 0, 0, TimeSpan.Zero);
 
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє сценарій «Raw_nasa_tlx_is_arithmetic_mean_of_six_stored_scales».
+	/// </summary>
 	[Theory]
 	[InlineData(0, 0, 0, 0, 0, 0, 0)]
 	[InlineData(100, 100, 100, 100, 100, 100, 100)]
@@ -31,18 +36,26 @@ public sealed class ExperimentalCollectionTests
 		Assert.Equal(PostTaskWorkloadAssessment.RawNasaTlxVersion, result.AssessmentVersion);
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «Raw_nasa_tlx_rejects_out_of_range_answers».
+	/// </summary>
 	[Theory]
 	[InlineData(-1)]
 	[InlineData(101)]
-	public void Raw_nasa_tlx_rejects_out_of_range_answers(int value) =>
-		Assert.Throws<DomainRuleViolationException>(() =>
-			PostTaskWorkloadAssessment.Create(Guid.NewGuid(), value, 0, 0, 0, 0, 0, Now));
+	public void Raw_nasa_tlx_rejects_out_of_range_answers(int value)
+	{
+		Assert.Throws<DomainRuleViolationException>(() => PostTaskWorkloadAssessment.Create(Guid.NewGuid(), value, 0, 0,
+			0, 0, 0, Now));
+	}
 
+	/// <summary>
+	/// Перевіряє сценарій «First_two_assignments_are_balanced_and_persist_in_session_plan».
+	/// </summary>
 	[Fact]
 	public void First_two_assignments_are_balanced_and_persist_in_session_plan()
 	{
 		var experiment = Pilot();
-		var definitions = experiment.Interfaces.OrderBy(x => x.DefaultPresentationOrder).ToArray();
+		var definitions = experiment.Interfaces.OrderBy(GetDefaultPresentationOrder).ToArray();
 		var link = experiment.IssueAccessLink(new byte[32], Now);
 		var firstOrder = ConditionOrderPlanner.Assign(definitions, 1);
 		var secondOrder = ConditionOrderPlanner.Assign(definitions, 2);
@@ -51,14 +64,17 @@ public sealed class ExperimentalCollectionTests
 		var factory = new SessionFactory();
 		var first = factory.Create(experiment, link, "P-00000001", firstOrder, Now.AddMinutes(1));
 		var second = factory.Create(experiment, link, "P-00000002", secondOrder, Now.AddMinutes(2));
-		Assert.Equal(firstOrder, first.InterfaceExecutions.OrderBy(x => x.PresentationOrder)
-			.Select(x => x.ExperimentInterfaceId).ToArray());
-		Assert.Equal(secondOrder, second.InterfaceExecutions.OrderBy(x => x.PresentationOrder)
-			.Select(x => x.ExperimentInterfaceId).ToArray());
-		var later = second.InterfaceExecutions.Single(x => x.PresentationOrder == 2);
+		Assert.Equal(firstOrder,
+			first.InterfaceExecutions.OrderBy(GetPresentationOrder).Select(GetExperimentInterfaceId).ToArray());
+		Assert.Equal(secondOrder,
+			second.InterfaceExecutions.OrderBy(GetPresentationOrder).Select(GetExperimentInterfaceId).ToArray());
+		var later = second.InterfaceExecutions.Single(SingleFirst_two_assignments_are_balanced_and_persist_in_session_plan);
 		Assert.Throws<DomainRuleViolationException>(() => second.StartInterface(later.Id, Now.AddMinutes(3)));
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «Shared_task_key_requires_same_instruction_and_business_result».
+	/// </summary>
 	[Fact]
 	public void Shared_task_key_requires_same_instruction_and_business_result()
 	{
@@ -74,6 +90,9 @@ public sealed class ExperimentalCollectionTests
 		Assert.Throws<DomainRuleViolationException>(() => experiment.Publish(Now.AddMinutes(1)));
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «Csv_uses_invariant_numbers_quotes_and_empty_nulls».
+	/// </summary>
 	[Fact]
 	public void Csv_uses_invariant_numbers_quotes_and_empty_nulls()
 	{
@@ -100,6 +119,11 @@ public sealed class ExperimentalCollectionTests
 		Assert.Equal(2, lines.Length);
 	}
 
+	#endregion
+
+
+	#region Приватні методи
+
 	private static Experiment Pilot()
 	{
 		var experiment = Experiment.Create("Pilot", null, Now, true, true);
@@ -107,10 +131,41 @@ public sealed class ExperimentalCollectionTests
 			"metric-verification-v1", "1", 1, "A");
 		var b = experiment.AddInterface("Interface 2", null, InterfaceDeliveryMode.Hosted, null,
 			"request-processing-b-v1", "1", 2, "B");
-		foreach (var item in new[] { a, b })
+		foreach (var item in new[]
+		{
+			a,
+			b
+		}
+
+		)
+		{
 			experiment.AddTask(item.Id, "A-104", "Same instruction", 1, TaskCompletionMode.ManualConfirmation,
 				expectedResultJson: "{\"ok\":true}", taskKey: "request-a104");
+		}
+
 		experiment.Publish(Now);
 		return experiment;
 	}
+
+	private int GetDefaultPresentationOrder(ExperimentInterface x)
+	{
+		return x.DefaultPresentationOrder;
+	}
+
+	private int GetPresentationOrder(SessionInterfaceExecution x)
+	{
+		return x.PresentationOrder;
+	}
+
+	private Guid GetExperimentInterfaceId(SessionInterfaceExecution x)
+	{
+		return x.ExperimentInterfaceId;
+	}
+
+	private bool SingleFirst_two_assignments_are_balanced_and_persist_in_session_plan(SessionInterfaceExecution x)
+	{
+		return x.PresentationOrder == 2;
+	}
+
+	#endregion
 }

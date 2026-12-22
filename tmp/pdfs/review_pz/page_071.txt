@@ -1,0 +1,32 @@
+71 
+ 
+Таблиця 3.4 – Структура таблиці post_task_workload_assessments 
+Ключ Назва Пояснення Тип NULL
+ABLE 
+PK id Ідентифікатор заповненої анкети uuid - 
+FK session_task_execution
+_id 
+Ідентифікатор виконання завдання uuid - 
+ assessment_type Тип анкети varchar(40) - 
+ assessment_version Версія анкети varchar(40) - 
+ mental_demand Розумові вимоги integer - 
+ physical_demand Фізичні вимоги integer - 
+ temporal_demand Часовий тиск integer - 
+ performance  Самооцінка успішності виконання integer - 
+ effort Докладені зусилля integer - 
+ frustration Рівень фрустрації integer - 
+ raw_score Середнє значення шести оцінок double 
+precision 
+- 
+ completed_at Час завершення анкетування timestamptz - 
+ 
+3.2 Серверна частина 
+Серверну частину реалізовано мовою C# на платформі ASP.NET Core. Вона 
+забезпечує керування експериментами та проходженнями, приймання телеметрії, 
+збереження даних і розрахунок поведінкових показників. HTTP -запити 
+обробляються кінцевими точками API, які передають виконання відповідним 
+сервісам. Доступ до PostgreSQL здійснюється через Entity Framework Core. 
+На рисунку 3. 1 наведено структуру програмних компонентів сервера 
+застосунків. Проєкт CognitiveLoad.Api містить кінцеві точки, перетворення 
+моделей і засоби оброблення помилок. У CognitiveLoad.Application розміщено 
+прикладні сервіси та інтерфейси їхніх залежностей; в CognitiveLoad.Domain наявні 

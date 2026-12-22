@@ -2,15 +2,11 @@
 
 namespace CognitiveLoad.Application.Analytics;
 
-public record RidgeModel(string FeatureVersion, int MetricCount, double[] Means, double[] Scales,
-	double[] Coefficients, double Intercept, double Lambda, bool TimeOnly);
-
+public record RidgeModel(string FeatureVersion, int MetricCount, double[] Means, double[] Scales, double[] Coefficients,
+	double Intercept, double Lambda, bool TimeOnly);
 public record TrainingPoint(Guid ExecutionId, Guid Participant, double[] Features, double Target);
-
 public sealed record PredictionError(int Count, double Mae, double Rmse);
-
 public sealed record EvaluatedModel(RidgeModel Model, PredictionError Error, PredictionError Baseline);
-
 public static class RelativeWorkloadModel
 {
 	public const string FeatureVersion = "relative-time-active-v1";
@@ -54,9 +50,9 @@ public static class RelativeWorkloadModel
 	/// <summary>
 	/// Формує вектор із семи поведінкових ознак або восьми ознак із показником погляду.
 	/// </summary>
-	/// <param name="row">Дані проходження завдання.</param>
-	/// <param name="count">Кількість ознак, потрібних моделі.</param>
-	/// <param name="values">Сформований вектор ознак.</param>
+	/// <param name = "row">Дані проходження завдання.</param>
+	/// <param name = "count">Кількість ознак, потрібних моделі.</param>
+	/// <param name = "values">Сформований вектор ознак.</param>
 	/// <returns>Чи вдалося сформувати придатний вектор ознак.</returns>
 	public static bool Features(ExperimentDatasetRow row, int count, out double[] values)
 	{
@@ -78,7 +74,6 @@ public static class RelativeWorkloadModel
 		var relativeMousePath = Log(row.RelativeMousePathLength!.Value);
 		var revisitRate = row.RevisitRate!.Value;
 		var taskFailure = row.TaskSuccess == true ? 0 : 1;
-
 		// Логарифм зі збереженням знака враховує також від'ємні відхилення від еталона.
 		values = new double[count];
 		values[0] = relativeTime;
@@ -88,7 +83,6 @@ public static class RelativeWorkloadModel
 		values[4] = relativeMousePath;
 		values[5] = revisitRate;
 		values[6] = taskFailure;
-
 		if (count == 8)
 		{
 			var dwellDuration = row.QuadrantGazeDwellDuration!.Value;
@@ -101,8 +95,8 @@ public static class RelativeWorkloadModel
 	/// <summary>
 	/// Обчислює прогноз навантаження та обмежує його діапазоном від 0 до 100.
 	/// </summary>
-	/// <param name="model">Навчена модель із параметрами стандартизації.</param>
-	/// <param name="vector">Вектор ознак проходження.</param>
+	/// <param name = "model">Навчена модель із параметрами стандартизації.</param>
+	/// <param name = "vector">Вектор ознак проходження.</param>
 	public static double Predict(RidgeModel model, double[] vector)
 	{
 		if (model.FeatureVersion != FeatureVersion || vector.Length != model.MetricCount)
@@ -129,9 +123,9 @@ public static class RelativeWorkloadModel
 	/// <summary>
 	/// Навчає лінійну модель із регуляризацією та стандартизацією ознак.
 	/// </summary>
-	/// <param name="rows">Навчальна вибірка.</param>
-	/// <param name="lambda">Додатний коефіцієнт регуляризації.</param>
-	/// <param name="timeOnly">Чи використовувати для прогнозу лише першу ознаку, відносний час.</param>
+	/// <param name = "rows">Навчальна вибірка.</param>
+	/// <param name = "lambda">Додатний коефіцієнт регуляризації.</param>
+	/// <param name = "timeOnly">Чи використовувати для прогнозу лише першу ознаку, відносний час.</param>
 	/// <returns>Коефіцієнти моделі та параметри підготовки ознак.</returns>
 	public static RidgeModel Fit(IReadOnlyList<TrainingPoint> rows, double lambda, bool timeOnly)
 	{
@@ -145,11 +139,9 @@ public static class RelativeWorkloadModel
 		var scales = CalculateFeatureScales(rows, means);
 		var targetMean = CalculateTargetMean(rows);
 		var standardizedFeatures = StandardizeFeatures(rows, means, scales, timeOnly);
-
 		// Цільові значення центруються відносно середнього, тому вільний член не регуляризується.
 		var matrix = BuildTrainingMatrix(rows, standardizedFeatures, targetMean, metricCount, lambda);
 		SolveTrainingMatrix(matrix, metricCount);
-
 		var coefficients = new double[metricCount];
 		for (var metricIndex = 0; metricIndex < metricCount; metricIndex++)
 		{
@@ -207,7 +199,7 @@ public static class RelativeWorkloadModel
 		}
 
 		var options = new List<(double Mae, double Rmse, bool TimeOnly, double Lambda)>();
-		bool[] featureOptions = [true, false];
+		bool[] featureOptions = [true, false ];
 		double[] regularizationOptions = [.1, 1.0, 10.0];
 		foreach (var timeOnly in featureOptions)
 		{
@@ -245,7 +237,7 @@ public static class RelativeWorkloadModel
 	/// <summary>
 	/// Навчає модель і оцінює її на відкладених проходженнях, порівнюючи з прогнозом середнього значення.
 	/// </summary>
-	/// <param name="rows">Щонайменше п'ять проходжень із цільовими оцінками.</param>
+	/// <param name = "rows">Щонайменше п'ять проходжень із цільовими оцінками.</param>
 	/// <returns>Модель, похибки її прогнозів та похибки базового прогнозу.</returns>
 	public static EvaluatedModel Bootstrap(IReadOnlyList<TrainingPoint> rows)
 	{
@@ -263,7 +255,6 @@ public static class RelativeWorkloadModel
 			// Параметри добираються лише на навчальній частині, без відкладених проходжень.
 			var fitted = Tune(trainingRows);
 			AddPredictions(predictions, held, fitted);
-
 			var targetMean = CalculateTargetMean(trainingRows);
 			foreach (var row in held)
 			{
@@ -279,6 +270,7 @@ public static class RelativeWorkloadModel
 
 	#endregion
 
+
 	#region Приватні методи
 
 	private static bool CanBuildFeatures(ExperimentDatasetRow row, int count)
@@ -293,7 +285,7 @@ public static class RelativeWorkloadModel
 			return false;
 		}
 
-		double?[] required = [row.RelativeTaskCompletionTime, row.WeightedErrorRate, row.InteractionOverhead,
+		double? [] required = [row.RelativeTaskCompletionTime, row.WeightedErrorRate, row.InteractionOverhead,
 			row.InactivityRatio, row.RelativeMousePathLength, row.RevisitRate];
 		foreach (var value in required)
 		{
@@ -308,7 +300,7 @@ public static class RelativeWorkloadModel
 
 	private static bool HasValidFeatureRanges(ExperimentDatasetRow row)
 	{
-		var validTime = row.RelativeTaskCompletionTime is > 0;
+		var validTime = row.RelativeTaskCompletionTime is> 0;
 		var validErrors = row.WeightedErrorRate >= 0;
 		var validOverhead = row.InteractionOverhead >= -1;
 		var validMousePath = row.RelativeMousePathLength >= -1;
@@ -385,8 +377,8 @@ public static class RelativeWorkloadModel
 		return sum / rows.Count;
 	}
 
-	private static double[][] StandardizeFeatures(IReadOnlyList<TrainingPoint> rows, double[] means,
-		double[] scales, bool timeOnly)
+	private static double[][] StandardizeFeatures(IReadOnlyList<TrainingPoint> rows, double[] means, double[] scales,
+		bool timeOnly)
 	{
 		var standardized = new double[rows.Count][];
 		for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
@@ -414,7 +406,7 @@ public static class RelativeWorkloadModel
 		return scale > 1e-12 && (!timeOnly || metricIndex == 0);
 	}
 
-	private static double[,] BuildTrainingMatrix(IReadOnlyList<TrainingPoint> rows, double[][] features,
+	private static double[, ] BuildTrainingMatrix(IReadOnlyList<TrainingPoint> rows, double[][] features,
 		double targetMean, int metricCount, double lambda)
 	{
 		var matrix = new double[metricCount, metricCount + 1];
@@ -445,7 +437,7 @@ public static class RelativeWorkloadModel
 		return matrix;
 	}
 
-	private static void SolveTrainingMatrix(double[,] matrix, int metricCount)
+	private static void SolveTrainingMatrix(double[, ] matrix, int metricCount)
 	{
 		// Метод Гаусса — Жордана з вибором найбільшого за модулем опорного елемента.
 		// Останній стовпець містить праву частину системи, а після розв'язання — коефіцієнти.
@@ -453,7 +445,6 @@ public static class RelativeWorkloadModel
 		{
 			var pivotRow = FindPivotRow(matrix, column, metricCount);
 			SwapMatrixRows(matrix, column, pivotRow, metricCount);
-
 			var divisor = matrix[column, column];
 			if (Math.Abs(divisor) < 1e-12)
 			{
@@ -469,7 +460,7 @@ public static class RelativeWorkloadModel
 		}
 	}
 
-	private static int FindPivotRow(double[,] matrix, int column, int metricCount)
+	private static int FindPivotRow(double[, ] matrix, int column, int metricCount)
 	{
 		var pivotRow = column;
 		var largestMagnitude = Math.Abs(matrix[column, column]);
@@ -486,7 +477,7 @@ public static class RelativeWorkloadModel
 		return pivotRow;
 	}
 
-	private static void SwapMatrixRows(double[,] matrix, int column, int pivotRow, int metricCount)
+	private static void SwapMatrixRows(double[, ] matrix, int column, int pivotRow, int metricCount)
 	{
 		for (var index = column; index <= metricCount; index++)
 		{
@@ -496,7 +487,7 @@ public static class RelativeWorkloadModel
 		}
 	}
 
-	private static void EliminateColumn(double[,] matrix, int column, int metricCount)
+	private static void EliminateColumn(double[, ] matrix, int column, int metricCount)
 	{
 		for (var rowIndex = 0; rowIndex < metricCount; rowIndex++)
 		{
@@ -515,7 +506,7 @@ public static class RelativeWorkloadModel
 
 	private static IReadOnlyList<TrainingPoint[]> Folds(IReadOnlyList<TrainingPoint> rows)
 	{
-		var rowsByExecution = rows.OrderBy(row => row.ExecutionId);
+		var rowsByExecution = rows.OrderBy(GetExecutionId);
 		var ordered = rowsByExecution.ToArray();
 		var foldCount = Math.Min(5, ordered.Length);
 		var folds = new TrainingPoint[foldCount][];
@@ -604,6 +595,11 @@ public static class RelativeWorkloadModel
 
 		// За однакових похибок перевагу має простіша модель лише з відносним часом.
 		return candidate.TimeOnly && !current.TimeOnly;
+	}
+
+	private static Guid GetExecutionId(TrainingPoint row)
+	{
+		return row.ExecutionId;
 	}
 
 	#endregion

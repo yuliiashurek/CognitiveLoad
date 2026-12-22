@@ -2,65 +2,25 @@ using CognitiveLoad.Domain.Common;
 
 namespace CognitiveLoad.Domain.Sessions;
 
-public sealed class SessionTaskExecution : Entity
+public class SessionTaskExecution : Entity
 {
-	private SessionTaskExecution()
-	{
-	}
+	public Guid SessionInterfaceExecutionId { get; private set; }
+	public Guid ExperimentTaskId { get; private set; }
+	public TaskExecutionStatus Status { get; private set; }
+	public int PresentationOrder { get; private set; }
+	public DateTimeOffset? StartedAt { get; private set; }
+	public DateTimeOffset? FinishedAt { get; private set; }
+	public TaskResultValidity? ResultValidity { get; private set; }
+	public string? FinalStateJson { get; private set; }
 
-	private SessionTaskExecution(Guid id, Guid sessionInterfaceExecutionId, Guid experimentTaskId,
-		int presentationOrder)
-		: base(id)
-	{
-		SessionInterfaceExecutionId = Guard.Identifier(sessionInterfaceExecutionId, nameof(SessionInterfaceExecutionId));
-		ExperimentTaskId = Guard.Identifier(experimentTaskId, nameof(ExperimentTaskId));
-		PresentationOrder = Guard.Positive(presentationOrder, nameof(PresentationOrder));
-		Status = TaskExecutionStatus.Pending;
-	}
 
-	public Guid SessionInterfaceExecutionId
-	{
-		get; private set;
-	}
-
-	public Guid ExperimentTaskId
-	{
-		get; private set;
-	}
-
-	public TaskExecutionStatus Status
-	{
-		get; private set;
-	}
-
-	public int PresentationOrder
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? StartedAt
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? FinishedAt
-	{
-		get; private set;
-	}
-	public TaskResultValidity? ResultValidity
-	{
-		get; private set;
-	}
-	public string? FinalStateJson
-	{
-		get; private set;
-	}
+	#region Внутрішні методи
 
 	internal static SessionTaskExecution Create(Guid sessionInterfaceExecutionId, Guid experimentTaskId,
 		int presentationOrder)
 	{
-		return new SessionTaskExecution(Guid.NewGuid(), sessionInterfaceExecutionId, experimentTaskId,
-			presentationOrder);
+		var result = Guid.NewGuid();
+		return new SessionTaskExecution(result, sessionInterfaceExecutionId, experimentTaskId, presentationOrder);
 	}
 
 	internal void Start(DateTimeOffset startedAt)
@@ -78,6 +38,7 @@ public sealed class SessionTaskExecution : Entity
 		{
 			throw new DomainRuleViolationException("Unknown task result validity.");
 		}
+
 		ResultValidity = resultValidity;
 		FinalStateJson = finalStateJson;
 		Finish(TaskExecutionStatus.Completed, finishedAt);
@@ -96,6 +57,25 @@ public sealed class SessionTaskExecution : Entity
 		FinishedAt = finishedAt;
 	}
 
+	#endregion
+
+
+	#region Приватні методи
+
+	private SessionTaskExecution()
+	{
+	}
+
+	private SessionTaskExecution(Guid id, Guid sessionInterfaceExecutionId, Guid experimentTaskId,
+		int presentationOrder) : base(id)
+	{
+		SessionInterfaceExecutionId = Guard.Identifier(sessionInterfaceExecutionId,
+			nameof(SessionInterfaceExecutionId));
+		ExperimentTaskId = Guard.Identifier(experimentTaskId, nameof(ExperimentTaskId));
+		PresentationOrder = Guard.Positive(presentationOrder, nameof(PresentationOrder));
+		Status = TaskExecutionStatus.Pending;
+	}
+
 	private void Finish(TaskExecutionStatus status, DateTimeOffset finishedAt)
 	{
 		Guard.Chronological(StartedAt!.Value, finishedAt, nameof(FinishedAt));
@@ -110,4 +90,6 @@ public sealed class SessionTaskExecution : Entity
 			throw new DomainRuleViolationException($"Task execution must be {expected} for this operation.");
 		}
 	}
+
+	#endregion
 }

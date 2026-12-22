@@ -10,37 +10,130 @@ namespace CognitiveLoad.Api.Endpoints;
 public static class AccountEndpoints
 {
 
+	#region Публічні методи
+
+	/// <summary>
+	/// Реєструє маршрути HTTP-запитів для відповідних операцій застосунку.
+	/// </summary>
 	public static void MapAccountEndpoints(this WebApplication app)
 	{
 		var g = app.MapGroup("/api/account").RequireRateLimiting("accounts");
-		g.MapGet("/csrf", (HttpContext c, IAntiforgery a) => Results.Ok(new { token = a.GetAndStoreTokens(c).RequestToken }));
-		g.MapGet("/activities", (IAccountService service) => service.Activities);
-		g.MapGet("/link",
-			async (Guid id, string token, string screen, IAccountService service) => (await service.LinkAsync(id, token,
-				screen)).ToHttpResult());
-		g.MapGet("/destinations", async (IAccountService service) => (await service.DestinationsAsync()).ToHttpResult());
-		g.MapPost("/register", async (AccountRequest input, IAccountService service) => (await service.RegisterAsync(ToApplication(input))).ToHttpResult());
-		g.MapPost("/complete", async (AccountRequest i, IAccountService service) => (await service.CompleteAsync(ToApplication(i))).ToHttpResult());
-		g.MapPost("/login", async (AccountRequest i, IAccountService service) => (await service.LoginAsync(ToApplication(i))).ToHttpResult());
-		g.MapPost("/forgot", async (AccountRequest i, IAccountService service) => (await service.ForgotAsync(ToApplication(i))).ToHttpResult());
-		g.MapPost("/reset", async (AccountRequest i, IAccountService service) => (await service.ResetAsync(ToApplication(i))).ToHttpResult());
-		g.MapGet("/me", async (ClaimsPrincipal p, IAccountService service) => (await service.MeAsync(p)).ToHttpResult()).RequireAuthorization();
-		g.MapPost("/profile",
-			async (AccountRequest i, ClaimsPrincipal p, IAccountService service) => (await service.ProfileAsync(
-				ToApplication(i), p)).ToHttpResult()).RequireAuthorization();
-		g.MapPost("/role",
-			async (AccountRequest i, ClaimsPrincipal p, IAccountService service) => (await service.RoleAsync(
-				ToApplication(i), p)).ToHttpResult()).RequireAuthorization();
-		g.MapPost("/mode",
-			async (AccountRequest i, ClaimsPrincipal p, IAccountService service) => (await service.ModeAsync(
-				ToApplication(i), p)).ToHttpResult()).RequireAuthorization();
-		g.MapPost("/password",
-			async (AccountRequest i, ClaimsPrincipal p, IAccountService service) => (await service.PasswordAsync(
-				ToApplication(i), p)).ToHttpResult()).RequireAuthorization();
-		g.MapPost("/delete",
-			async (AccountRequest i, ClaimsPrincipal p, IAccountService service) => (await service.DeleteAsync(
-				ToApplication(i), p)).ToHttpResult()).RequireAuthorization();
-		g.MapPost("/logout",
-			async (ClaimsPrincipal p, IAccountService service) => (await service.LogoutAsync(p)).ToHttpResult());
+		g.MapGet("/csrf", GetCsrfToken);
+		g.MapGet("/activities", GetActivities);
+		g.MapGet("/link", LinkAsync);
+		g.MapGet("/destinations", DestinationsAsync);
+		g.MapPost("/register", RegisterAsync);
+		g.MapPost("/complete", CompleteAsync);
+		g.MapPost("/login", LoginAsync);
+		g.MapPost("/forgot", ForgotAsync);
+		g.MapPost("/reset", ResetAsync);
+		g.MapGet("/me", MeAsync).RequireAuthorization();
+		g.MapPost("/profile", ProfileAsync).RequireAuthorization();
+		g.MapPost("/role", RoleAsync).RequireAuthorization();
+		g.MapPost("/mode", ModeAsync).RequireAuthorization();
+		g.MapPost("/password", PasswordAsync).RequireAuthorization();
+		g.MapPost("/delete", DeleteAsync).RequireAuthorization();
+		g.MapPost("/logout", LogoutAsync);
 	}
+
+	#endregion
+
+
+	#region Приватні методи
+
+	private static IResult GetCsrfToken(HttpContext c, IAntiforgery a)
+	{
+		return Results.Ok(new { token = a.GetAndStoreTokens(c).RequestToken });
+	}
+
+	private static IReadOnlyDictionary<string, string> GetActivities(IAccountService service)
+	{
+		return service.Activities;
+	}
+
+	private static async Task<IResult> LinkAsync(Guid id, string token, string screen, IAccountService service)
+	{
+		var result = await service.LinkAsync(id, token, screen);
+		return result.ToHttpResult();
+	}
+
+	private static async Task<IResult> DestinationsAsync(IAccountService service)
+	{
+		var result1 = await service.DestinationsAsync();
+		return result1.ToHttpResult();
+	}
+
+	private static async Task<IResult> RegisterAsync(AccountRequest input, IAccountService service)
+	{
+		var result2 = await service.RegisterAsync(ToApplication(input));
+		return result2.ToHttpResult();
+	}
+
+	private static async Task<IResult> CompleteAsync(AccountRequest i, IAccountService service)
+	{
+		var result3 = await service.CompleteAsync(ToApplication(i));
+		return result3.ToHttpResult();
+	}
+
+	private static async Task<IResult> LoginAsync(AccountRequest i, IAccountService service)
+	{
+		var result4 = await service.LoginAsync(ToApplication(i));
+		return result4.ToHttpResult();
+	}
+
+	private static async Task<IResult> ForgotAsync(AccountRequest i, IAccountService service)
+	{
+		var result5 = await service.ForgotAsync(ToApplication(i));
+		return result5.ToHttpResult();
+	}
+
+	private static async Task<IResult> ResetAsync(AccountRequest i, IAccountService service)
+	{
+		var result6 = await service.ResetAsync(ToApplication(i));
+		return result6.ToHttpResult();
+	}
+
+	private static async Task<IResult> MeAsync(ClaimsPrincipal p, IAccountService service)
+	{
+		var result7 = await service.MeAsync(p);
+		return result7.ToHttpResult();
+	}
+
+	private static async Task<IResult> ProfileAsync(AccountRequest i, ClaimsPrincipal p, IAccountService service)
+	{
+		var result8 = await service.ProfileAsync(ToApplication(i), p);
+		return result8.ToHttpResult();
+	}
+
+	private static async Task<IResult> RoleAsync(AccountRequest i, ClaimsPrincipal p, IAccountService service)
+	{
+		var result9 = await service.RoleAsync(ToApplication(i), p);
+		return result9.ToHttpResult();
+	}
+
+	private static async Task<IResult> ModeAsync(AccountRequest i, ClaimsPrincipal p, IAccountService service)
+	{
+		var result10 = await service.ModeAsync(ToApplication(i), p);
+		return result10.ToHttpResult();
+	}
+
+	private static async Task<IResult> PasswordAsync(AccountRequest i, ClaimsPrincipal p, IAccountService service)
+	{
+		var result11 = await service.PasswordAsync(ToApplication(i), p);
+		return result11.ToHttpResult();
+	}
+
+	private static async Task<IResult> DeleteAsync(AccountRequest i, ClaimsPrincipal p, IAccountService service)
+	{
+		var result12 = await service.DeleteAsync(ToApplication(i), p);
+		return result12.ToHttpResult();
+	}
+
+	private static async Task<IResult> LogoutAsync(ClaimsPrincipal p, IAccountService service)
+	{
+		var result13 = await service.LogoutAsync(p);
+		return result13.ToHttpResult();
+	}
+
+	#endregion
 }

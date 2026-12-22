@@ -1,6 +1,6 @@
 namespace CognitiveLoad.Domain.Common;
 
 /// <summary>
-/// Marks an entity that is the consistency boundary of an aggregate.
+/// Позначає сутність, яка визначає межу узгодженості агрегату.
 /// </summary>
 public interface IAggregateRoot;

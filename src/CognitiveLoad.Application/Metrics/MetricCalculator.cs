@@ -8,25 +8,19 @@ public record MetricProtocol(int? ReferenceMeaningfulActionCount, double? Refere
 	int CriticalErrorWeight = 3, double GazeBoundaryHysteresis = 0.03, int GazeMinimumStableDurationMs = 150,
 	string AlgorithmVersion = "1.0",
 	MouseCoordinateSystem ReferenceMouseCoordinateSystem = MouseCoordinateSystem.NormalizedViewport);
-
 public record MetricTimelineEvent(DateTimeOffset Timestamp, string EventType, string? LogicalStateId = null,
 	ErrorSeverity? ErrorSeverity = null, long SequenceNumber = 0);
-
-public sealed record MouseMetricSample(DateTimeOffset Timestamp, double X, double Y, long SequenceNumber = 0,
+public record MouseMetricSample(DateTimeOffset Timestamp, double X, double Y, long SequenceNumber = 0,
 	double? NormalizedX = null, double? NormalizedY = null, double? ViewportWidth = null, double? ViewportHeight = null,
 	double? DevicePixelRatio = null, string? DocumentId = null);
-
-public sealed record GazeMetricSample(DateTimeOffset Timestamp, bool IsValid, bool IsInsideMeasuredArea, double? X,
+public record GazeMetricSample(DateTimeOffset Timestamp, bool IsValid, bool IsInsideMeasuredArea, double? X,
 	double? Y, long SequenceNumber = 0);
-
 public record CalculatedInterval(DateTimeOffset StartedAt, DateTimeOffset FinishedAt, double DurationMs,
 	InactivityIntervalType? InactivityType = null, bool IncludedInMetric = true, string? Quadrant = null);
-
 public record MetricCalculationInput(DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, bool TaskSuccess,
 	bool TechnicalFailure, MetricProtocol Protocol, IReadOnlyList<MetricTimelineEvent> Timeline,
 	IReadOnlyList<MouseMetricSample> MouseSamples, IReadOnlyList<GazeMetricSample> GazeSamples,
 	bool CompareWithReference = true, bool ExpectGaze = true, bool IncorrectResult = false);
-
 public sealed record MetricCalculation(double? TaskCompletionTimeMs, double? WeightedErrorRate, bool TaskSuccess,
 	double? RevisitRate, double? InteractionOverhead, double? InactivityRatio, double ActualMousePathLength,
 	double? ActualMousePathLengthNormalized, double? RelativeMousePathLength, double? QuadrantGazeDwellMeanMs,
@@ -34,14 +28,12 @@ public sealed record MetricCalculation(double? TaskCompletionTimeMs, double? Wei
 	IReadOnlyList<CalculatedInterval> InactivityIntervals, IReadOnlyList<CalculatedInterval> FocusIntervals,
 	IReadOnlyList<CalculatedInterval> GazeDwellIntervals, int InvalidGazeSamples, int OutsideMeasuredAreaGazeSamples,
 	MetricQualityFlag QualityFlags);
-
 public interface IMetricCalculator
 {
 	/// <summary>
 	/// Обчислює показники окремого проходження завдання.
 	/// </summary>
 	MetricCalculation Calculate(MetricCalculationInput input);
-
 	/// <summary>
 	/// Обчислює частку успішних проходжень у вибірці.
 	/// </summary>
@@ -57,12 +49,11 @@ public class MetricCalculator : IMetricCalculator
 	/// <summary>
 	/// Обчислює поведінкові показники проходження та позначає обмеження якості даних.
 	/// </summary>
-	/// <param name="input">Події, відліки та налаштування розрахунку.</param>
+	/// <param name = "input">Події, відліки та налаштування розрахунку.</param>
 	/// <returns>Показники проходження й інтервали, використані для їх розрахунку.</returns>
 	public MetricCalculation Calculate(MetricCalculationInput input)
 	{
 		input = FilterTaskSamples(input);
-
 		var flags = MetricQualityFlag.None;
 		if (input.TechnicalFailure)
 		{
@@ -70,19 +61,17 @@ public class MetricCalculator : IMetricCalculator
 		}
 
 		var duration = Duration(input.StartedAt, input.FinishedAt, ref flags);
-		var eventsByTime = input.Timeline.OrderBy(x => x.Timestamp);
-		var orderedEvents = eventsByTime.ThenBy(x => x.SequenceNumber);
+		var eventsByTime = input.Timeline.OrderBy(GetTimestamp);
+		var orderedEvents = eventsByTime.ThenBy(GetSequenceNumber);
 		var timeline = orderedEvents.ToArray();
 		var meaningfulActionCount = CountMeaningfulActions(timeline);
 		var weightedErrors = SumErrorWeights(timeline, input.Protocol);
 		var derivedCriticalErrorCount = CountDerivedCriticalErrors(input, timeline);
 		weightedErrors += derivedCriticalErrorCount * input.Protocol.CriticalErrorWeight;
-
 		var errorRate = CalculateErrorRate(weightedErrors, meaningfulActionCount, ref flags);
 		var states = CollectStateSequence(timeline);
 		var revisit = CalculateRevisitRate(states, ref flags);
 		var overhead = CalculateInteractionOverhead(meaningfulActionCount, input.Protocol, ref flags);
-
 		var focus = BuildFocusIntervals(input.StartedAt, input.FinishedAt, timeline);
 		if (focus.Count > 0)
 		{
@@ -95,7 +84,7 @@ public class MetricCalculator : IMetricCalculator
 		var inactivity = BuildInactivityIntervals(input, activity, focus, technicalDelays);
 		var idle = SumIncludedDuration(inactivity);
 		double? inactivityRatio = null;
-		if (duration is > 0)
+		if (duration is> 0)
 		{
 			inactivityRatio = idle / duration.Value;
 		}
@@ -104,7 +93,6 @@ public class MetricCalculator : IMetricCalculator
 		var mousePath = RawMousePath(input.MouseSamples, mouseBreaks, ref flags);
 		var normalizedMousePath = NormalizedMousePath(input.MouseSamples, mouseBreaks, ref flags);
 		var relativeMouse = CalculateRelativeMousePath(input, normalizedMousePath, ref flags);
-
 		CountGazeSamples(input.GazeSamples, out var invalidGaze, out var outsideGaze);
 		if (invalidGaze > 0)
 		{
@@ -125,12 +113,9 @@ public class MetricCalculator : IMetricCalculator
 
 		var dwell = GazeDwells(orderedGaze, input.Protocol, focus);
 		var dwellMean = CalculateDwellMean(dwell, ref flags);
-
 		if (!input.CompareWithReference)
 		{
-			var referenceFlags = MetricQualityFlag.MissingOrInvalidReferenceActionCount
-				| MetricQualityFlag.MissingOrInvalidReferenceMousePathLength
-				| MetricQualityFlag.ActualActionsBelowReference;
+			var referenceFlags = MetricQualityFlag.MissingOrInvalidReferenceActionCount | MetricQualityFlag.MissingOrInvalidReferenceMousePathLength | MetricQualityFlag.ActualActionsBelowReference;
 			flags &= ~referenceFlags;
 			overhead = null;
 			relativeMouse = null;
@@ -138,10 +123,7 @@ public class MetricCalculator : IMetricCalculator
 
 		if (!input.ExpectGaze)
 		{
-			var gazeFlags = MetricQualityFlag.InsufficientGazeData
-				| MetricQualityFlag.InvalidGazeData
-				| MetricQualityFlag.DiscontinuousGazeData
-				| MetricQualityFlag.LowFrequencyGazeEstimate;
+			var gazeFlags = MetricQualityFlag.InsufficientGazeData | MetricQualityFlag.InvalidGazeData | MetricQualityFlag.DiscontinuousGazeData | MetricQualityFlag.LowFrequencyGazeEstimate;
 			flags &= ~gazeFlags;
 		}
 
@@ -177,16 +159,13 @@ public class MetricCalculator : IMetricCalculator
 	/// </summary>
 	public static bool UsableGazeSample(GazeMetricSample sample)
 	{
-		return sample.IsValid
-			&& sample.IsInsideMeasuredArea
-			&& sample.X is >= 0 and <= 1
-			&& sample.Y is >= 0 and <= 1;
+		return sample.IsValid && sample.IsInsideMeasuredArea && sample.X is >= 0 and <= 1 && sample.Y is >= 0 and <= 1;
 	}
 
 	/// <summary>
 	/// Упорядковує відліки погляду та залишає один відлік на кожну часову позначку.
 	/// </summary>
-	/// <param name="samples">Початкові відліки погляду.</param>
+	/// <param name = "samples">Початкові відліки погляду.</param>
 	/// <returns>Упорядковані відліки з урахуванням непридатних дублікатів.</returns>
 	public static GazeMetricSample[] OrderGazeSamples(IReadOnlyList<GazeMetricSample> samples)
 	{
@@ -205,16 +184,18 @@ public class MetricCalculator : IMetricCalculator
 		var result = new List<GazeMetricSample>();
 		foreach (var group in groups.Values)
 		{
-			var orderedGroup = group.OrderBy(x => x.SequenceNumber);
+			var orderedGroup = group.OrderBy(GetSequenceNumber2);
 			var values = orderedGroup.ToArray();
 			var lastSample = values[^1];
-
 			// Один момент зйомки враховується один раз. Непридатний дублікат розриває інтервал.
 			foreach (var sample in values)
 			{
 				if (!UsableGazeSample(sample))
 				{
-					lastSample = lastSample with { IsValid = false };
+					lastSample = lastSample with
+					{
+						IsValid = false
+					};
 					break;
 				}
 			}
@@ -247,7 +228,7 @@ public class MetricCalculator : IMetricCalculator
 	/// <returns>Медіанний інтервал і максимальний розрив у мілісекундах.</returns>
 	public static (double? MedianIntervalMs, double MaximumGapMs) GazeSampling(IReadOnlyList<GazeMetricSample> samples)
 	{
-		var samplesByTime = samples.OrderBy(x => x.Timestamp);
+		var samplesByTime = samples.OrderBy(GetTimestamp2);
 		var ordered = samplesByTime.ToArray();
 		var gaps = new List<double>();
 		for (var index = 1; index < ordered.Length; index++)
@@ -268,12 +249,11 @@ public class MetricCalculator : IMetricCalculator
 		var lowerMiddle = gaps[(gaps.Count - 1) / 2];
 		var upperMiddle = gaps[gaps.Count / 2];
 		var median = (lowerMiddle + upperMiddle) / 2;
-
 		// Дев'яностий перцентиль враховує сталу нижчу частоту, але не поодинокі пропуски.
 		var percentileIndex = (int)Math.Ceiling(gaps.Count * .9) - 1;
 		var p90 = gaps[percentileIndex];
 		var cadence = median;
-		if (p90 is > 250 and <= 1000)
+		if (p90 is> 250 and <= 1000)
 		{
 			cadence = p90;
 		}
@@ -291,6 +271,7 @@ public class MetricCalculator : IMetricCalculator
 
 	#endregion
 
+
 	#region Приватні методи
 
 	private static double? Duration(DateTimeOffset start, DateTimeOffset? finish, ref MetricQualityFlag flags)
@@ -304,13 +285,15 @@ public class MetricCalculator : IMetricCalculator
 		return (finish.Value - start).TotalMilliseconds;
 	}
 
-	private static int Weight(ErrorSeverity severity, MetricProtocol protocol) => severity switch
+	private static int Weight(ErrorSeverity severity, MetricProtocol protocol)
 	{
-		ErrorSeverity.Minor => protocol.MinorErrorWeight,
-		ErrorSeverity.Major => protocol.MajorErrorWeight,
-		ErrorSeverity.Critical => protocol.CriticalErrorWeight,
-		_ => throw new ArgumentOutOfRangeException(nameof(severity))
-	};
+		return severity switch
+		{
+			ErrorSeverity.Minor => protocol.MinorErrorWeight,
+			ErrorSeverity.Major => protocol.MajorErrorWeight,
+			ErrorSeverity.Critical => protocol.CriticalErrorWeight,
+			_ => throw new ArgumentOutOfRangeException(nameof(severity))};
+	}
 
 	private static List<CalculatedInterval> BuildFocusIntervals(DateTimeOffset start, DateTimeOffset? finish,
 		IReadOnlyList<MetricTimelineEvent> timeline)
@@ -324,7 +307,7 @@ public class MetricCalculator : IMetricCalculator
 	{
 		if (input.FinishedAt is not { } finish || finish < input.StartedAt)
 		{
-			return [];
+			return[];
 		}
 
 		var points = CollectActivityTimes(input.StartedAt, finish, meaningful);
@@ -509,6 +492,7 @@ public class MetricCalculator : IMetricCalculator
 			{
 				continue;
 			}
+
 			CalculatedInterval? previous = null;
 			if (result.Count > 0)
 			{
@@ -523,7 +507,6 @@ public class MetricCalculator : IMetricCalculator
 					FinishedAt = right.Timestamp,
 					DurationMs = totalDuration
 				};
-
 				var lastIndex = result.Count - 1;
 				result[lastIndex] = extendedInterval;
 			}
@@ -545,8 +528,8 @@ public class MetricCalculator : IMetricCalculator
 		DateTimeOffset currentStart = default;
 		DateTimeOffset candidateStart = default;
 		DateTimeOffset lastValid = default;
-		var samplesByTime = samples.OrderBy(x => x.Timestamp);
-		var orderedSamples = samplesByTime.ThenBy(x => x.SequenceNumber);
+		var samplesByTime = samples.OrderBy(GetTimestamp2);
+		var orderedSamples = samplesByTime.ThenBy(GetSequenceNumber2);
 		foreach (var sample in orderedSamples)
 		{
 			// Втрата й відновлення фокуса між відліками також розривають інтервал погляду.
@@ -597,6 +580,7 @@ public class MetricCalculator : IMetricCalculator
 				candidateStart = sample.Timestamp;
 				continue;
 			}
+
 			// Зміну квадранта приймаємо лише після достатньо тривалого перебування в ньому.
 			var candidateDuration = (sample.Timestamp - candidateStart).TotalMilliseconds;
 			if (candidateDuration < protocol.GazeMinimumStableDurationMs)
@@ -765,7 +749,8 @@ public class MetricCalculator : IMetricCalculator
 		return (double)revisitCount / states.Count;
 	}
 
-	private static double? CalculateInteractionOverhead(int actionCount, MetricProtocol protocol, ref MetricQualityFlag flags)
+	private static double? CalculateInteractionOverhead(int actionCount, MetricProtocol protocol,
+		ref MetricQualityFlag flags)
 	{
 		if (protocol.ReferenceMeaningfulActionCount is not > 0)
 		{
@@ -853,7 +838,7 @@ public class MetricCalculator : IMetricCalculator
 	private static bool HasValidReferenceMousePath(MetricProtocol protocol)
 	{
 		return protocol.ReferenceMouseCoordinateSystem == MouseCoordinateSystem.NormalizedViewport
-			&& protocol.ReferenceMousePathLength is > 0;
+			&& protocol.ReferenceMousePathLength is> 0;
 	}
 
 	private static void CountGazeSamples(IReadOnlyList<GazeMetricSample> samples, out int invalidCount,
@@ -908,7 +893,11 @@ public class MetricCalculator : IMetricCalculator
 	private static List<DateTimeOffset> CollectActivityTimes(DateTimeOffset start, DateTimeOffset finish,
 		IReadOnlyList<MetricTimelineEvent> activity)
 	{
-		var times = new SortedSet<DateTimeOffset> { start, finish };
+		var times = new SortedSet<DateTimeOffset>
+		{
+			start,
+			finish
+		};
 		foreach (var item in activity)
 		{
 			if (WithinTask(item.Timestamp, start, finish))
@@ -971,8 +960,8 @@ public class MetricCalculator : IMetricCalculator
 
 	private static bool IncludeInactivityInterval(InactivityIntervalType type, MetricProtocol protocol)
 	{
-		return type == InactivityIntervalType.InAppInactivity
-			|| (type == InactivityIntervalType.OutOfApp && protocol.IncludeOutOfAppInInactivity);
+		return type == InactivityIntervalType.InAppInactivity || (type == InactivityIntervalType.OutOfApp
+			&& protocol.IncludeOutOfAppInInactivity);
 	}
 
 	private static bool ContainsTimestamp(IReadOnlyList<CalculatedInterval> intervals, DateTimeOffset timestamp)
@@ -998,24 +987,20 @@ public class MetricCalculator : IMetricCalculator
 
 	private static MouseMetricSample[] OrderMouseSamples(IReadOnlyList<MouseMetricSample> samples)
 	{
-		var samplesByTime = samples.OrderBy(x => x.Timestamp);
-		var orderedSamples = samplesByTime.ThenBy(x => x.SequenceNumber);
+		var samplesByTime = samples.OrderBy(GetTimestamp4);
+		var orderedSamples = samplesByTime.ThenBy(GetSequenceNumber4);
 		return orderedSamples.ToArray();
 	}
 
 	private static bool MouseViewportChanged(MouseMetricSample left, MouseMetricSample right)
 	{
-		return left.DocumentId != right.DocumentId
-			|| left.ViewportWidth != right.ViewportWidth
-			|| left.ViewportHeight != right.ViewportHeight
-			|| left.DevicePixelRatio != right.DevicePixelRatio;
+		return left.DocumentId != right.DocumentId || left.ViewportWidth != right.ViewportWidth
+			|| left.ViewportHeight != right.ViewportHeight || left.DevicePixelRatio != right.DevicePixelRatio;
 	}
 
 	private static bool HasFiniteMouseCoordinates(MouseMetricSample left, MouseMetricSample right)
 	{
-		return double.IsFinite(left.X)
-			&& double.IsFinite(left.Y)
-			&& double.IsFinite(right.X)
+		return double.IsFinite(left.X) && double.IsFinite(left.Y) && double.IsFinite(right.X)
 			&& double.IsFinite(right.Y);
 	}
 
@@ -1026,7 +1011,7 @@ public class MetricCalculator : IMetricCalculator
 			return false;
 		}
 
-		var hasViewport = sample.ViewportWidth is > 0 && sample.ViewportHeight is > 0;
+		var hasViewport = sample.ViewportWidth is> 0 && sample.ViewportHeight is> 0;
 		var hasFiniteCoordinates = double.IsFinite(x) && double.IsFinite(y);
 		var isInsideViewport = x is >= 0 and <= 1 && y is >= 0 and <= 1;
 		return hasViewport && hasFiniteCoordinates && isInsideViewport;
@@ -1106,6 +1091,36 @@ public class MetricCalculator : IMetricCalculator
 		}
 
 		return coordinate > 0.5 + hysteresis;
+	}
+
+	private DateTimeOffset GetTimestamp(MetricTimelineEvent x)
+	{
+		return x.Timestamp;
+	}
+
+	private long GetSequenceNumber(MetricTimelineEvent x)
+	{
+		return x.SequenceNumber;
+	}
+
+	private static long GetSequenceNumber2(GazeMetricSample x)
+	{
+		return x.SequenceNumber;
+	}
+
+	private static DateTimeOffset GetTimestamp2(GazeMetricSample x)
+	{
+		return x.Timestamp;
+	}
+
+	private static DateTimeOffset GetTimestamp4(MouseMetricSample x)
+	{
+		return x.Timestamp;
+	}
+
+	private static long GetSequenceNumber4(MouseMetricSample x)
+	{
+		return x.SequenceNumber;
 	}
 
 	#endregion

@@ -2,98 +2,60 @@ using CognitiveLoad.Domain.Common;
 
 namespace CognitiveLoad.Domain.Experiments;
 
-public sealed class Experiment : Entity, IAggregateRoot
+public class Experiment : Entity, IAggregateRoot
 {
 	public const int TitleMaxLength = 200;
 	public const int DescriptionMaxLength = 4000;
-
 	private readonly List<ExperimentInterface> _interfaces = [];
 	private readonly List<ExperimentAccessLink> _accessLinks = [];
-
-	private Experiment()
-	{
-	}
-
-	private Experiment(Guid id, string title, string? description, DateTimeOffset createdAt)
-		: base(id)
-	{
-		Title = Guard.Required(title, nameof(Title), TitleMaxLength);
-		Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
-		CreatedAt = createdAt;
-		Status = ExperimentStatus.Draft;
-	}
-
 	public string Title { get; private set; } = string.Empty;
-
-	public string? Description
-	{
-		get; private set;
-	}
-
-	public ExperimentStatus Status
-	{
-		get; private set;
-	}
-
+	public string? Description { get; private set; }
+	public ExperimentStatus Status { get; private set; }
 	public GazeTrackingPolicy GazeTrackingPolicy { get; private set; } = GazeTrackingPolicy.Disabled;
-	public bool IsPilot
-	{
-		get; private set;
-	}
-	public bool IsPublic
-	{
-		get; private set;
-	}
-	public bool AllowRepeatParticipation
-	{
-		get; private set;
-	}
-	public bool RequiresPostTaskAssessment
-	{
-		get; private set;
-	}
+	public bool IsPilot { get; private set; }
+	public bool IsPublic { get; private set; }
+	public bool AllowRepeatParticipation { get; private set; }
+	public bool RequiresPostTaskAssessment { get; private set; }
 	public PostTaskAssessmentPolicy PostTaskAssessmentPolicy { get; private set; } = PostTaskAssessmentPolicy.Disabled;
-
-	public DateTimeOffset CreatedAt
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? PublishedAt
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? ClosedAt
-	{
-		get; private set;
-	}
-
+	public DateTimeOffset CreatedAt { get; private set; }
+	public DateTimeOffset? PublishedAt { get; private set; }
+	public DateTimeOffset? ClosedAt { get; private set; }
 	public IReadOnlyCollection<ExperimentInterface> Interfaces => _interfaces.AsReadOnly();
-
 	public IReadOnlyCollection<ExperimentAccessLink> AccessLinks => _accessLinks.AsReadOnly();
 
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Створює новий об'єкт експерименту.
+	/// </summary>
 	public static Experiment Create(string title, string? description, DateTimeOffset createdAt, bool isPilot = false,
 		bool requiresPostTaskAssessment = false)
 	{
-		var experiment = new Experiment(Guid.NewGuid(), title, description, createdAt);
+		var result = Guid.NewGuid();
+		var experiment = new Experiment(result, title, description, createdAt);
 		experiment.IsPilot = isPilot;
 		experiment.RequiresPostTaskAssessment = requiresPostTaskAssessment;
-		experiment.PostTaskAssessmentPolicy = requiresPostTaskAssessment
-			? PostTaskAssessmentPolicy.AfterEachTask
-			: PostTaskAssessmentPolicy.Disabled;
+		experiment.PostTaskAssessmentPolicy = requiresPostTaskAssessment ? PostTaskAssessmentPolicy.AfterEachTask : PostTaskAssessmentPolicy.Disabled;
 		return experiment;
 	}
 
+	/// <summary>
+	/// Змінює видимість експерименту для учасників.
+	/// </summary>
 	public void SetAudienceVisibility(bool isPublic)
 	{
 		if (Status is ExperimentStatus.Closed or ExperimentStatus.Archived)
 		{
 			throw new DomainRuleViolationException("Closed experiment audience cannot be changed.");
 		}
+
 		IsPublic = isPublic;
 	}
 
+	/// <summary>
+	/// Установлює правила доступу та повторної участі в експерименті.
+	/// </summary>
 	public void SetParticipationPolicy(bool isPublic, bool allowRepeatParticipation)
 	{
 		EnsureDraft();
@@ -101,6 +63,9 @@ public sealed class Experiment : Entity, IAggregateRoot
 		AllowRepeatParticipation = allowRepeatParticipation;
 	}
 
+	/// <summary>
+	/// Оновлює назву й опис.
+	/// </summary>
 	public void UpdateDetails(string title, string? description)
 	{
 		EnsureDraft();
@@ -108,6 +73,9 @@ public sealed class Experiment : Entity, IAggregateRoot
 		Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
 	}
 
+	/// <summary>
+	/// Установлює правила збирання даних погляду.
+	/// </summary>
 	public void SetGazeTrackingPolicy(GazeTrackingPolicy policy)
 	{
 		EnsureDraft();
@@ -115,9 +83,13 @@ public sealed class Experiment : Entity, IAggregateRoot
 		{
 			throw new DomainRuleViolationException("Unknown gaze tracking policy.");
 		}
+
 		GazeTrackingPolicy = policy;
 	}
 
+	/// <summary>
+	/// Установлює порядок опитування після виконання завдань.
+	/// </summary>
 	public void SetPostTaskAssessmentPolicy(PostTaskAssessmentPolicy policy)
 	{
 		EnsureDraft();
@@ -125,10 +97,14 @@ public sealed class Experiment : Entity, IAggregateRoot
 		{
 			throw new DomainRuleViolationException("Unknown post-task assessment policy.");
 		}
+
 		PostTaskAssessmentPolicy = policy;
 		RequiresPostTaskAssessment = policy == PostTaskAssessmentPolicy.AfterEachTask;
 	}
 
+	/// <summary>
+	/// Додає інтерфейс до експерименту.
+	/// </summary>
 	public ExperimentInterface AddInterface(string name, string? description, string startUrl, string versionLabel,
 		int defaultPresentationOrder)
 	{
@@ -136,36 +112,36 @@ public sealed class Experiment : Entity, IAggregateRoot
 			defaultPresentationOrder);
 	}
 
+	/// <summary>
+	/// Додає інтерфейс до експерименту.
+	/// </summary>
 	public ExperimentInterface AddInterface(string name, string? description, InterfaceDeliveryMode deliveryMode,
 		string? startUrl, string? hostedTemplateKey, string versionLabel, int defaultPresentationOrder,
 		string? conditionCode = null, string? allowedOrigin = null, bool trackingEnabled = true)
 	{
 		EnsureDraft();
-
 		var normalizedName = Guard.Required(name, nameof(ExperimentInterface.Name), ExperimentInterface.NameMaxLength);
 		var order = Guard.Positive(defaultPresentationOrder, nameof(defaultPresentationOrder));
-
 		if (_interfaces.Any(item => item.DefaultPresentationOrder == order))
 		{
-			throw new DomainRuleViolationException(
-				$"Interface presentation order {order} is already used in this experiment.");
+			throw new DomainRuleViolationException($"Interface presentation order {order} is already used in this experiment.");
 		}
 
 		if (_interfaces.Any(item => string.Equals(item.Name, normalizedName, StringComparison.OrdinalIgnoreCase)))
 		{
-			throw new DomainRuleViolationException(
-				$"Interface name '{normalizedName}' is already used in this experiment.");
+			throw new DomainRuleViolationException($"Interface name '{normalizedName}' is already used in this experiment.");
 		}
 
 		var experimentInterface = ExperimentInterface.Create(Id, normalizedName, description, deliveryMode, startUrl,
 			hostedTemplateKey, versionLabel, order, allowedOrigin, trackingEnabled);
-
 		if (conditionCode is not null)
 		{
-			if (_interfaces.Any(item => string.Equals(item.ConditionCode, conditionCode, StringComparison.OrdinalIgnoreCase)))
+			if (_interfaces.Any(item => string.Equals(item.ConditionCode, conditionCode,
+				StringComparison.OrdinalIgnoreCase)))
 			{
 				throw new DomainRuleViolationException("Interface condition code is already used in this experiment.");
 			}
+
 			experimentInterface.SetConditionCode(conditionCode);
 		}
 
@@ -173,6 +149,9 @@ public sealed class Experiment : Entity, IAggregateRoot
 		return experimentInterface;
 	}
 
+	/// <summary>
+	/// Додає завдання до інтерфейсу експерименту.
+	/// </summary>
 	public ExperimentTask AddTask(Guid experimentInterfaceId, string title, string instructions,
 		int defaultPresentationOrder, TaskCompletionMode completionMode, int? referenceMeaningfulActionCount = null,
 		double? referenceMousePathLength = null, int inactivityThresholdMs = 3000,
@@ -184,10 +163,7 @@ public sealed class Experiment : Entity, IAggregateRoot
 		TaskInstructionMode instructionMode = TaskInstructionMode.FullTask)
 	{
 		EnsureDraft();
-
-		var experimentInterface = _interfaces.SingleOrDefault(item => item.Id == experimentInterfaceId)
-			?? throw new DomainRuleViolationException("The interface does not belong to this experiment.");
-
+		var experimentInterface = _interfaces.SingleOrDefault(item => item.Id == experimentInterfaceId) ?? throw new DomainRuleViolationException("The interface does not belong to this experiment.");
 		var task = experimentInterface.AddTask(title, instructions, defaultPresentationOrder, completionMode,
 			referenceMeaningfulActionCount, referenceMousePathLength, inactivityThresholdMs,
 			includeOutOfAppInInactivity, minorErrorWeight, majorErrorWeight, criticalErrorWeight,
@@ -196,33 +172,48 @@ public sealed class Experiment : Entity, IAggregateRoot
 			errorDefinitionsJson, instructionMode);
 		if (taskKey is not null)
 		{
-			if (experimentInterface.Tasks.Any(item => item.Id != task.Id && string.Equals(item.TaskKey, taskKey, StringComparison.OrdinalIgnoreCase)))
+			if (experimentInterface.Tasks.Any(item => item.Id != task.Id && string.Equals(item.TaskKey, taskKey,
+				StringComparison.OrdinalIgnoreCase)))
 			{
 				throw new DomainRuleViolationException("Task key is already used in this interface.");
 			}
+
 			task.SetTaskKey(taskKey);
 		}
+
 		return task;
 	}
 
+	/// <summary>
+	/// Додає окремий крок завдання.
+	/// </summary>
 	public ExperimentTaskStep AddTaskStep(Guid taskId, int order, string instruction, bool isRequired = true)
 	{
 		EnsureDraft();
 		return FindTask(taskId).AddStep(order, instruction, isRequired);
 	}
 
+	/// <summary>
+	/// Оновлює інструкцію та налаштування кроку завдання.
+	/// </summary>
 	public void UpdateTaskStep(Guid taskId, Guid stepId, int order, string instruction, bool isRequired)
 	{
 		EnsureDraft();
 		FindTask(taskId).UpdateStep(stepId, order, instruction, isRequired);
 	}
 
+	/// <summary>
+	/// Видаляє крок завдання.
+	/// </summary>
 	public void RemoveTaskStep(Guid taskId, Guid stepId)
 	{
 		EnsureDraft();
 		FindTask(taskId).RemoveStep(stepId);
 	}
 
+	/// <summary>
+	/// Оновлює текст завдання та його кроків.
+	/// </summary>
 	public void ReviseTaskPresentation(Guid taskId, string title, string instructions,
 		IReadOnlyDictionary<Guid, string> stepInstructions)
 	{
@@ -230,68 +221,64 @@ public sealed class Experiment : Entity, IAggregateRoot
 		{
 			throw new DomainRuleViolationException("A closed experiment cannot be revised.");
 		}
+
 		FindTask(taskId).RevisePresentation(title, instructions, stepInstructions);
 	}
 
-	private ExperimentTask FindTask(Guid taskId) => _interfaces.SelectMany(x => x.Tasks)
-		.SingleOrDefault(x => x.Id == taskId)
-		?? throw new DomainRuleViolationException("The task does not belong to this experiment.");
-
+	/// <summary>
+	/// Оновлює опис і налаштування інтерфейсу.
+	/// </summary>
 	public void UpdateInterface(Guid experimentInterfaceId, string name, string? description,
 		InterfaceDeliveryMode deliveryMode, string? startUrl, string? hostedTemplateKey, string versionLabel,
 		int defaultPresentationOrder, string? allowedOrigin = null, bool trackingEnabled = true)
 	{
 		EnsureDraft();
-		var definition = _interfaces.SingleOrDefault(item => item.Id == experimentInterfaceId)
-			?? throw new DomainRuleViolationException("The interface does not belong to this experiment.");
+		var definition = _interfaces.SingleOrDefault(item => item.Id == experimentInterfaceId) ?? throw new DomainRuleViolationException("The interface does not belong to this experiment.");
 		var normalizedName = Guard.Required(name, nameof(ExperimentInterface.Name), ExperimentInterface.NameMaxLength);
 		var order = Guard.Positive(defaultPresentationOrder, nameof(defaultPresentationOrder));
-		if (_interfaces.Any(item => item.Id != experimentInterfaceId
-			&& item.DefaultPresentationOrder == order))
+		if (_interfaces.Any(item => item.Id != experimentInterfaceId && item.DefaultPresentationOrder == order))
 		{
-			throw new DomainRuleViolationException(
-				$"Interface presentation order {order} is already used in this experiment.");
+			throw new DomainRuleViolationException($"Interface presentation order {order} is already used in this experiment.");
 		}
-		if (_interfaces.Any(item => item.Id != experimentInterfaceId
-			&& string.Equals(item.Name, normalizedName, StringComparison.OrdinalIgnoreCase)))
+
+		if (_interfaces.Any(item => item.Id != experimentInterfaceId && string.Equals(item.Name, normalizedName,
+			StringComparison.OrdinalIgnoreCase)))
 		{
-			throw new DomainRuleViolationException(
-				$"Interface name '{normalizedName}' is already used in this experiment.");
+			throw new DomainRuleViolationException($"Interface name '{normalizedName}' is already used in this experiment.");
 		}
+
 		definition.UpdateDefinition(normalizedName, description, deliveryMode, startUrl, hostedTemplateKey,
 			versionLabel, order, allowedOrigin, trackingEnabled);
 	}
 
+	/// <summary>
+	/// Публікує експеримент після перевірки його готовності.
+	/// </summary>
 	public void Publish(DateTimeOffset publishedAt)
 	{
 		EnsureDraft();
-
 		if (_interfaces.Count == 0)
 		{
-			throw new DomainRuleViolationException(
-				"An experiment must contain at least one interface before publication.");
+			throw new DomainRuleViolationException("An experiment must contain at least one interface before publication.");
 		}
 
-		if (_interfaces.Any(item => item.Tasks.Count == 0))
+		if (_interfaces.Any(AnyPublish))
 		{
-			throw new DomainRuleViolationException(
-				"Every experiment interface must contain at least one task before publication.");
-		}
-		if (RequiresPostTaskAssessment && _interfaces.Any(item => item.Tasks.Count != 1))
-		{
-			throw new DomainRuleViolationException(
-				"Assessment-required Hosted experiments currently support one task per interface.");
+			throw new DomainRuleViolationException("Every experiment interface must contain at least one task before publication.");
 		}
 
-		foreach (var group in _interfaces.SelectMany(item => item.Tasks)
-			.Where(task => task.TaskKey is not null)
-			.GroupBy(task => task.TaskKey!, StringComparer.OrdinalIgnoreCase))
+		if (RequiresPostTaskAssessment && _interfaces.Any(AnyPublish2))
 		{
-			if (group.Select(task => task.Instructions).Distinct(StringComparer.Ordinal).Count() > 1
-				|| group.Select(task => task.ExpectedResultJson).Distinct(StringComparer.Ordinal).Count() > 1)
+			throw new DomainRuleViolationException("Assessment-required Hosted experiments currently support one task per interface.");
+		}
+
+		foreach (var group in _interfaces.SelectMany(GetTasks2).Where(WherePublish).GroupBy(GroupByPublish,
+			StringComparer.OrdinalIgnoreCase))
+		{
+			if (group.Select(GetInstructions).Distinct(StringComparer.Ordinal).Count() > 1
+				|| group.Select(GetExpectedResultJson).Distinct(StringComparer.Ordinal).Count() > 1)
 			{
-				throw new DomainRuleViolationException(
-					$"Logical task '{group.Key}' must use identical instructions and expected result across conditions.");
+				throw new DomainRuleViolationException($"Logical task '{group.Key}' must use identical instructions and expected result across conditions.");
 			}
 		}
 
@@ -300,6 +287,9 @@ public sealed class Experiment : Entity, IAggregateRoot
 		PublishedAt = publishedAt;
 	}
 
+	/// <summary>
+	/// Створює посилання для доступу до експерименту.
+	/// </summary>
 	public ExperimentAccessLink IssueAccessLink(byte[] tokenHash, DateTimeOffset createdAt,
 		DateTimeOffset? expiresAt = null, bool isVerification = false)
 	{
@@ -318,6 +308,9 @@ public sealed class Experiment : Entity, IAggregateRoot
 		return link;
 	}
 
+	/// <summary>
+	/// Припиняє виконання експерименту.
+	/// </summary>
 	public void Close(DateTimeOffset closedAt)
 	{
 		if (Status != ExperimentStatus.Published || PublishedAt is null)
@@ -330,6 +323,9 @@ public sealed class Experiment : Entity, IAggregateRoot
 		ClosedAt = closedAt;
 	}
 
+	/// <summary>
+	/// Переносить експеримент до архіву.
+	/// </summary>
 	public void Archive()
 	{
 		if (Status != ExperimentStatus.Closed)
@@ -340,6 +336,29 @@ public sealed class Experiment : Entity, IAggregateRoot
 		Status = ExperimentStatus.Archived;
 	}
 
+	#endregion
+
+
+	#region Приватні методи
+
+	private Experiment()
+	{
+	}
+
+	private Experiment(Guid id, string title, string? description, DateTimeOffset createdAt) : base(id)
+	{
+		Title = Guard.Required(title, nameof(Title), TitleMaxLength);
+		Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
+		CreatedAt = createdAt;
+		Status = ExperimentStatus.Draft;
+	}
+
+	private ExperimentTask FindTask(Guid taskId)
+	{
+		return _interfaces.SelectMany(GetTasks)
+			.SingleOrDefault(x => x.Id == taskId) ?? throw new DomainRuleViolationException("The task does not belong to this experiment.");
+	}
+
 	private void EnsureDraft()
 	{
 		if (Status != ExperimentStatus.Draft)
@@ -347,4 +366,46 @@ public sealed class Experiment : Entity, IAggregateRoot
 			throw new DomainRuleViolationException("Published experiment definitions are immutable.");
 		}
 	}
+
+	private IEnumerable<ExperimentTask> GetTasks(ExperimentInterface x)
+	{
+		return x.Tasks;
+	}
+
+	private bool AnyPublish(ExperimentInterface item)
+	{
+		return item.Tasks.Count == 0;
+	}
+
+	private bool AnyPublish2(ExperimentInterface item)
+	{
+		return item.Tasks.Count != 1;
+	}
+
+	private IEnumerable<ExperimentTask> GetTasks2(ExperimentInterface item)
+	{
+		return item.Tasks;
+	}
+
+	private bool WherePublish(ExperimentTask task)
+	{
+		return task.TaskKey is not null;
+	}
+
+	private string GroupByPublish(ExperimentTask task)
+	{
+		return task.TaskKey!;
+	}
+
+	private string GetInstructions(ExperimentTask task)
+	{
+		return task.Instructions;
+	}
+
+	private string GetExpectedResultJson(ExperimentTask task)
+	{
+		return task.ExpectedResultJson;
+	}
+
+	#endregion
 }

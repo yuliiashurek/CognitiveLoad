@@ -1,10 +1,16 @@
-using CognitiveLoad.Application.HostedInterfaces;
+﻿using CognitiveLoad.Application.HostedInterfaces;
 using CognitiveLoad.Domain.Experiments;
 
 namespace CognitiveLoad.ArchitectureTests.Experiments;
 
-public sealed class SurveyReferenceTests
+public class SurveyReferenceTests
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє сценарій «Both_variants_share_one_expected_final_state_but_not_one_reference_artifact».
+	/// </summary>
 	[Fact]
 	public void Both_variants_share_one_expected_final_state_but_not_one_reference_artifact()
 	{
@@ -28,6 +34,9 @@ public sealed class SurveyReferenceTests
 		Assert.NotEqual(a.MousePathLength, b.MousePathLength);
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «Final_state_is_checked_structurally_not_against_reference_click_path».
+	/// </summary>
 	[Fact]
 	public void Final_state_is_checked_structurally_not_against_reference_click_path()
 	{
@@ -38,6 +47,9 @@ public sealed class SurveyReferenceTests
 		Assert.False(SurveyReferenceProtocol.MatchesExpected(expected, expected.Replace("\"High\"", "\"Normal\"")));
 	}
 
+	/// <summary>
+	/// Перевіряє сценарій «Confirmed_reference_cannot_be_confirmed_twice».
+	/// </summary>
 	[Fact]
 	public void Confirmed_reference_cannot_be_confirmed_twice()
 	{
@@ -47,4 +59,6 @@ public sealed class SurveyReferenceTests
 		reference.Confirm(at.AddSeconds(1));
 		Assert.Throws<CognitiveLoad.Domain.Common.DomainRuleViolationException>(() => reference.Confirm(at.AddSeconds(2)));
 	}
+
+	#endregion
 }

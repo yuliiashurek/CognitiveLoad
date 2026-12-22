@@ -1,0 +1,60 @@
+145 
+ 
+ /// <param name="model">Навчена модель із параметрами стандартизації.</param> 
+ /// <param name="vector">Вектор ознак проходження.</param> 
+ public static double Predict(RidgeModel model, double[] vector) 
+ { 
+  if (model.FeatureVersion != FeatureVersion || vector.Length != 
+model.MetricCount) 
+  { 
+   throw new ArgumentException("Model and feature versions must 
+match."); 
+  } 
+ 
+  var value = model.Intercept; 
+  for (var metricIndex = 0; metricIndex < vector.Length; metricIndex++) 
+  { 
+   var scale = model.Scales[metricIndex]; 
+   if (scale > 1e-12) 
+   { 
+    var difference = vector[metricIndex] - 
+model.Means[metricIndex]; 
+    var weightedDifference = model.Coefficients[metricIndex] * 
+difference; 
+    var contribution = weightedDifference / scale; 
+    value += contribution; 
+   } 
+  } 
+ 
+  return Math.Clamp(value, 0, 100); 
+ } 
+ 
+ /// <summary> 
+ /// Навчає лінійну модель із регуляризацією та стандартизацією ознак. 
+ /// </summary> 
+ /// <param name="rows">Навчальна вибірка.</param> 
+ /// <param name="lambda">Додатний коефіцієнт регуляризації.</param> 
+ /// <param name="timeOnly">Чи використовувати для прогнозу лише першу ознаку, 
+відносний час.</param> 
+ /// <returns>Коефіцієнти моделі та параметри підготовки ознак.</returns> 
+ public static RidgeModel Fit(IReadOnlyList<TrainingPoint> rows, double 
+lambda, bool timeOnly) 
+ { 
+  if (rows.Count < 2 || lambda <= 0) 
+  { 
+   throw new ArgumentException("Training requires at least two rows 
+and positive regularization."); 
+  } 
+ 
+  var metricCount = rows[0].Features.Length; 
+  var means = CalculateFeatureMeans(rows, metricCount); 
+  var scales = CalculateFeatureScales(rows, means); 
+  var targetMean = CalculateTargetMean(rows); 
+  var standardizedFeatures = StandardizeFeatures(rows, means, scales, 
+timeOnly); 
+ 
+  // Цільові значення центруються відносно середнього, тому вільний член 
+не регуляризується. 
+  var matrix = BuildTrainingMatrix(rows, standardizedFeatures, 
+targetMean, metricCount, lambda); 
+  SolveTrainingMatrix(matrix, metricCount); 

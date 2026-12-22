@@ -7,13 +7,19 @@ using CognitiveLoad.Application.HostedInterfaces;
 
 namespace CognitiveLoad.Application.Sessions;
 
-public sealed class ParticipantSessionService(IExperimentRepository experiments, ISessionRepository sessions,
+public class ParticipantSessionService(IExperimentRepository experiments, ISessionRepository sessions,
 	ISessionFactory sessionFactory, IAccessTokenService accessTokens, IAnonymousCodeGenerator anonymousCodes,
 	CognitiveLoad.Application.Telemetry.ISessionAccess sessionAccess, ITaskMetricService metrics,
 	IPostTaskAssessmentService assessments, IConditionOrderAssignment conditionOrders,
 	IReferenceSetupService referenceSetup, IUnitOfWork unitOfWork, TimeProvider timeProvider,
 	CognitiveLoad.Application.Analytics.IWorkloadTrainingSignal? training = null) : IParticipantSessionService
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє право доступу до експерименту.
+	/// </summary>
 	public async Task<PublicExperimentView> ValidateAccessAsync(string rawToken, CancellationToken cancellationToken)
 	{
 		var grant = await GetUsableGrantAsync(rawToken, cancellationToken);
@@ -21,12 +27,16 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 		{
 			await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
 		}
+
 		return new PublicExperimentView(grant.Experiment.Id, grant.Experiment.Title, grant.Experiment.Description,
 			grant.Experiment.Interfaces.Count,
 			grant.AccessLink.IsVerification ? GazeTrackingPolicy.Disabled : grant.Experiment.GazeTrackingPolicy,
 			grant.AccessLink.ExpiresAt);
 	}
 
+	/// <summary>
+	/// Розпочинає виконання проходження.
+	/// </summary>
 	public async Task<StartedSessionView> StartAsync(string rawToken, StartSessionCommand command,
 		CancellationToken cancellationToken)
 	{
@@ -35,22 +45,22 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 		{
 			await referenceSetup.EnsureExperimentReadyAsync(grant.Experiment.Id, cancellationToken);
 		}
-		var conditionInterfaces = grant.Experiment.Interfaces
-			.OrderBy(item => item.DefaultPresentationOrder).ToArray();
+
+		var conditionInterfaces = grant.Experiment.Interfaces.OrderBy(GetDefaultPresentationOrder).ToArray();
 		var isCounterbalanced = !grant.AccessLink.IsVerification && conditionInterfaces.Length >= 2
-			&& conditionInterfaces.All(item => item.ConditionCode is not null);
-		var order = !isCounterbalanced && command.InterfacePresentationOrder is { Count: > 0 }
-			? command.InterfacePresentationOrder
-			: conditionInterfaces.Select(item => item.Id).ToArray();
+			&& conditionInterfaces.All(AllStart);
+		var order = !isCounterbalanced
+			&& command.InterfacePresentationOrder is { Count: > 0 } ? command.InterfacePresentationOrder : conditionInterfaces.Select(GetId)
+			.ToArray();
 		if (isCounterbalanced)
 		{
 			order = ConditionOrderPlanner.Assign(conditionInterfaces,
-				await conditionOrders.NextOrdinalAsync(grant.Experiment.Id, cancellationToken));
+				await conditionOrders.NextOrdinalAsync(grant.Experiment.Id,
+				cancellationToken));
 		}
 
 		var session = sessionFactory.Create(grant.Experiment, grant.AccessLink, anonymousCodes.Generate(), order,
 			UtcNow());
-
 		sessions.Add(session);
 		var credential = sessionAccess.Issue(session.Id);
 		await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -58,16 +68,28 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 			credential.RawToken, credential.ExpiresAt);
 	}
 
+	/// <summary>
+	/// Повертає план проходження інтерфейсів і завдань.
+	/// </summary>
 	public async Task<SessionPlanView> GetPlanAsync(Guid sessionId, CancellationToken cancellationToken)
 	{
 		var session = await GetRequiredSessionAsync(sessionId, cancellationToken);
 		return await MapPlanAsync(session, cancellationToken);
 	}
 
+	/// <summary>
+	/// Розпочинає виконання інтерфейсу.
+	/// </summary>
 	public Task<SessionPlanView> StartInterfaceAsync(Guid sessionId, Guid interfaceExecutionId,
-		CancellationToken cancellationToken) =>
-		MutateAsync(sessionId, session => session.StartInterface(interfaceExecutionId, UtcNow()), cancellationToken);
+		CancellationToken cancellationToken)
+	{
+		return MutateAsync(sessionId, session => session.StartInterface(interfaceExecutionId, UtcNow()),
+			cancellationToken);
+	}
 
+	/// <summary>
+	/// Виконує перехід між станами завдання.
+	/// </summary>
 	public async Task<SessionPlanView> TransitionTaskAsync(Guid sessionId, Guid interfaceExecutionId,
 		Guid taskExecutionId, TaskExecutionTransition transition, CancellationToken cancellationToken,
 		string? finalStateJson = null)
@@ -76,30 +98,31 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 		if (transition == TaskExecutionTransition.Complete)
 		{
 			var current = await GetRequiredSessionAsync(sessionId, cancellationToken);
-			var experiment = await experiments.GetByAccessLinkIdAsync(current.ExperimentAccessLinkId, cancellationToken)
-				?? throw new ResourceNotFoundException("Experiment was not found.");
-			var task = experiment.Interfaces.SelectMany(item => item.Tasks)
-				.Single(item => item.Id == current.InterfaceExecutions
-					.Single(x => x.Id == interfaceExecutionId).TaskExecutions
-					.Single(x => x.Id == taskExecutionId).ExperimentTaskId);
+			var experiment = await experiments.GetByAccessLinkIdAsync(current.ExperimentAccessLinkId,
+				cancellationToken) ?? throw new ResourceNotFoundException("Experiment was not found.");
+			var task = experiment.Interfaces.SelectMany(GetTasks)
+				.Single(item => item.Id == current.InterfaceExecutions.Single(x => x.Id == interfaceExecutionId)
+				.TaskExecutions.Single(x => x.Id == taskExecutionId).ExperimentTaskId);
 			var definition = experiment.Interfaces.Single(x => x.Id == task.ExperimentInterfaceId);
 			if (definition.DeliveryMode == InterfaceDeliveryMode.External && task.Steps.Count > 0)
 			{
 				var completedIds = ParseCompletedStepIds(finalStateJson);
-				resultValidity = task.Steps.Where(x => x.IsRequired).All(x => completedIds.Contains(x.Id))
-					? TaskResultValidity.Success : TaskResultValidity.IncorrectResult;
+				resultValidity = task.Steps.Where(GetIsRequired)
+					.All(x => completedIds.Contains(x.Id)) ? TaskResultValidity.Success : TaskResultValidity.IncorrectResult;
 			}
+
 			if (SurveyReferenceProtocol.IsSurvey(definition.HostedTemplateKey))
 			{
 				if (string.IsNullOrWhiteSpace(finalStateJson))
 				{
-					throw new CognitiveLoad.Domain.Common.DomainRuleViolationException(
-						"Survey final state is required.");
+					throw new CognitiveLoad.Domain.Common.DomainRuleViolationException("Survey final state is required.");
 				}
-				resultValidity = SurveyReferenceProtocol.MatchesExpected(task.ExpectedResultJson, finalStateJson)
-					? TaskResultValidity.Success : TaskResultValidity.IncorrectResult;
+
+				resultValidity = SurveyReferenceProtocol.MatchesExpected(task.ExpectedResultJson,
+					finalStateJson) ? TaskResultValidity.Success : TaskResultValidity.IncorrectResult;
 			}
 		}
+
 		var plan = await MutateAsync(sessionId, session =>
 		{
 			var now = UtcNow();
@@ -125,9 +148,13 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 		{
 			await metrics.CalculateAsync(taskExecutionId, cancellationToken);
 		}
+
 		return plan;
 	}
 
+	/// <summary>
+	/// Завершує виконання інтерфейсу.
+	/// </summary>
 	public async Task<SessionPlanView> CompleteInterfaceAsync(Guid sessionId, Guid interfaceExecutionId,
 		CancellationToken cancellationToken)
 	{
@@ -135,53 +162,73 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 		var plan = await MutateAsync(sessionId, session => session.CompleteInterface(interfaceExecutionId, UtcNow()),
 			cancellationToken);
 		training?.NotifyDataChanged();
-		foreach (var task in plan.Interfaces.Single(item => item.ExecutionId == interfaceExecutionId).Tasks
-			.Where(item => item.Status is TaskExecutionStatus.Completed or TaskExecutionStatus.Failed))
+		foreach (var task in plan.Interfaces.Single(item => item.ExecutionId == interfaceExecutionId)
+			.Tasks.Where(WhereCompleteInterface))
 		{
-			if (plan.IsVerification && plan.Interfaces.Single(item => item.ExecutionId == interfaceExecutionId).DeliveryMode == InterfaceDeliveryMode.External
-				&& task.Status == TaskExecutionStatus.Completed)
+			if (plan.IsVerification && plan.Interfaces.Single(item => item.ExecutionId == interfaceExecutionId)
+				.DeliveryMode == InterfaceDeliveryMode.External && task.Status == TaskExecutionStatus.Completed)
 			{
 				await referenceSetup.RecordFromExecutionAsync(task.ExperimentTaskId, task.ExecutionId,
 					cancellationToken);
 			}
+
 			if (!plan.IsVerification)
 			{
 				await referenceSetup.EvaluateParticipantExecutionAsync(task.ExecutionId, cancellationToken);
 			}
+
 			await metrics.CalculateAsync(task.ExecutionId, cancellationToken);
 		}
+
 		return plan;
 	}
 
+	/// <summary>
+	/// Завершує сесію учасника.
+	/// </summary>
 	public async Task<SessionPlanView> CompleteSessionAsync(Guid sessionId, CancellationToken cancellationToken)
 	{
 		var session = await GetRequiredSessionAsync(sessionId, cancellationToken);
 		foreach (var execution in session.InterfaceExecutions)
+		{
 			await EnsureRequiredAssessmentsAsync(sessionId, execution.Id, cancellationToken);
-		return await MutateAsync(sessionId, item => item.Complete(UtcNow()), cancellationToken);
+		}
+
+		return await MutateAsync(sessionId, HandleCompleteSession, cancellationToken);
 	}
+
+	/// <summary>
+	/// Фіксує припинення сесії учасником.
+	/// </summary>
+	public Task<SessionPlanView> AbandonSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+	{
+		return MutateAsync(sessionId, HandleAbandonSession, cancellationToken);
+	}
+
+	#endregion
+
+
+	#region Приватні методи
 
 	private async Task EnsureRequiredAssessmentsAsync(Guid sessionId, Guid interfaceExecutionId,
 		CancellationToken cancellationToken)
 	{
 		var session = await GetRequiredSessionAsync(sessionId, cancellationToken);
-		var experiment = await experiments.GetByAccessLinkIdAsync(session.ExperimentAccessLinkId, cancellationToken)
-			?? throw new ResourceNotFoundException("Experiment was not found.");
+		var experiment = await experiments.GetByAccessLinkIdAsync(session.ExperimentAccessLinkId,
+			cancellationToken) ?? throw new ResourceNotFoundException("Experiment was not found.");
 		if (session.IsVerification || !experiment.RequiresPostTaskAssessment)
 		{
 			return;
 		}
+
 		var execution = session.InterfaceExecutions.Single(item => item.Id == interfaceExecutionId);
 		var completed = await assessments.CompletedTaskIdsAsync(sessionId, cancellationToken);
-		if (execution.TaskExecutions.Any(task => task.Status == TaskExecutionStatus.Completed && !completed.Contains(task.Id)))
+		if (execution.TaskExecutions.Any(task => task.Status == TaskExecutionStatus.Completed
+			&& !completed.Contains(task.Id)))
 		{
-			throw new CognitiveLoad.Domain.Common.DomainRuleViolationException(
-				"Post-task assessment is required before continuing.");
+			throw new CognitiveLoad.Domain.Common.DomainRuleViolationException("Post-task assessment is required before continuing.");
 		}
 	}
-
-	public Task<SessionPlanView> AbandonSessionAsync(Guid sessionId, CancellationToken cancellationToken) =>
-		MutateAsync(sessionId, session => session.Abandon(UtcNow()), cancellationToken);
 
 	private async Task<SessionPlanView> MutateAsync(Guid sessionId, Action<Session> mutation,
 		CancellationToken cancellationToken)
@@ -199,11 +246,9 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 			throw new ResourceNotFoundException("Access link was not found.");
 		}
 
-		var grant = await experiments.FindByTokenHashAsync(accessTokens.Hash(rawToken), cancellationToken)
-			?? throw new ResourceNotFoundException("Access link was not found.");
-
-		if (grant.Experiment.Status != ExperimentStatus.Published
-			|| !grant.AccessLink.IsUsableAt(UtcNow()))
+		var grant = await experiments.FindByTokenHashAsync(accessTokens.Hash(rawToken),
+			cancellationToken) ?? throw new ResourceNotFoundException("Access link was not found.");
+		if (grant.Experiment.Status != ExperimentStatus.Published || !grant.AccessLink.IsUsableAt(UtcNow()))
 		{
 			throw new PublicAccessUnavailableException("The access link is no longer available.");
 		}
@@ -211,74 +256,152 @@ public sealed class ParticipantSessionService(IExperimentRepository experiments,
 		return grant;
 	}
 
-	private async Task<Session> GetRequiredSessionAsync(Guid id, CancellationToken cancellationToken) =>
-		await sessions.GetAsync(id, cancellationToken)
-		?? throw new ResourceNotFoundException($"Session '{id}' was not found.");
+	private async Task<Session> GetRequiredSessionAsync(Guid id, CancellationToken cancellationToken)
+	{
+		return await sessions.GetAsync(id,
+			cancellationToken) ?? throw new ResourceNotFoundException($"Session '{id}' was not found.");
+	}
 
 	private async Task<SessionPlanView> MapPlanAsync(Session session, CancellationToken cancellationToken)
 	{
-		var experiment = await experiments.GetByAccessLinkIdAsync(session.ExperimentAccessLinkId, cancellationToken)
-			?? throw new ResourceNotFoundException("The experiment for this session was not found.");
-
-		var interfaces = experiment.Interfaces.ToDictionary(item => item.Id);
-		var tasks = experiment.Interfaces.SelectMany(item => item.Tasks).ToDictionary(item => item.Id);
-		var completedAssessments = experiment.RequiresPostTaskAssessment
-			? await assessments.CompletedTaskIdsAsync(session.Id, cancellationToken)
-			: (IReadOnlySet<Guid>)new HashSet<Guid>();
+		var experiment = await experiments.GetByAccessLinkIdAsync(session.ExperimentAccessLinkId,
+			cancellationToken) ?? throw new ResourceNotFoundException("The experiment for this session was not found.");
+		var interfaces = experiment.Interfaces.ToDictionary(GetId);
+		var tasks = experiment.Interfaces.SelectMany(GetTasks).ToDictionary(GetId3);
+		var completedAssessments = experiment.RequiresPostTaskAssessment ? await assessments.CompletedTaskIdsAsync(session.Id,
+			cancellationToken) : (IReadOnlySet<Guid>)new HashSet<Guid>();
 		var runtimeSteps = await referenceSetup.GetRuntimeStepsAsync(tasks.Keys.ToArray(), cancellationToken);
-
 		return new SessionPlanView(session.Id, session.Participant.AnonymousCode,
 			session.IsVerification ? GazeTrackingPolicy.Disabled : experiment.GazeTrackingPolicy, session.Status,
-			session.StartedAt, session.FinishedAt, session.AbandonedAt, session.InterfaceExecutions
-				.OrderBy(item => item.PresentationOrder)
-				.Select(item =>
-				{
-					var definition = interfaces[item.ExperimentInterfaceId];
-					return new SessionInterfaceExecutionView(item.Id, item.ExperimentInterfaceId, definition.Name,
-						definition.DeliveryMode, definition.DeliveryMode == InterfaceDeliveryMode.External
-							? definition.StartUrl
-							: null, definition.DeliveryMode == InterfaceDeliveryMode.Hosted
-							? $"/run/{item.Id:D}"
-							: null, definition.HostedTemplateKey, definition.VersionLabel, item.PresentationOrder,
-						item.Status, item.StartedAt, item.FinishedAt, item.TaskExecutions
-							.OrderBy(task => task.PresentationOrder)
-							.Select(task =>
-							{
-								var taskDefinition = tasks[task.ExperimentTaskId];
-								return new SessionTaskExecutionView(task.Id, task.ExperimentTaskId,
-									taskDefinition.Title, taskDefinition.Instructions, taskDefinition.CompletionMode,
-									task.PresentationOrder, task.Status, task.StartedAt, task.FinishedAt,
-									completedAssessments.Contains(task.Id), taskDefinition.TaskKey, task.ResultValidity,
-									taskDefinition.CompletionRuleType, taskDefinition.CompletionRuleJson,
-									taskDefinition.SignificantActionsJson, taskDefinition.ErrorDefinitionsJson,
-									taskDefinition.InstructionMode, runtimeSteps.GetValueOrDefault(taskDefinition.Id,
-										Array.Empty<ExternalTaskStepRuntimeView>()));
-							})
-							.ToArray(), definition.ConditionCode, definition.AllowedOrigin, definition.TrackingEnabled);
-				})
-				.ToArray(), !session.IsVerification && experiment.RequiresPostTaskAssessment, experiment.IsPilot,
+			session.StartedAt, session.FinishedAt, session.AbandonedAt,
+			session.InterfaceExecutions.OrderBy(GetPresentationOrder).Select(item =>
+		{
+			var definition = interfaces[item.ExperimentInterfaceId];
+			return new SessionInterfaceExecutionView(item.Id, item.ExperimentInterfaceId, definition.Name,
+				definition.DeliveryMode,
+				definition.DeliveryMode == InterfaceDeliveryMode.External ? definition.StartUrl : null,
+				definition.DeliveryMode == InterfaceDeliveryMode.Hosted ? $"/run/{item.Id:D}" : null,
+				definition.HostedTemplateKey, definition.VersionLabel, item.PresentationOrder, item.Status,
+				item.StartedAt, item.FinishedAt, item.TaskExecutions.OrderBy(task => task.PresentationOrder)
+				.Select(task =>
+			{
+				var taskDefinition = tasks[task.ExperimentTaskId];
+				var result = task.Id;
+				var result1 = task.ExperimentTaskId;
+				var result2 = taskDefinition.Title;
+				var result3 = taskDefinition.Instructions;
+				var result4 = taskDefinition.CompletionMode;
+				var result5 = task.PresentationOrder;
+				var result6 = task.Status;
+				var result7 = task.StartedAt;
+				var result8 = task.FinishedAt;
+				var result9 = completedAssessments.Contains(task.Id);
+				var result10 = taskDefinition.TaskKey;
+				var result11 = task.ResultValidity;
+				var result12 = taskDefinition.CompletionRuleType;
+				var result13 = taskDefinition.CompletionRuleJson;
+				var result14 = taskDefinition.SignificantActionsJson;
+				var result15 = taskDefinition.ErrorDefinitionsJson;
+				var result16 = taskDefinition.InstructionMode;
+				var valueOrDefault = runtimeSteps.GetValueOrDefault(taskDefinition.Id,
+					Array.Empty<ExternalTaskStepRuntimeView>());
+				return new SessionTaskExecutionView(result, result1, result2, result3, result4, result5, result6,
+					result7, result8, result9, result10, result11, result12, result13, result14, result15, result16,
+					valueOrDefault);
+			}).ToArray(), definition.ConditionCode, definition.AllowedOrigin, definition.TrackingEnabled);
+		}).ToArray(), !session.IsVerification && experiment.RequiresPostTaskAssessment, experiment.IsPilot,
 			session.IsVerification, experiment.Id, experiment.PostTaskAssessmentPolicy);
 	}
 
-	private DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
+	private DateTimeOffset UtcNow()
+	{
+		return timeProvider.GetUtcNow();
+	}
 
 	private static HashSet<Guid> ParseCompletedStepIds(string? json)
 	{
 		if (string.IsNullOrWhiteSpace(json))
 		{
-			return [];
+			return[];
 		}
+
 		try
 		{
 			using var document = System.Text.Json.JsonDocument.Parse(json);
 			if (!document.RootElement.TryGetProperty("completedStepIds", out var values)
 				|| values.ValueKind != System.Text.Json.JsonValueKind.Array)
 			{
-				return [];
+				return[];
 			}
-			return values.EnumerateArray().Select(x => Guid.TryParse(x.GetString(), out var id) ? id : Guid.Empty)
-				.Where(x => x != Guid.Empty).ToHashSet();
+
+			return values.EnumerateArray().Select(SelectParseCompletedStepIds).Where(WhereParseCompletedStepIds)
+				.ToHashSet();
 		}
-		catch (System.Text.Json.JsonException) { return []; }
+		catch (System.Text.Json.JsonException)
+		{
+			return[];
+		}
 	}
+
+	private int GetDefaultPresentationOrder(ExperimentInterface item)
+	{
+		return item.DefaultPresentationOrder;
+	}
+
+	private bool AllStart(ExperimentInterface item)
+	{
+		return item.ConditionCode is not null;
+	}
+
+	private Guid GetId(ExperimentInterface item)
+	{
+		return item.Id;
+	}
+
+	private IEnumerable<ExperimentTask> GetTasks(ExperimentInterface item)
+	{
+		return item.Tasks;
+	}
+
+	private bool GetIsRequired(ExperimentTaskStep x)
+	{
+		return x.IsRequired;
+	}
+
+	private bool WhereCompleteInterface(SessionTaskExecutionView item)
+	{
+		return item.Status is TaskExecutionStatus.Completed or TaskExecutionStatus.Failed;
+	}
+
+	private void HandleCompleteSession(Session item)
+	{
+		item.Complete(UtcNow());
+	}
+
+	private void HandleAbandonSession(Session session)
+	{
+		session.Abandon(UtcNow());
+	}
+
+	private Guid GetId3(ExperimentTask item)
+	{
+		return item.Id;
+	}
+
+	private int GetPresentationOrder(SessionInterfaceExecution item)
+	{
+		return item.PresentationOrder;
+	}
+
+	private static Guid SelectParseCompletedStepIds(System.Text.Json.JsonElement x)
+	{
+		return Guid.TryParse(x.GetString(), out var id) ? id : Guid.Empty;
+	}
+
+	private static bool WhereParseCompletedStepIds(Guid x)
+	{
+		return x != Guid.Empty;
+	}
+
+	#endregion
 }

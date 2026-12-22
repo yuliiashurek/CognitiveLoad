@@ -5,8 +5,15 @@ namespace CognitiveLoad.ParticipantWeb.Pages;
 
 public class IndexModel : PageModel
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Готує дані для відображення сторінки.
+	/// </summary>
 	public void OnGet()
 	{
-
 	}
+
+	#endregion
 }

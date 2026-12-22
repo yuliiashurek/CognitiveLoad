@@ -10,18 +10,24 @@ namespace CognitiveLoad.Infrastructure.Health;
 
 public sealed class PostgreSqlHealthCheck(CognitiveLoadDbContext dbContext) : IHealthCheck
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє доступність залежностей застосунку.
+	/// </summary>
 	public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context,
 		CancellationToken cancellationToken = default)
 	{
 		try
 		{
-			return await dbContext.Database.CanConnectAsync(cancellationToken)
-				? HealthCheckResult.Healthy("PostgreSQL is reachable.")
-				: HealthCheckResult.Unhealthy("PostgreSQL is not reachable.");
+			return await dbContext.Database.CanConnectAsync(cancellationToken) ? HealthCheckResult.Healthy("PostgreSQL is reachable.") : HealthCheckResult.Unhealthy("PostgreSQL is not reachable.");
 		}
 		catch (Exception exception)
 		{
 			return HealthCheckResult.Unhealthy("PostgreSQL health check failed.", exception);
 		}
 	}
+
+	#endregion
 }

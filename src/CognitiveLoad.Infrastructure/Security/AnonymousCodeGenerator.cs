@@ -5,5 +5,16 @@ namespace CognitiveLoad.Infrastructure.Security;
 
 internal sealed class AnonymousCodeGenerator : IAnonymousCodeGenerator
 {
-	public string Generate() => $"P-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6))}";
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Генерує анонімний код учасника.
+	/// </summary>
+	public string Generate()
+	{
+		return $"P-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6))}";
+	}
+
+	#endregion
 }

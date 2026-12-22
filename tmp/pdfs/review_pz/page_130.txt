@@ -1,0 +1,60 @@
+130 
+ 
+    flags |= MetricQualityFlag.InvalidMouseCoordinates; 
+    continue; 
+   } 
+ 
+   var segmentLength = Distance(left.X, left.Y, right.X, right.Y); 
+   length += segmentLength; 
+  } 
+ 
+  return length; 
+ } 
+ 
+ private static double? NormalizedMousePath(IReadOnlyList<MouseMetricSample> 
+samples, 
+  IReadOnlyList<MetricTimelineEvent> timeline, ref MetricQualityFlag 
+flags) 
+ { 
+  if (samples.Count < 2) 
+  { 
+   return null; 
+  } 
+ 
+  var ordered = OrderMouseSamples(samples); 
+  double length = 0; 
+  var segments = 0; 
+  for (var index = 1; index < ordered.Length; index++) 
+  { 
+   var left = ordered[index - 1]; 
+   var right = ordered[index]; 
+   if (MouseSegmentBreak(left, right, timeline)) 
+   { 
+    flags |= MetricQualityFlag.DiscontinuousMouseData; 
+    continue; 
+   } 
+ 
+   if (!HasNormalizedMouseCoordinates(left) || 
+!HasNormalizedMouseCoordinates(right)) 
+   { 
+    flags |= MetricQualityFlag.MissingMouseViewportMetadata; 
+    return null; 
+   } 
+ 
+   segments++; 
+   var segmentLength = Distance(left.NormalizedX!.Value, 
+left.NormalizedY!.Value, right.NormalizedX!.Value, 
+    right.NormalizedY!.Value); 
+   length += segmentLength; 
+  } 
+ 
+  if (segments == 0) 
+  { 
+   return null; 
+  } 
+ 
+  return length; 
+ } 
+ 
+ private static List<CalculatedInterval> 
+BuildCoarseGazeDwells(IReadOnlyList<GazeMetricSample> samples, 

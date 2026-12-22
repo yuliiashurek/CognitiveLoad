@@ -1,0 +1,60 @@
+149 
+ 
+ 
+ private static bool HasValidFeatureRanges(ExperimentDatasetRow row) 
+ { 
+  var validTime = row.RelativeTaskCompletionTime is > 0; 
+  var validErrors = row.WeightedErrorRate >= 0; 
+  var validOverhead = row.InteractionOverhead >= -1; 
+  var validMousePath = row.RelativeMousePathLength >= -1; 
+  var validInactivity = row.InactivityRatio is >= 0 and <= 1; 
+  var validRevisit = row.RevisitRate is >= 0 and <= 1; 
+  return validTime && validErrors && validOverhead && validMousePath && 
+validInactivity && validRevisit; 
+ } 
+ 
+ private static double Log(double x) 
+ { 
+  var sign = Math.Sign(x); 
+  var magnitude = Math.Abs(x); 
+  var logarithm = Math.Log(1 + magnitude); 
+  return sign * logarithm; 
+ } 
+ 
+ private static bool AreFinite(double[] values) 
+ { 
+  foreach (var value in values) 
+  { 
+   if (!double.IsFinite(value)) 
+   { 
+    return false; 
+   } 
+  } 
+ 
+  return true; 
+ } 
+ 
+ private static double[] CalculateFeatureMeans(IReadOnlyList<TrainingPoint> 
+rows, int metricCount) 
+ { 
+  var means = new double[metricCount]; 
+  for (var metricIndex = 0; metricIndex < metricCount; metricIndex++) 
+  { 
+   double sum = 0; 
+   foreach (var row in rows) 
+   { 
+    sum += row.Features[metricIndex]; 
+   } 
+ 
+   means[metricIndex] = sum / rows.Count; 
+  } 
+ 
+  return means; 
+ } 
+ 
+ private static double[] CalculateFeatureScales(IReadOnlyList<TrainingPoint> 
+rows, double[] means) 
+ { 
+  var scales = new double[means.Length]; 
+  for (var metricIndex = 0; metricIndex < means.Length; metricIndex++) 
+  { 

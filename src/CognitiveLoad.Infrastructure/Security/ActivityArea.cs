@@ -1,9 +1,11 @@
 namespace CognitiveLoad.Infrastructure.Security;
 
-public sealed class ActivityArea
+public class ActivityArea
 {
-	public string Code { get; set; } = ""; public string Name { get; set; } = "";
+	public string Code { get; set; } = "";
+	public string Name { get; set; } = "";
 }
+
 public static class AccountActivities
 {
 	public static readonly IReadOnlyDictionary<string, string> Values = new Dictionary<string, string>

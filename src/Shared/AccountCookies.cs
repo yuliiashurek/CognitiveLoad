@@ -10,6 +10,12 @@ namespace CognitiveLoad.AccountWeb;
 public static class AccountCookies
 {
 	public const string Scheme = "Identity.Application";
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Налаштовує збереження ключів захисту даних.
+	/// </summary>
 	public static void ConfigureKeys(IServiceCollection services, IConfiguration configuration,
 		IHostEnvironment environment)
 	{
@@ -18,13 +24,14 @@ public static class AccountCookies
 		{
 			if (!environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
 			{
-				throw new InvalidOperationException(
-					"Accounts:KeyDirectory must be configured for all three applications.");
+				throw new InvalidOperationException("Accounts:KeyDirectory must be configured for all three applications.");
 			}
+
 			path = Path.Combine(environment.ContentRootPath, "..", "..", ".local", "account-keys");
 		}
-		services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.GetFullPath(path))).SetApplicationName(
-			"CognitiveLoad.Accounts");
+
+		services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.GetFullPath(path)))
+			.SetApplicationName("CognitiveLoad.Accounts");
 		services.Configure<CookieAuthenticationOptions>(Scheme, o =>
 		{
 			o.Cookie.Name = ".CognitiveLoad.Account";
@@ -39,4 +46,6 @@ public static class AccountCookies
 			o.SlidingExpiration = false;
 		});
 	}
+
+	#endregion
 }

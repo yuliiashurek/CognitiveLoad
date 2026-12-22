@@ -8,9 +8,63 @@ public enum MouseCoordinateSystem : short
 	NormalizedViewport = 2
 }
 
-// A researcher observation for one immutable task/interface definition, not a participant Session.
+// Спостереження дослідника стосується незмінного опису завдання та інтерфейсу, а не сесії учасника.
 public sealed class ReferenceExecution : Entity
 {
+	public Guid ExperimentTaskId { get; private set; }
+	public string HostedTemplateKey { get; private set; } = "";
+	public string InterfaceVersion { get; private set; } = "";
+	public string ExpectedResultJson { get; private set; } = "{}";
+	public string ActualResultJson { get; private set; } = "{}";
+	public string ActionsJson { get; private set; } = "[]";
+	public string NavigationJson { get; private set; } = "[]";
+	public string MouseTrajectoryJson { get; private set; } = "[]";
+	public int ActionCount { get; private set; }
+	public double MousePathLength { get; private set; }
+	public double? RawMousePathLength { get; private set; }
+	public MouseCoordinateSystem MouseCoordinateSystem { get; private set; }
+	public int? ViewportWidth { get; private set; }
+	public int? ViewportHeight { get; private set; }
+	public double? DevicePixelRatio { get; private set; }
+	public DateTimeOffset RecordedAt { get; private set; }
+	public DateTimeOffset? ConfirmedAt { get; private set; }
+
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Зберігає вимірювання та стан еталонного проходження.
+	/// </summary>
+	public static ReferenceExecution Record(Guid taskId, string templateKey, string interfaceVersion,
+		string expectedResultJson, string actualResultJson, string actionsJson, string navigationJson,
+		string mouseTrajectoryJson, int actionCount, double mousePathLength, double rawMousePathLength,
+		MouseCoordinateSystem mouseCoordinateSystem, int viewportWidth, int viewportHeight, double devicePixelRatio,
+		DateTimeOffset recordedAt)
+	{
+		return new(taskId, templateKey, interfaceVersion, expectedResultJson, actualResultJson, actionsJson,
+			navigationJson, mouseTrajectoryJson, actionCount, mousePathLength, rawMousePathLength,
+			mouseCoordinateSystem, viewportWidth, viewportHeight, devicePixelRatio, recordedAt);
+	}
+
+	/// <summary>
+	/// Підтверджує готовність запису до використання.
+	/// </summary>
+	public void Confirm(DateTimeOffset at)
+	{
+		if (ConfirmedAt is not null)
+		{
+			throw new DomainRuleViolationException("Reference execution is already confirmed.");
+		}
+
+		Guard.Chronological(RecordedAt, at, nameof(ConfirmedAt));
+		ConfirmedAt = at;
+	}
+
+	#endregion
+
+
+	#region Приватні методи
+
 	private ReferenceExecution()
 	{
 	}
@@ -18,8 +72,8 @@ public sealed class ReferenceExecution : Entity
 	private ReferenceExecution(Guid taskId, string templateKey, string interfaceVersion, string expectedResultJson,
 		string actualResultJson, string actionsJson, string navigationJson, string mouseTrajectoryJson, int actionCount,
 		double mousePathLength, double rawMousePathLength, MouseCoordinateSystem mouseCoordinateSystem,
-		int viewportWidth, int viewportHeight, double devicePixelRatio, DateTimeOffset recordedAt) : base(
-			Guid.NewGuid())
+		int viewportWidth, int viewportHeight, double devicePixelRatio,
+			DateTimeOffset recordedAt) : base(Guid.NewGuid())
 	{
 		ExperimentTaskId = Guard.Identifier(taskId, nameof(taskId));
 		HostedTemplateKey = Guard.Required(templateKey, nameof(templateKey), 120);
@@ -34,19 +88,23 @@ public sealed class ReferenceExecution : Entity
 		{
 			throw new DomainRuleViolationException("A positive finite reference mouse path is required.");
 		}
+
 		MousePathLength = mousePathLength;
 		if (!double.IsFinite(rawMousePathLength) || rawMousePathLength <= 0)
 		{
 			throw new DomainRuleViolationException("A positive finite raw reference mouse path is required.");
 		}
+
 		if (mouseCoordinateSystem != MouseCoordinateSystem.NormalizedViewport)
 		{
 			throw new DomainRuleViolationException("New reference executions must use normalized viewport coordinates.");
 		}
+
 		if (viewportWidth <= 0 || viewportHeight <= 0 || !double.IsFinite(devicePixelRatio) || devicePixelRatio <= 0)
 		{
 			throw new DomainRuleViolationException("Valid viewport metadata is required.");
 		}
+
 		RawMousePathLength = rawMousePathLength;
 		MouseCoordinateSystem = mouseCoordinateSystem;
 		ViewportWidth = viewportWidth;
@@ -55,70 +113,5 @@ public sealed class ReferenceExecution : Entity
 		RecordedAt = recordedAt;
 	}
 
-	public Guid ExperimentTaskId
-	{
-		get; private set;
-	}
-	public string HostedTemplateKey { get; private set; } = "";
-	public string InterfaceVersion { get; private set; } = "";
-	public string ExpectedResultJson { get; private set; } = "{}";
-	public string ActualResultJson { get; private set; } = "{}";
-	public string ActionsJson { get; private set; } = "[]";
-	public string NavigationJson { get; private set; } = "[]";
-	public string MouseTrajectoryJson { get; private set; } = "[]";
-	public int ActionCount
-	{
-		get; private set;
-	}
-	public double MousePathLength
-	{
-		get; private set;
-	}
-	public double? RawMousePathLength
-	{
-		get; private set;
-	}
-	public MouseCoordinateSystem MouseCoordinateSystem
-	{
-		get; private set;
-	}
-	public int? ViewportWidth
-	{
-		get; private set;
-	}
-	public int? ViewportHeight
-	{
-		get; private set;
-	}
-	public double? DevicePixelRatio
-	{
-		get; private set;
-	}
-	public DateTimeOffset RecordedAt
-	{
-		get; private set;
-	}
-	public DateTimeOffset? ConfirmedAt
-	{
-		get; private set;
-	}
-
-	public static ReferenceExecution Record(Guid taskId, string templateKey, string interfaceVersion,
-		string expectedResultJson, string actualResultJson, string actionsJson, string navigationJson,
-		string mouseTrajectoryJson, int actionCount, double mousePathLength, double rawMousePathLength,
-		MouseCoordinateSystem mouseCoordinateSystem, int viewportWidth, int viewportHeight, double devicePixelRatio,
-		DateTimeOffset recordedAt) =>
-		new(taskId, templateKey, interfaceVersion, expectedResultJson, actualResultJson, actionsJson, navigationJson,
-			mouseTrajectoryJson, actionCount, mousePathLength, rawMousePathLength, mouseCoordinateSystem, viewportWidth,
-			viewportHeight, devicePixelRatio, recordedAt);
-
-	public void Confirm(DateTimeOffset at)
-	{
-		if (ConfirmedAt is not null)
-		{
-			throw new DomainRuleViolationException("Reference execution is already confirmed.");
-		}
-		Guard.Chronological(RecordedAt, at, nameof(ConfirmedAt));
-		ConfirmedAt = at;
-	}
+	#endregion
 }

@@ -1,14 +1,21 @@
-using Npgsql;
+﻿using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace CognitiveLoad.IntegrationTests;
 
-public sealed class TestDatabase : IAsyncDisposable
+public class TestDatabase : IAsyncDisposable
 {
 	PostgreSqlContainer? container;
 	string? local;
 	readonly string schema = "test_" + Guid.NewGuid().ToString("N");
 	public string Connection { get; private set; } = "";
+
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Розпочинає виконання поточного компонента.
+	/// </summary>
 	public static async Task<TestDatabase> StartAsync()
 	{
 		var result = new TestDatabase();
@@ -25,10 +32,18 @@ public sealed class TestDatabase : IAsyncDisposable
 			await c.OpenAsync();
 			await using var cmd = new NpgsqlCommand("CREATE SCHEMA " + result.schema, c);
 			await cmd.ExecuteNonQueryAsync();
-			result.Connection = new NpgsqlConnectionStringBuilder(result.local) { SearchPath = result.schema }.ConnectionString;
+			result.Connection = new NpgsqlConnectionStringBuilder(result.local)
+			{
+				SearchPath = result.schema
+			}.ConnectionString;
 		}
+
 		return result;
 	}
+
+	/// <summary>
+	/// Звільняє ресурси, створені під час роботи компонента.
+	/// </summary>
 	public async ValueTask DisposeAsync()
 	{
 		if (container is not null)
@@ -43,4 +58,6 @@ public sealed class TestDatabase : IAsyncDisposable
 			await cmd.ExecuteNonQueryAsync();
 		}
 	}
+
+	#endregion
 }

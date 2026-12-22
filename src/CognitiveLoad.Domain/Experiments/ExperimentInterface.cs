@@ -10,65 +10,22 @@ public sealed class ExperimentInterface : Entity
 	public const int HostedTemplateKeyMaxLength = 100;
 	public const int AllowedOriginMaxLength = 2048;
 	public const int VersionLabelMaxLength = 100;
-
 	private readonly List<ExperimentTask> _tasks = [];
-
-	private ExperimentInterface()
-	{
-	}
-
-	private ExperimentInterface(Guid id, Guid experimentId, string name, string? description,
-		InterfaceDeliveryMode deliveryMode, string? startUrl, string? hostedTemplateKey, string? allowedOrigin,
-		bool trackingEnabled, string versionLabel, int defaultPresentationOrder)
-		: base(id)
-	{
-		ExperimentId = Guard.Identifier(experimentId, nameof(ExperimentId));
-		Name = Guard.Required(name, nameof(Name), NameMaxLength);
-		Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
-		DeliveryMode = deliveryMode;
-		(StartUrl, HostedTemplateKey, AllowedOrigin) = ValidateDelivery(deliveryMode, startUrl, hostedTemplateKey,
-			allowedOrigin);
-		TrackingEnabled = trackingEnabled;
-		VersionLabel = Guard.Required(versionLabel, nameof(VersionLabel), VersionLabelMaxLength);
-		DefaultPresentationOrder = Guard.Positive(defaultPresentationOrder, nameof(DefaultPresentationOrder));
-	}
-
-	public Guid ExperimentId
-	{
-		get; private set;
-	}
-
+	public Guid ExperimentId { get; private set; }
 	public string Name { get; private set; } = string.Empty;
-
-	public string? Description
-	{
-		get; private set;
-	}
-
+	public string? Description { get; private set; }
 	public InterfaceDeliveryMode DeliveryMode { get; private set; } = InterfaceDeliveryMode.External;
-
-	public string? StartUrl
-	{
-		get; private set;
-	}
-
-	public string? HostedTemplateKey
-	{
-		get; private set;
-	}
-
-	public string? AllowedOrigin
-	{
-		get; private set;
-	}
-
+	public string? StartUrl { get; private set; }
+	public string? HostedTemplateKey { get; private set; }
+	public string? AllowedOrigin { get; private set; }
 	public bool TrackingEnabled { get; private set; } = true;
-
 	public string VersionLabel { get; private set; } = string.Empty;
-	public string? ConditionCode
-	{
-		get; private set;
-	}
+	public string? ConditionCode { get; private set; }
+	public int DefaultPresentationOrder { get; private set; }
+	public IReadOnlyCollection<ExperimentTask> Tasks => _tasks.AsReadOnly();
+
+
+	#region Внутрішні методи
 
 	internal void SetConditionCode(string code)
 	{
@@ -77,21 +34,16 @@ public sealed class ExperimentInterface : Entity
 		{
 			throw new DomainRuleViolationException("ConditionCode must be an identifier.");
 		}
+
 		ConditionCode = value;
 	}
-
-	public int DefaultPresentationOrder
-	{
-		get; private set;
-	}
-
-	public IReadOnlyCollection<ExperimentTask> Tasks => _tasks.AsReadOnly();
 
 	internal static ExperimentInterface Create(Guid experimentId, string name, string? description,
 		InterfaceDeliveryMode deliveryMode, string? startUrl, string? hostedTemplateKey, string versionLabel,
 		int defaultPresentationOrder, string? allowedOrigin = null, bool trackingEnabled = true)
 	{
-		return new ExperimentInterface(Guid.NewGuid(), experimentId, name, description, deliveryMode, startUrl,
+		var result = Guid.NewGuid();
+		return new ExperimentInterface(result, experimentId, name, description, deliveryMode, startUrl,
 			hostedTemplateKey, allowedOrigin, trackingEnabled, versionLabel, defaultPresentationOrder);
 	}
 
@@ -108,8 +60,7 @@ public sealed class ExperimentInterface : Entity
 		var order = Guard.Positive(defaultPresentationOrder, nameof(defaultPresentationOrder));
 		if (_tasks.Any(task => task.DefaultPresentationOrder == order))
 		{
-			throw new DomainRuleViolationException(
-				$"Task presentation order {order} is already used for this interface.");
+			throw new DomainRuleViolationException($"Task presentation order {order} is already used for this interface.");
 		}
 
 		var task = ExperimentTask.Create(Id, title, instructions, order, completionMode, referenceMeaningfulActionCount,
@@ -117,7 +68,6 @@ public sealed class ExperimentInterface : Entity
 			majorErrorWeight, criticalErrorWeight, gazeBoundaryHysteresis, gazeMinimumStableDurationMs,
 			referenceStateRouteJson, expectedResultJson, metricAlgorithmVersion, completionRuleType, completionRuleJson,
 			significantActionsJson, errorDefinitionsJson, instructionMode);
-
 		_tasks.Add(task);
 		return task;
 	}
@@ -136,11 +86,35 @@ public sealed class ExperimentInterface : Entity
 		DefaultPresentationOrder = Guard.Positive(defaultPresentationOrder, nameof(DefaultPresentationOrder));
 	}
 
+	#endregion
+
+
+	#region Приватні методи
+
+	private ExperimentInterface()
+	{
+	}
+
+	private ExperimentInterface(Guid id, Guid experimentId, string name, string? description,
+		InterfaceDeliveryMode deliveryMode, string? startUrl, string? hostedTemplateKey, string? allowedOrigin,
+		bool trackingEnabled, string versionLabel, int defaultPresentationOrder) : base(id)
+	{
+		ExperimentId = Guard.Identifier(experimentId, nameof(ExperimentId));
+		Name = Guard.Required(name, nameof(Name), NameMaxLength);
+		Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength);
+		DeliveryMode = deliveryMode;
+		(StartUrl, HostedTemplateKey, AllowedOrigin) = ValidateDelivery(deliveryMode, startUrl, hostedTemplateKey,
+			allowedOrigin);
+		TrackingEnabled = trackingEnabled;
+		VersionLabel = Guard.Required(versionLabel, nameof(VersionLabel), VersionLabelMaxLength);
+		DefaultPresentationOrder = Guard.Positive(defaultPresentationOrder, nameof(DefaultPresentationOrder));
+	}
+
 	private static string ValidateAbsoluteUrl(string startUrl)
 	{
 		var value = Guard.Required(startUrl, nameof(StartUrl), StartUrlMaxLength);
-		if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
-			|| (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+		if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp
+			&& uri.Scheme != Uri.UriSchemeHttps))
 		{
 			throw new DomainRuleViolationException("StartUrl must be an absolute HTTP or HTTPS URL.");
 		}
@@ -148,21 +122,18 @@ public sealed class ExperimentInterface : Entity
 		return value;
 	}
 
-	private static (string? StartUrl, string? HostedTemplateKey, string? AllowedOrigin) ValidateDelivery(
-		InterfaceDeliveryMode deliveryMode, string? startUrl, string? hostedTemplateKey, string? allowedOrigin)
+	private static (string? StartUrl, string? HostedTemplateKey,
+		string? AllowedOrigin) ValidateDelivery(InterfaceDeliveryMode deliveryMode,
+		string? startUrl, string? hostedTemplateKey, string? allowedOrigin)
 	{
 		return deliveryMode switch
 		{
-			InterfaceDeliveryMode.External when hostedTemplateKey is not null =>
-				throw new DomainRuleViolationException("An external interface cannot reference a hosted template."),
+			InterfaceDeliveryMode.External when hostedTemplateKey is not null => throw new DomainRuleViolationException("An external interface cannot reference a hosted template."),
 			InterfaceDeliveryMode.External => ValidateExternal(startUrl, allowedOrigin),
-			InterfaceDeliveryMode.Hosted when startUrl is not null =>
-				throw new DomainRuleViolationException("A hosted interface cannot define an external StartUrl."),
-			InterfaceDeliveryMode.Hosted when allowedOrigin is not null =>
-				throw new DomainRuleViolationException("A hosted interface cannot define an allowed external origin."),
+			InterfaceDeliveryMode.Hosted when startUrl is not null => throw new DomainRuleViolationException("A hosted interface cannot define an external StartUrl."),
+			InterfaceDeliveryMode.Hosted when allowedOrigin is not null => throw new DomainRuleViolationException("A hosted interface cannot define an allowed external origin."),
 			InterfaceDeliveryMode.Hosted => (null, ValidateHostedTemplateKey(hostedTemplateKey), null),
-			_ => throw new DomainRuleViolationException("Unsupported interface delivery mode.")
-		};
+			_ => throw new DomainRuleViolationException("Unsupported interface delivery mode.")};
 	}
 
 	private static (string StartUrl, string? HostedTemplateKey, string AllowedOrigin) ValidateExternal(string? startUrl,
@@ -170,24 +141,23 @@ public sealed class ExperimentInterface : Entity
 	{
 		var url = ValidateAbsoluteUrl(startUrl ?? string.Empty);
 		var startUri = new Uri(url, UriKind.Absolute);
-		var origin = string.IsNullOrWhiteSpace(allowedOrigin)
-			? startUri.GetLeftPart(UriPartial.Authority)
-			: Guard.Required(allowedOrigin, nameof(AllowedOrigin), AllowedOriginMaxLength);
-		if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri)
-			|| (originUri.Scheme != Uri.UriSchemeHttp && originUri.Scheme != Uri.UriSchemeHttps)
-			|| originUri.AbsolutePath != "/" || !string.IsNullOrEmpty(originUri.Query)
-			|| !string.IsNullOrEmpty(originUri.Fragment)
-			|| !string.Equals(originUri.GetLeftPart(UriPartial.Authority), origin.TrimEnd('/'),
-				StringComparison.OrdinalIgnoreCase))
+		var origin = string.IsNullOrWhiteSpace(allowedOrigin) ? startUri.GetLeftPart(UriPartial.Authority) : Guard.Required(allowedOrigin,
+			nameof(AllowedOrigin), AllowedOriginMaxLength);
+		if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) || (originUri.Scheme != Uri.UriSchemeHttp
+			&& originUri.Scheme != Uri.UriSchemeHttps) || originUri.AbsolutePath != "/"
+			|| !string.IsNullOrEmpty(originUri.Query) || !string.IsNullOrEmpty(originUri.Fragment)
+			|| !string.Equals(originUri.GetLeftPart(UriPartial.Authority),
+			origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
 		{
-			throw new DomainRuleViolationException(
-				"AllowedOrigin must be an HTTP(S) origin without a path, query or fragment.");
+			throw new DomainRuleViolationException("AllowedOrigin must be an HTTP(S) origin without a path, query or fragment.");
 		}
+
 		if (!string.Equals(startUri.GetLeftPart(UriPartial.Authority), origin.TrimEnd('/'),
 			StringComparison.OrdinalIgnoreCase))
 		{
 			throw new DomainRuleViolationException("StartUrl must belong to AllowedOrigin.");
 		}
+
 		return (url, null, origin.TrimEnd('/'));
 	}
 
@@ -195,13 +165,13 @@ public sealed class ExperimentInterface : Entity
 	{
 		var value = Guard.Required(hostedTemplateKey ?? string.Empty, nameof(HostedTemplateKey),
 			HostedTemplateKeyMaxLength);
-
 		if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^[a-z0-9][a-z0-9-]*$"))
 		{
-			throw new DomainRuleViolationException(
-				"HostedTemplateKey may contain only lowercase letters, digits and hyphens.");
+			throw new DomainRuleViolationException("HostedTemplateKey may contain only lowercase letters, digits and hyphens.");
 		}
 
 		return value;
 	}
+
+	#endregion
 }

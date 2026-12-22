@@ -11,21 +11,18 @@ public sealed class RunModel(HostedRunnerAuthorizationService authorization) : P
 	public string InterfaceName { get; private set; } = string.Empty;
 	public string TaskTitle { get; private set; } = string.Empty;
 	public string TaskInstructions { get; private set; } = string.Empty;
-	public HostedTemplateRenderer? Renderer
-	{
-		get; private set;
-	}
-	public string? ErrorMessage
-	{
-		get; private set;
-	}
+	public HostedTemplateRenderer? Renderer { get; private set; }
+	public string? ErrorMessage { get; private set; }
 
 	[BindProperty(SupportsGet = true)]
-	public Guid SessionInterfaceExecutionId
-	{
-		get; set;
-	}
+	public Guid SessionInterfaceExecutionId { get; set; }
 
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Готує дані для відображення сторінки.
+	/// </summary>
 	public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
 	{
 		if (SessionInterfaceExecutionId == Guid.Empty)
@@ -57,18 +54,16 @@ public sealed class RunModel(HostedRunnerAuthorizationService authorization) : P
 			return Page();
 		}
 
-		if (result.Execution!.Tasks.SingleOrDefault() is
-			{
-				Status: CognitiveLoad.Domain.Sessions.TaskExecutionStatus.Completed,
-				AssessmentCompleted: false
-			} completedTask)
+		if (result.Execution!.Tasks.SingleOrDefault()is { Status: CognitiveLoad.Domain.Sessions.TaskExecutionStatus.Completed,
+			AssessmentCompleted: false } completedTask)
 		{
 			var ticketService = HttpContext.RequestServices.GetRequiredService<HostedSessionTicketService>();
 			var ticket = ticketService.Unprotect(Request.Cookies[HostedSessionTicketService.CookieName]);
 			if (ticket is not null)
 			{
 				var plan = await HttpContext.RequestServices.GetRequiredService<IHostedSessionApiClient>()
-					.GetPlanAsync(ticket, cancellationToken);
+					.GetPlanAsync(ticket,
+					cancellationToken);
 				if (plan.RequiresPostTaskAssessment)
 				{
 					return Redirect($"/assessment/{completedTask.ExecutionId:D}");
@@ -78,10 +73,22 @@ public sealed class RunModel(HostedRunnerAuthorizationService authorization) : P
 
 		ApiBaseUrl = Request.Scheme + "://" + Request.Host;
 		InterfaceName = result.Execution!.Name;
-		var task = result.Execution.Tasks.OrderBy(x => x.PresentationOrder).FirstOrDefault();
+		var task = result.Execution.Tasks.OrderBy(GetPresentationOrder).FirstOrDefault();
 		TaskTitle = task?.Title ?? result.Execution.Name;
 		TaskInstructions = task?.Instructions ?? string.Empty;
 		Renderer = result.Template!.Renderer;
 		return Page();
 	}
+
+	#endregion
+
+
+	#region Приватні методи
+
+	private int GetPresentationOrder(Application.Sessions.SessionTaskExecutionView x)
+	{
+		return x.PresentationOrder;
+	}
+
+	#endregion
 }

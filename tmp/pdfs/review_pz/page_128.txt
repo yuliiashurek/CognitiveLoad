@@ -1,0 +1,60 @@
+128 
+ 
+   if ((to - from).TotalMilliseconds <= 
+input.Protocol.InactivityThresholdMs) 
+   { 
+    continue; 
+   } 
+ 
+   var inactivityStart = 
+from.AddMilliseconds(input.Protocol.InactivityThresholdMs); 
+   // Межі фокуса та технічних затримок ділять паузу на однорідні 
+частини. 
+   var boundaries = CollectIntervalBoundaries(inactivityStart, to, 
+focus, technicalDelays); 
+   for (var part = 0; part < boundaries.Count - 1; part++) 
+   { 
+    var partFrom = boundaries[part]; 
+    var partTo = boundaries[part + 1]; 
+    if (partTo <= partFrom) 
+    { 
+     continue; 
+    } 
+ 
+    var halfDurationTicks = (partTo - partFrom).Ticks / 2; 
+    var halfDuration = TimeSpan.FromTicks(halfDurationTicks); 
+    var midpoint = partFrom + halfDuration; 
+    var type = DetermineInactivityType(midpoint, focus, 
+technicalDelays); 
+    var included = IncludeInactivityInterval(type, 
+input.Protocol); 
+    var duration = (partTo - partFrom).TotalMilliseconds; 
+    var interval = new CalculatedInterval(partFrom, partTo, 
+duration, type, included); 
+    result.Add(interval); 
+   } 
+  } 
+ 
+  return result; 
+ } 
+ 
+ private static List<CalculatedInterval> BuildNamedIntervals(DateTimeOffset 
+start, DateTimeOffset? finish, 
+  IReadOnlyList<MetricTimelineEvent> timeline, string startEvent, string 
+endEvent) 
+ { 
+  var result = new List<CalculatedInterval>(); 
+  DateTimeOffset? opened = null; 
+  foreach (var item in timeline) 
+  { 
+   if (item.EventType != startEvent && item.EventType != endEvent) 
+   { 
+    continue; 
+   } 
+ 
+   if (!WithinTask(item.Timestamp, start, finish)) 
+   { 
+    continue; 
+   } 
+ 
+   if (item.EventType == startEvent) 

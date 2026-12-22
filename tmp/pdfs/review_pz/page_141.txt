@@ -1,0 +1,60 @@
+141 
+ 
+ private static bool HasFiniteMouseCoordinates(MouseMetricSample left, 
+MouseMetricSample right) 
+ { 
+  return double.IsFinite(left.X) 
+   && double.IsFinite(left.Y) 
+   && double.IsFinite(right.X) 
+   && double.IsFinite(right.Y); 
+ } 
+ 
+ private static bool HasNormalizedMouseCoordinates(MouseMetricSample sample) 
+ { 
+  if (sample.NormalizedX is not { } x || sample.NormalizedY is not { } y) 
+  { 
+   return false; 
+  } 
+ 
+  var hasViewport = sample.ViewportWidth is > 0 && sample.ViewportHeight 
+is > 0; 
+  var hasFiniteCoordinates = double.IsFinite(x) && double.IsFinite(y); 
+  var isInsideViewport = x is >= 0 and <= 1 && y is >= 0 and <= 1; 
+  return hasViewport && hasFiniteCoordinates && isInsideViewport; 
+ } 
+ 
+ private static double Distance(double startX, double startY, double finishX, 
+double finishY) 
+ { 
+  var deltaX = finishX - startX; 
+  var deltaY = finishY - startY; 
+  var squaredDistance = Math.Pow(deltaX, 2) + Math.Pow(deltaY, 2); 
+  return Math.Sqrt(squaredDistance); 
+ } 
+ 
+ private static bool CanUseCoarseGazeEstimate(int gapCount, double cadence) 
+ { 
+  return gapCount >= 9 && cadence > 250 && cadence <= 1000; 
+ } 
+ 
+ private static bool CanJoinCoarseGazeSamples(GazeMetricSample left, 
+GazeMetricSample right, double duration, 
+  double maximumGapMs, IReadOnlyList<CalculatedInterval> focus) 
+ { 
+  if (duration <= 0 || duration > maximumGapMs) 
+  { 
+   return false; 
+  } 
+ 
+  if (!UsableGazeSample(left) || !UsableGazeSample(right)) 
+  { 
+   return false; 
+  } 
+ 
+  foreach (var interval in focus) 
+  { 
+   if (interval.StartedAt <= right.Timestamp && interval.FinishedAt 
+>= left.Timestamp) 
+   { 
+    return false; 
+   } 

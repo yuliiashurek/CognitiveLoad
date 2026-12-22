@@ -5,14 +5,63 @@ namespace CognitiveLoad.Domain.Experiments;
 public sealed class ExperimentAccessLink : Entity
 {
 	public const int TokenHashLength = 32;
+	public Guid ExperimentId { get; private set; }
+	public byte[] TokenHash { get; private set; } = [];
+	public ExperimentAccessLinkStatus Status { get; private set; }
+	public DateTimeOffset CreatedAt { get; private set; }
+	public DateTimeOffset? ExpiresAt { get; private set; }
+	public DateTimeOffset? RevokedAt { get; private set; }
+	public bool IsVerification { get; private set; }
+
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Перевіряє придатність посилання у вказаний момент часу.
+	/// </summary>
+	public bool IsUsableAt(DateTimeOffset timestamp)
+	{
+		return Status == ExperimentAccessLinkStatus.Active && (!ExpiresAt.HasValue || timestamp < ExpiresAt.Value);
+	}
+
+	/// <summary>
+	/// Скасовує доступ за посиланням.
+	/// </summary>
+	public void Revoke(DateTimeOffset revokedAt)
+	{
+		if (Status != ExperimentAccessLinkStatus.Active)
+		{
+			throw new DomainRuleViolationException("The access link is already revoked.");
+		}
+
+		Guard.Chronological(CreatedAt, revokedAt, nameof(RevokedAt));
+		Status = ExperimentAccessLinkStatus.Revoked;
+		RevokedAt = revokedAt;
+	}
+
+	#endregion
+
+
+	#region Внутрішні методи
+
+	internal static ExperimentAccessLink Create(Guid experimentId, byte[] tokenHash, DateTimeOffset createdAt,
+		DateTimeOffset? expiresAt, bool isVerification = false)
+	{
+		var result = Guid.NewGuid();
+		return new ExperimentAccessLink(result, experimentId, tokenHash, createdAt, expiresAt, isVerification);
+	}
+
+	#endregion
+
+
+	#region Приватні методи
 
 	private ExperimentAccessLink()
 	{
 	}
 
 	private ExperimentAccessLink(Guid id, Guid experimentId, byte[] tokenHash, DateTimeOffset createdAt,
-		DateTimeOffset? expiresAt, bool isVerification)
-		: base(id)
+		DateTimeOffset? expiresAt, bool isVerification) : base(id)
 	{
 		if (tokenHash.Length != TokenHashLength)
 		{
@@ -36,58 +85,5 @@ public sealed class ExperimentAccessLink : Entity
 		IsVerification = isVerification;
 	}
 
-	public Guid ExperimentId
-	{
-		get; private set;
-	}
-
-	public byte[] TokenHash { get; private set; } = [];
-
-	public ExperimentAccessLinkStatus Status
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset CreatedAt
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? ExpiresAt
-	{
-		get; private set;
-	}
-
-	public DateTimeOffset? RevokedAt
-	{
-		get; private set;
-	}
-	public bool IsVerification
-	{
-		get; private set;
-	}
-
-	internal static ExperimentAccessLink Create(Guid experimentId, byte[] tokenHash, DateTimeOffset createdAt,
-		DateTimeOffset? expiresAt, bool isVerification = false)
-	{
-		return new ExperimentAccessLink(Guid.NewGuid(), experimentId, tokenHash, createdAt, expiresAt, isVerification);
-	}
-
-	public bool IsUsableAt(DateTimeOffset timestamp)
-	{
-		return Status == ExperimentAccessLinkStatus.Active
-			&& (!ExpiresAt.HasValue || timestamp < ExpiresAt.Value);
-	}
-
-	public void Revoke(DateTimeOffset revokedAt)
-	{
-		if (Status != ExperimentAccessLinkStatus.Active)
-		{
-			throw new DomainRuleViolationException("The access link is already revoked.");
-		}
-
-		Guard.Chronological(CreatedAt, revokedAt, nameof(RevokedAt));
-		Status = ExperimentAccessLinkStatus.Revoked;
-		RevokedAt = revokedAt;
-	}
+	#endregion
 }

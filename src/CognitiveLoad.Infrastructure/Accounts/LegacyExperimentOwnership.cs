@@ -8,10 +8,17 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace CognitiveLoad.Infrastructure.Accounts;
-// Only an operator-configured, verified researcher can receive previously unowned data.
+
+// Дані без власника можна передати лише підтвердженому досліднику, зазначеному в налаштуваннях.
 public sealed class LegacyExperimentOwnership(IServiceScopeFactory scopes, IConfiguration config,
 	ILogger<LegacyExperimentOwnership> logger) : IHostedService
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Розпочинає виконання експерименту.
+	/// </summary>
 	public async Task StartAsync(CancellationToken ct)
 	{
 		var email = config["Accounts:LegacyOwnerEmail"];
@@ -19,19 +26,30 @@ public sealed class LegacyExperimentOwnership(IServiceScopeFactory scopes, IConf
 		{
 			return;
 		}
+
 		using var scope = scopes.CreateScope();
 		var users = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
 		var user = await users.FindByEmailAsync(email);
 		if (user is not { EmailConfirmed: true } || !await users.IsInRoleAsync(user, "Administrator"))
 		{
-			logger.LogWarning(
-				"Legacy experiment owner must be a verified administrator. Complete registration and restart API.");
+			logger.LogWarning("Legacy experiment owner must be a verified administrator. Complete registration and restart API.");
 			return;
 		}
+
 		var db = scope.ServiceProvider.GetRequiredService<CognitiveLoadDbContext>();
-		var count = await db.Experiments.Where(x => EF.Property<Guid?>(x, "OwnerAccountId") == null).ExecuteUpdateAsync(
-			s => s.SetProperty(x => EF.Property<Guid?>(x, "OwnerAccountId"), user.Id), ct);
+		var count = await db.Experiments.Where(x => EF.Property<Guid?>(x, "OwnerAccountId") == null)
+			.ExecuteUpdateAsync(s => s.SetProperty(x => EF.Property<Guid?>(x,
+			"OwnerAccountId"), user.Id), ct);
 		logger.LogInformation("Assigned {Count} legacy experiments to the configured researcher.", count);
 	}
-	public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+
+	/// <summary>
+	/// Припиняє виконання експерименту.
+	/// </summary>
+	public Task StopAsync(CancellationToken ct)
+	{
+		return Task.CompletedTask;
+	}
+
+	#endregion
 }

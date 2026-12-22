@@ -1,0 +1,60 @@
+146 
+ 
+ 
+  var coefficients = new double[metricCount]; 
+  for (var metricIndex = 0; metricIndex < metricCount; metricIndex++) 
+  { 
+   coefficients[metricIndex] = matrix[metricIndex, metricCount]; 
+  } 
+ 
+  return new RidgeModel(FeatureVersion, metricCount, means, scales, 
+coefficients, targetMean, lambda, timeOnly); 
+ } 
+ 
+ /// <summary> 
+ /// Розраховує середню абсолютну та середньоквадратичну похибки прогнозів. 
+ /// </summary> 
+ public static PredictionError Errors(IReadOnlyList<(double Actual, double 
+Predicted)> pairs) 
+ { 
+  if (pairs.Count == 0) 
+  { 
+   throw new InvalidOperationException("Sequence contains no 
+elements"); 
+  } 
+ 
+  double absoluteErrorSum = 0; 
+  double squaredErrorSum = 0; 
+  foreach (var pair in pairs) 
+  { 
+   var difference = pair.Actual - pair.Predicted; 
+   absoluteErrorSum += Math.Abs(difference); 
+   squaredErrorSum += Math.Pow(difference, 2); 
+  } 
+ 
+  var mae = absoluteErrorSum / pairs.Count; 
+  var meanSquaredError = squaredErrorSum / pairs.Count; 
+  var rmse = Math.Sqrt(meanSquaredError); 
+  return new PredictionError(pairs.Count, mae, rmse); 
+ } 
+ 
+ /// <summary> 
+ /// Перевіряє зменшення абсолютної похибки без погіршення 
+середньоквадратичної похибки. 
+ /// </summary> 
+ public static bool Improves(PredictionError candidate, PredictionError 
+incumbent) 
+ { 
+  var sameSample = candidate.Count == incumbent.Count && candidate.Count 
+> 0; 
+  var lowerMae = candidate.Mae < incumbent.Mae - 1e-6; 
+  var acceptableRmse = candidate.Rmse <= incumbent.Rmse + 1e-6; 
+  return sameSample && lowerMae && acceptableRmse; 
+ } 
+ 
+ /// <summary> 
+ /// Добирає коефіцієнт регуляризації та набір ознак за похибками перехресної 
+перевірки. 
+ /// </summary> 
+ public static RidgeModel Tune(IReadOnlyList<TrainingPoint> rows) 
+ { 

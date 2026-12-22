@@ -21,17 +21,17 @@ public static class DependencyInjection
 {
 	private const string ConnectionStringName = "CognitiveLoadDatabase";
 
+	#region Публічні методи
+
+	/// <summary>
+	/// Реєструє служби та налаштування відповідного шару застосунку.
+	/// </summary>
 	public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
 	{
-		var connectionString = configuration.GetConnectionString(ConnectionStringName)
-			?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is not configured.");
-
-		services.AddDbContext<CognitiveLoadDbContext>(options =>
-			options.UseNpgsql(connectionString, npgsql =>
-				npgsql.MigrationsAssembly(typeof(CognitiveLoadDbContext).Assembly.FullName)));
-
-		services.AddScoped<IUnitOfWork>(provider =>
-			provider.GetRequiredService<CognitiveLoadDbContext>());
+		var connectionString = configuration.GetConnectionString(ConnectionStringName) ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is not configured.");
+		services.AddDbContext<CognitiveLoadDbContext>(options => options.UseNpgsql(connectionString,
+			npgsql => npgsql.MigrationsAssembly(typeof(CognitiveLoadDbContext).Assembly.FullName)));
+		services.AddScoped<IUnitOfWork>(AddScopedAddInfrastructure);
 		services.AddHttpContextAccessor();
 		services.AddScoped<IExperimentRepository, ExperimentRepository>();
 		services.AddScoped<IReferenceSetupService, ReferenceSetupService>();
@@ -46,11 +46,9 @@ public static class DependencyInjection
 		services.AddScoped<ITaskMetricService, TaskMetricService>();
 		services.AddScoped<CognitiveLoad.Application.Analytics.IWorkloadTrainingService, WorkloadTrainingService>();
 		services.AddSingleton<WorkloadTrainingSignal>();
-		services.AddSingleton<CognitiveLoad.Application.Analytics.IWorkloadTrainingSignal>(provider =>
-			provider.GetRequiredService<WorkloadTrainingSignal>());
+		services.AddSingleton<CognitiveLoad.Application.Analytics.IWorkloadTrainingSignal>(AddSingletonAddInfrastructure);
 		services.AddHostedService<WorkloadTrainingWorker>();
 		services.AddScoped<IExperimentDatasetService, ExperimentDatasetService>();
-
 		services.AddScoped<IAccountService, AccountService>();
 		services.AddScoped<IInvitationService, InvitationService>();
 		services.AddScoped<IParticipantGroupService, ParticipantGroupService>();
@@ -60,4 +58,21 @@ public static class DependencyInjection
 		services.AddScoped<ISessionStartService, SessionStartService>();
 		return services;
 	}
+
+	#endregion
+
+
+	#region Приватні методи
+
+	private static IUnitOfWork AddScopedAddInfrastructure(IServiceProvider provider)
+	{
+		return provider.GetRequiredService<CognitiveLoadDbContext>();
+	}
+
+	private static Application.Analytics.IWorkloadTrainingSignal AddSingletonAddInfrastructure(IServiceProvider provider)
+	{
+		return provider.GetRequiredService<WorkloadTrainingSignal>();
+	}
+
+	#endregion
 }

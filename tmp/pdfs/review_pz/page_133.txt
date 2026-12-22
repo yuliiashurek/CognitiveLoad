@@ -1,0 +1,60 @@
+133 
+ 
+    candidate = next; 
+    candidateStart = sample.Timestamp; 
+    continue; 
+   } 
+   // Зміну квадранта приймаємо лише після достатньо тривалого 
+перебування в ньому. 
+   var candidateDuration = (sample.Timestamp - 
+candidateStart).TotalMilliseconds; 
+   if (candidateDuration < protocol.GazeMinimumStableDurationMs) 
+   { 
+    continue; 
+   } 
+ 
+   if (candidateStart > currentStart) 
+   { 
+    AddInterval(result, currentStart, candidateStart, current); 
+   } 
+ 
+   current = candidate; 
+   currentStart = candidateStart; 
+   candidate = null; 
+  } 
+ 
+  if (current is not null && lastValid > currentStart) 
+  { 
+   AddInterval(result, currentStart, lastValid, current); 
+  } 
+ 
+  return result; 
+ } 
+ 
+ private static string Quadrant(double x, double y, string? current, double 
+hysteresis) 
+ { 
+  // Гістерезис запобігає частим переходам поблизу межі квадрантів. 
+  var right = IsBeyondQuadrantBoundary(x, current is "Q2" or "Q4", 
+hysteresis); 
+  var bottom = IsBeyondQuadrantBoundary(y, current is "Q3" or "Q4", 
+hysteresis); 
+  return (right, bottom) switch 
+  { 
+   (false, false) => "Q1", 
+   (true, false) => "Q2", 
+   (false, true) => "Q3", 
+   _ => "Q4" 
+  }; 
+ } 
+ 
+ private static MetricCalculationInput 
+FilterTaskSamples(MetricCalculationInput input) 
+ { 
+  var timeline = new List<MetricTimelineEvent>(); 
+  foreach (var item in input.Timeline) 
+  { 
+   if (WithinTask(item.Timestamp, input.StartedAt, 
+input.FinishedAt)) 
+   { 
+    timeline.Add(item); 

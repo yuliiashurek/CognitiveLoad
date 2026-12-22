@@ -1,6 +1,6 @@
 namespace CognitiveLoad.Domain;
 
 /// <summary>
-/// Identifies the domain assembly for convention-based registration and tests.
+/// Позначає збірку предметної області для автоматичної реєстрації та тестування.
 /// </summary>
 public static class DomainAssemblyMarker;

@@ -7,10 +7,20 @@ namespace CognitiveLoad.Infrastructure.Security;
 
 public interface IAccountMail
 {
+	/// <summary>
+	/// Надсилає підготовлене повідомлення.
+	/// </summary>
 	Task SendAsync(string email, string subject, string body);
 }
+
 public sealed class AccountMail(IConfiguration config, IHostEnvironment environment) : IAccountMail
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Надсилає підготовлене повідомлення.
+	/// </summary>
 	public async Task SendAsync(string email, string subject, string body)
 	{
 		using var message = new MailMessage(config["Mail:From"] ?? "research@localhost", email, subject, body);
@@ -20,10 +30,12 @@ public sealed class AccountMail(IConfiguration config, IHostEnvironment environm
 		using var smtp = new SmtpClient();
 		var transport = config["Mail:Transport"];
 		if (transport is not null && !string.Equals(transport, "Smtp", StringComparison.OrdinalIgnoreCase)
-			&& !string.Equals(transport, "Pickup", StringComparison.OrdinalIgnoreCase))
+			&& !string.Equals(transport,
+			"Pickup", StringComparison.OrdinalIgnoreCase))
 		{
 			throw new InvalidOperationException("Mail:Transport must be Smtp or Pickup.");
 		}
+
 		var usePickup = string.Equals(transport, "Pickup", StringComparison.OrdinalIgnoreCase)
 			|| (transport is null && (environment.IsDevelopment() || environment.IsEnvironment("Testing")));
 		if (usePickup)
@@ -40,6 +52,9 @@ public sealed class AccountMail(IConfiguration config, IHostEnvironment environm
 			smtp.EnableSsl = true;
 			smtp.Credentials = new NetworkCredential(config["Mail:Username"], config["Mail:Password"]);
 		}
+
 		await smtp.SendMailAsync(message);
 	}
+
+	#endregion
 }

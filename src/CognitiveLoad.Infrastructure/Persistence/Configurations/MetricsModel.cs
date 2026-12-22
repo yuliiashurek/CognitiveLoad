@@ -7,6 +7,12 @@ namespace CognitiveLoad.Infrastructure.Persistence.Configurations;
 
 internal static class MetricsModel
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Налаштовує структуру та зв'язки даних.
+	/// </summary>
 	public static void Configure(ModelBuilder model)
 	{
 		var result = model.Entity<TaskMetricResult>();
@@ -21,12 +27,11 @@ internal static class MetricsModel
 			t.HasCheckConstraint("ck_metric_inputs", "jsonb_typeof(inputs_json) = 'object'");
 		});
 		result.HasKey(x => x.Id);
-		result.HasOne<SessionTaskExecution>().WithMany().HasForeignKey(x => x.SessionTaskExecutionId).OnDelete(
-			DeleteBehavior.Restrict);
+		result.HasOne<SessionTaskExecution>().WithMany().HasForeignKey(x => x.SessionTaskExecutionId)
+			.OnDelete(DeleteBehavior.Restrict);
 		result.HasIndex(x => new { x.SessionTaskExecutionId, x.AlgorithmVersion }).IsUnique();
 		result.Property(x => x.AlgorithmVersion).HasMaxLength(40);
 		result.Property(x => x.InputsJson).HasColumnType("jsonb");
-
 		ConfigureInterval<TaskInactivityInterval>(model, "task_inactivity_intervals");
 		model.Entity<TaskInactivityInterval>().Property(x => x.Type).HasConversion<short>();
 		model.Entity<TaskInactivityInterval>().ToTable("task_inactivity_intervals", t =>
@@ -36,9 +41,9 @@ internal static class MetricsModel
 				"finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8");
 		});
 		ConfigureInterval<TaskFocusInterval>(model, "task_focus_intervals");
-		model.Entity<TaskFocusInterval>().ToTable("task_focus_intervals", t =>
-			t.HasCheckConstraint("ck_focus_interval_dates",
-				"finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8"));
+		model.Entity<TaskFocusInterval>().ToTable("task_focus_intervals",
+			t => t.HasCheckConstraint("ck_focus_interval_dates",
+			"finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8"));
 		ConfigureInterval<GazeDwellInterval>(model, "gaze_dwell_intervals");
 		model.Entity<GazeDwellInterval>().Property(x => x.Quadrant).HasMaxLength(2);
 		model.Entity<GazeDwellInterval>().ToTable("gaze_dwell_intervals", t =>
@@ -47,26 +52,42 @@ internal static class MetricsModel
 			t.HasCheckConstraint("ck_gaze_dwell_dates",
 				"finished_at >= started_at AND duration_ms >= 0 AND duration_ms < 'Infinity'::float8");
 		});
+		foreach (var entity in new[]
+		{
+			result.Metadata,
+			model.Entity<TaskInactivityInterval>().Metadata,
+			model.Entity<TaskFocusInterval>().Metadata,
+			model.Entity<GazeDwellInterval>().Metadata
+		}
 
-		foreach (var entity in new[] { result.Metadata, model.Entity<TaskInactivityInterval>().Metadata,
-					 model.Entity<TaskFocusInterval>().Metadata, model.Entity<GazeDwellInterval>().Metadata })
+		)
+		{
 			foreach (var property in entity.GetProperties())
 			{
 				property.SetColumnName(Regex.Replace(property.Name, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant());
-				if (property.ClrType == typeof(DateTimeOffset) || property.ClrType == typeof(DateTimeOffset?))
+				if (property.ClrType == typeof(DateTimeOffset) || property.ClrType == typeof(DateTimeOffset? ))
 				{
 					property.SetColumnType("timestamp with time zone");
 				}
 			}
+		}
 	}
 
-	private static void ConfigureInterval<T>(ModelBuilder model, string table) where T : class
+	#endregion
+
+
+	#region Приватні методи
+
+	private static void ConfigureInterval<T>(ModelBuilder model, string table)
+		where T : class
 	{
 		var builder = model.Entity<T>();
 		builder.ToTable(table);
 		builder.HasKey("Id");
-		builder.HasOne<TaskMetricResult>().WithMany().HasForeignKey("TaskMetricResultId").OnDelete(
-			DeleteBehavior.Cascade);
+		builder.HasOne<TaskMetricResult>().WithMany().HasForeignKey("TaskMetricResultId")
+			.OnDelete(DeleteBehavior.Cascade);
 		builder.HasIndex("TaskMetricResultId", "StartedAt");
 	}
+
+	#endregion
 }

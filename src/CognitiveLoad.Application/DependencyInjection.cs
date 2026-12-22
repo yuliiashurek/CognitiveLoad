@@ -8,6 +8,12 @@ namespace CognitiveLoad.Application;
 
 public static class DependencyInjection
 {
+
+	#region Публічні методи
+
+	/// <summary>
+	/// Реєструє служби та налаштування відповідного шару застосунку.
+	/// </summary>
 	public static IServiceCollection AddApplication(this IServiceCollection services)
 	{
 		services.AddHostedInterfaces();
@@ -19,9 +25,14 @@ public static class DependencyInjection
 		return services;
 	}
 
+	/// <summary>
+	/// Реєструє служби та налаштування відповідного шару застосунку.
+	/// </summary>
 	public static IServiceCollection AddHostedInterfaces(this IServiceCollection services)
 	{
 		services.AddSingleton<IHostedTemplateRegistry, HostedTemplateRegistry>();
 		return services;
 	}
+
+	#endregion
 }

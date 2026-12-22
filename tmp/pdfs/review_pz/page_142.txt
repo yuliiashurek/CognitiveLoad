@@ -1,0 +1,58 @@
+142 
+ 
+  } 
+ 
+  return true; 
+ } 
+ 
+ private static bool CanExtendGazeInterval(CalculatedInterval? interval, 
+DateTimeOffset timestamp, string quadrant) 
+ { 
+  return interval is not null && interval.FinishedAt == timestamp && 
+interval.Quadrant == quadrant; 
+ } 
+ 
+ private static bool IsGazeInterrupted(string? current, DateTimeOffset 
+lastValid, DateTimeOffset timestamp, 
+  IReadOnlyList<CalculatedInterval> focusIntervals) 
+ { 
+  if (current is null) 
+  { 
+   return false; 
+  } 
+ 
+  if (timestamp - lastValid > TimeSpan.FromMilliseconds(250)) 
+  { 
+   return true; 
+  } 
+ 
+  foreach (var interval in focusIntervals) 
+  { 
+   if (interval.StartedAt < timestamp && interval.FinishedAt > 
+lastValid) 
+   { 
+    return true; 
+   } 
+  } 
+ 
+  return false; 
+ } 
+ 
+ private static bool IsBeyondQuadrantBoundary(double coordinate, bool 
+wasBeyondBoundary, double hysteresis) 
+ { 
+  if (wasBeyondBoundary) 
+  { 
+   return coordinate >= 0.5 - hysteresis; 
+  } 
+ 
+  return coordinate > 0.5 + hysteresis; 
+ } 
+ 
+ #endregion 
+} 
+ 
+ 
+ 
+ 
+ 

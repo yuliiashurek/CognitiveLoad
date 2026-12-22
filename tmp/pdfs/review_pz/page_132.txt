@@ -1,0 +1,60 @@
+132 
+ 
+  string? candidate = null; 
+  DateTimeOffset currentStart = default; 
+  DateTimeOffset candidateStart = default; 
+  DateTimeOffset lastValid = default; 
+  var samplesByTime = samples.OrderBy(x => x.Timestamp); 
+  var orderedSamples = samplesByTime.ThenBy(x => x.SequenceNumber); 
+  foreach (var sample in orderedSamples) 
+  { 
+   // Втрата й відновлення фокуса між відліками також розривають 
+інтервал погляду. 
+   if (IsGazeInterrupted(current, lastValid, sample.Timestamp, 
+focusIntervals)) 
+   { 
+    if (lastValid > currentStart) 
+    { 
+     AddInterval(result, currentStart, lastValid, 
+current); 
+    } 
+ 
+    current = null; 
+    candidate = null; 
+   } 
+ 
+   var outOfApp = ContainsTimestamp(focusIntervals, 
+sample.Timestamp); 
+   if (outOfApp || !UsableGazeSample(sample)) 
+   { 
+    if (current is not null && lastValid > currentStart) 
+    { 
+     AddInterval(result, currentStart, lastValid, 
+current); 
+    } 
+ 
+    current = null; 
+    candidate = null; 
+    continue; 
+   } 
+ 
+   var gazeX = sample.X!.Value; 
+   var gazeY = sample.Y!.Value; 
+   var next = Quadrant(gazeX, gazeY, current, 
+protocol.GazeBoundaryHysteresis); 
+   lastValid = sample.Timestamp; 
+   if (current is null) 
+   { 
+    current = next; 
+    currentStart = sample.Timestamp; 
+    continue; 
+   } 
+ 
+   if (next == current) 
+   { 
+    candidate = null; 
+    continue; 
+   } 
+ 
+   if (candidate != next) 
+   { 

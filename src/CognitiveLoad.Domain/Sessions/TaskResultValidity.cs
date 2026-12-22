@@ -1,6 +1,6 @@
 namespace CognitiveLoad.Domain.Sessions;
 
-// Null means not evaluated Pending/InProgress/Abandoned must not be read as failure.
+// Відсутність оцінки не означає невдачу: очікування, виконання та припинення проходження мають окремі стани.
 public enum TaskResultValidity : short
 {
 	Success = 1,
