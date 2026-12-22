@@ -15,7 +15,8 @@ try {
         try { npm run build; if ($LASTEXITCODE -ne 0) { throw 'Participant client build failed.' } } finally { Pop-Location }
         Push-Location (Join-Path $projectRoot 'browser-extension')
         try { npm run build; if ($LASTEXITCODE -ne 0) { throw 'Browser extension build failed.' } } finally { Pop-Location }
-        dotnet build CognitiveLoad.sln
+        $solution = if (Test-Path -LiteralPath 'CognitiveLoad.sln') { 'CognitiveLoad.sln' } else { 'CognitiveLoad.App.slnx' }
+        dotnet build $solution
         if ($LASTEXITCODE -ne 0) { throw 'Solution build failed.' }
     }
 

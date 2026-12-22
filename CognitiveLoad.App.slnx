@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CognitiveLoad.Domain/CognitiveLoad.Domain.csproj" />
+    <Project Path="src/CognitiveLoad.Contracts/CognitiveLoad.Contracts.csproj" />
+    <Project Path="src/CognitiveLoad.Application/CognitiveLoad.Application.csproj" />
+    <Project Path="src/CognitiveLoad.Infrastructure/CognitiveLoad.Infrastructure.csproj" />
+    <Project Path="src/CognitiveLoad.Bootstrapper/CognitiveLoad.Bootstrapper.csproj" />
+    <Project Path="src/CognitiveLoad.Api/CognitiveLoad.Api.csproj" />
+    <Project Path="src/CognitiveLoad.AdminWeb/CognitiveLoad.AdminWeb.csproj" />
+    <Project Path="src/CognitiveLoad.ParticipantWeb/CognitiveLoad.ParticipantWeb.csproj" />
+  </Folder>
+</Solution>

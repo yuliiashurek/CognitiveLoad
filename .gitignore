@@ -511,3 +511,43 @@ mail-drop/
 
 # Local diagnostics and database snapshots
 .artifacts/
+
+# Research, temporary files and tests stay on this computer.
+tmp/
+temp/
+output/
+outputs/
+tests/
+*.test.*
+*.spec.*
+/docs/
+/1E-07
+/Тези з посиланнями.txt
+*.bundle
+
+# Keep the project README and third-party license notices.
+*.md
+!/README.md
+!**/LICENSE.md
+!**/NOTICE.md
+!**/THIRD_PARTY_NOTICES.md
+
+# The full local solution includes tests; the shared solution contains the app only.
+/CognitiveLoad.sln
+
+# Keep only scripts needed to build, run and provision the application.
+/scripts/*
+!/scripts/development-gui.ps1
+!/scripts/manage-development.ps1
+!/scripts/start-development.ps1
+!/scripts/download-tracking-models.ps1
+/browser-extension/scripts/*
+!/browser-extension/scripts/build.mjs
+/src/CognitiveLoad.ParticipantWeb/ClientApp/scripts/*
+!/src/CognitiveLoad.ParticipantWeb/ClientApp/scripts/build.mjs
+
+# The retired native tracking prototype is local; the web app still uses its model folder.
+/src/CognitiveLoad.TrackingAgent/*
+!/src/CognitiveLoad.TrackingAgent/models/
+/src/CognitiveLoad.TrackingAgent/models/*
+!/src/CognitiveLoad.TrackingAgent/models/manifest.json
